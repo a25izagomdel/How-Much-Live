@@ -3,17 +3,19 @@
 // * WebSockets = la partida (join, start, asnwer)
 
 const express = require("express")
-const http = require(http)
-const { crearRouter } = require("./routes");
-const { conectarsePartida } = require("./websockets");
+const http = require("http")
+const { createRouter } = require("./routes");
+const { connect } = require("./websockets");
 
 const app = express()
 const rooms = new Map();
 
 app.use(express.json())
-app.use("/api", crearRouter(rooms))
+app.use(express.static("public"));
+app.use("/api", createRouter(rooms))
 
 const server = http.createServer(app)
+connect(server, rooms)
 
 const PORT = process.env.PORT || 3000
 server.listen(PORT, () => {

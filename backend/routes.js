@@ -4,7 +4,7 @@
 //    * - GET api/questions (veure al navegador les preguntes)
 //    * - GET api/room
 //    * - GET api/room/:id (existeix la sala?)
-//    * - GET
+//    * - GET api/health (veure l'estat del servidor)
 const express = require("express")
 const preguntas = require("./data/questions.json")
 
@@ -22,25 +22,26 @@ function crearSala(rooms) {
 function createRouter(rooms) {
     const router = express.Router()
 
+    router.get("/health", (req, res) => {
+        res.json({ ok: true, rooms: rooms.size });
+    });
+
     router.get("/preguntes", (req, res) => {
         res.json(preguntas.map(({answer, ...info}) => info)) //mostra les preguntes SENSE la resposta
     })
 
-    router.get("/rooms", (req, res) => {
+    router.post("/rooms", (req, res) => {
         const sala = crearSala(rooms)
-        res.status(201).json({roomCode: sala.codi})
+        res.status(201).json({roomCode: sala.id})
     })
 
     router.get("/rooms/:id", (req, res) => {
-        const sala = rooms.get(params.id.toUpperCase())
+        const sala = rooms.get(req.params.id.toUpperCase())
         if (!sala) return res.status(404).json({error: "La sala no existeix"})
         res.json({
             roomCode: sala.id,
             estat: sala.estat,
-            // Mostrar els jugadors de la sala si es que n'hi ha.
-            // juagadors: [...sala.juagadors.values()].map((j) => ({
-            //     name: j.nom, score: j.score, host: j.host,
-            // }))
+            count: sala.jugadors.size,
         }) 
     })
     return router;
