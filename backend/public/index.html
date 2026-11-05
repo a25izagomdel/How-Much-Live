@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="ca">
+<head><meta charset="utf-8"><title>howMuch — prova de sala</title></head>
+<body>
+  <h1>howMuch — prova de sala</h1>
+  <input id="nom" placeholder="El teu nom" value="Jugador">
+  <input id="codi" placeholder="Codi (buit = crear sala)" maxlength="4">
+  <button id="entrar">Entrar</button>
+  <pre id="log"></pre>
+
+  <script>
+    const log = (t, x) => {
+      document.getElementById("log").textContent += `[${t}] ${JSON.stringify(x)}\n`;
+      console.log(t, x);
+    };
+    let socket;
+
+    document.getElementById("entrar").onclick = async () => {
+      let codi = document.getElementById("codi").value.trim().toUpperCase();
+      const nom = document.getElementById("nom").value.trim() || "Anònim";
+
+      if (!codi) { // sin código -> crear sala vía Express
+        const res = await fetch("/api/rooms", { method: "POST" });
+        codi = (await res.json()).roomCode;
+        document.getElementById("codi").value = codi;
+      }
+
+      const proto = location.protocol === "https:" ? "wss" : "ws";
+      socket = new WebSocket(`${proto}://${location.host}`);
+
+      socket.addEventListener("open", () => {
+        const msg = { type: "join", roomCode: codi, name: nom };
+        log("→ enviat", msg);
+        socket.send(JSON.stringify(msg));
+      });
+      socket.addEventListener("message", (e) => log("← rebut", JSON.parse(e.data)));
+      socket.addEventListener("error", () => log("error de connexió", {}));
+      socket.addEventListener("close", () => log("socket tancat", {}));
+    };
+  </script>
+</body>
+</html>
