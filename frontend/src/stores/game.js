@@ -1,20 +1,32 @@
 import {ref, computed} from 'vue'
 import {defineStore} from 'pinia'
-export const useGameStore = defineStore('game', () => {
-
-    const partida = ref({
+    const estadoInicial = () => ({
+        id: '',
         name: '',
-        puntos: 0,
         role: '',
+        puntos: 0,
         listo: false,
         ronda: 0,
-        roomCode: ''
+        roomCode: '',
+        estat_connexio: false,
     })
 
-    const preguntas = ref([])
+export const useGameStore = defineStore('game', () => {
+  const partida = ref(estadoInicial())
+  const jugadores = ref([])   // { id, name, puntos, avatar }
+  const preguntas = ref([])
 
-    return {
-        partida,
-        preguntas,
-    }
+  const persones = computed(() => jugadores.value.length)
+
+  const clasificacion = computed(() =>
+    [...jugadores.value].sort((a, b) => b.puntos - a.puntos)
+  )
+
+  const reset = () => {
+    partida.value = estadoInicial()
+    jugadores.value = []
+    preguntas.value = []
+  }
+
+  return { partida, jugadores, preguntas, persones, clasificacion, reset }
 })
