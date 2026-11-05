@@ -1,63 +1,22 @@
-services:
-  xampp:
-    image: tomsik68/xampp:8
-    container_name: xampp_container
-    restart: unless-stopped
-    ports:
-      - "127.0.0.1:3306:3306"
-      - "127.0.0.1:8081:80"
-    volumes:
-      - xampp_mysql:/opt/lampp/var/mysql
-    networks:
-      backend_network:
-        aliases:
-          - xampp_container
 
+services:
   backend:
     build:
-      context: ./backend
-      dockerfile: Dockerfile.dev
-    container_name: node_container
-    restart: unless-stopped
-    env_file:
-      - .env
+      context: .
+      dockerfile: docker/Back/Dockerfile.dev
+    command: npm run dev
     environment:
       NODE_ENV: development
-      PORT: 3000
-    command: npm run dev
     volumes:
       - ./backend/src:/app/src
-    expose:
-      - "3000"
-    depends_on:
-      - xampp
-    networks:
-      - backend_network
 
   frontend:
     build:
-      context: ./frontend
-      dockerfile: Dockerfile.dev
-    container_name: vue_frontend
-    restart: unless-stopped
+      context: .
+      dockerfile: docker/Front/Dockerfile.dev
     command: npm run dev -- --host 0.0.0.0
     ports:
       - "5173:5173"
-    environment:
-      VITE_API_BASE_URL: /api
     volumes:
       - ./frontend:/app
       - /app/node_modules
-    depends_on:
-      - backend
-    networks:
-      - backend_network
-
-volumes:
-  xampp_mysql:
-    external: true
-    name: xampp_mysql
-
-networks:
-  backend_network:
-    driver: bridge

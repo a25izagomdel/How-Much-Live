@@ -1,8 +1,8 @@
 FROM node:24-alpine
 WORKDIR /app
-ENV NODE_ENV=production
-COPY package*.json ./
+COPY backend/package*.json ./
 RUN npm ci --omit=dev
-COPY src ./src
+COPY backend/src ./src
+ENV NODE_ENV=production
 EXPOSE 3000
 CMD ["npm", "start"]

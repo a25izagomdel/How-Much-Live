@@ -1,7 +1,7 @@
 services:
   xampp:
     image: tomsik68/xampp:8
-    container_name: xampp_container
+    container_name: xampp_container2
     restart: unless-stopped
     ports:
       - "127.0.0.1:3306:3306"
@@ -15,7 +15,7 @@ services:
 
   backend:
     build:
-      context: ./backend
+      context: ./docker/Back
       dockerfile: Dockerfile
     container_name: node_container
     restart: unless-stopped
@@ -33,14 +33,14 @@ services:
 
   frontend:
     build:
-      context: ./frontend
+      context: ./docker/Front
       dockerfile: Dockerfile
       args:
         VITE_API_BASE_URL: /api
     container_name: vue_frontend
     restart: unless-stopped
     ports:
-      - "80:80"
+      - "8080:80"
     depends_on:
       - backend
     networks:
@@ -48,7 +48,6 @@ services:
 
 volumes:
   xampp_mysql:
-    external: true
     name: xampp_mysql
 
 networks:
