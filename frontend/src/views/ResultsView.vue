@@ -19,8 +19,8 @@ onMounted(() => {
     game.partida.id = '1'
     game.partida.roomCode = '12345'
     game.jugadores = [
-      { id: '1', name: 'Bearaldine Chaplin', puntos: 20 },
-      { id: '2', name: 'Bearaldine Chaplin', puntos: 18 },
+      { id: '1', name: 'Sancho', puntos: 20 },
+      { id: '2', name: 'Panza', puntos: 18 },
     ]
   }
 })

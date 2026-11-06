@@ -12,10 +12,7 @@ defineProps({
   miId: { type: String, default: '' },
 })
 
-const ordinal = (n) => {
-  const sufijos = { 1: 'r', 2: 'n', 3: 'r' }
-  return `${n}${sufijos[n] ?? 'è'}`
-}
+const ordinal = ['1r', '2n', '3r']
 </script>
 
 <template>
