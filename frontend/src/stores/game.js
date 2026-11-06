@@ -1,21 +1,25 @@
 import {ref, computed} from 'vue'
 import {defineStore} from 'pinia'
-    const estadoInicial = () => ({
-        id: '',
-        name: '',
-        role: '',
-        puntos: 0,
-        listo: false,
-        ronda: 0,
-        roomCode: '',
-        estat_connexio: false,
-    })
+  const estadoInicial = () => ({
+    id: '',
+    name: '',
+    role: '',
+    puntos: 0,
+    listo: false,
+    ronda: 0,
+    roomCode: '',
+    estat_connexio: false,
+  })
 
 export const useGameStore = defineStore('game', () => {
+  
+  let socket = null
+  const error = ref(null)
+  
   const partida = ref(estadoInicial())
   const jugadores = ref([])   // { id, name, puntos, avatar }
   const preguntas = ref([])
-
+  
   const persones = computed(() => jugadores.value.length)
 
   const clasificacion = computed(() =>
@@ -23,10 +27,55 @@ export const useGameStore = defineStore('game', () => {
   )
 
   const reset = () => {
+    socket?.close()
     partida.value = estadoInicial()
     jugadores.value = []
     preguntas.value = []
   }
 
-  return { partida, jugadores, preguntas, persones, clasificacion, reset }
+  const crearSala = async () =>{
+    try{
+      const response = await fetch('/api/rooms', { method: 'POST' })
+      if (!response.ok) {
+        const data = await response.json().catch(() => ({}))
+        throw new Error(data.error || 'Error al crear la sala')
+      }
+      const data = await response.json()
+      return data.roomCode
+    }catch (err) {
+      error.value = err.message
+      throw err
+    }
+
+  }
+
+  const carregarPreguntes = async () => {
+    const response = await fetch('/api/preguntes')
+    preguntas.value = await response.json()
+  }
+
+  const unirseSala = (roomCode, name) => new Promise((resolve, reject) => {
+    socket = new WebSocket(`ws://${location.host}/ws`)
+    socket.onopen = () => {
+      partida.value.estat_connexio = true
+      socket.send(JSON.stringify({ type: 'join', roomCode, name }))
+    }
+    socket.onmessage = (event) => {
+      const msg = JSON.parse(event.data)
+      if (msg.type === 'joined') {
+        partida.value.id = msg.payload.playerId
+        partida.value.name = name
+        partida.value.roomCode = msg.payload.roomCode
+        resolve()
+      } else if (msg.type === 'ROOM_STATE') {
+        jugadores.value = msg.payload.jugadors
+      } else if (msg.type === 'ERROR') {
+        error.value = msg.payload.message
+        reject(new Error(msg.payload.message))
+      }
+    }
+    socket.onerror = () => {partida.value.estat_connexio = false; socket = null }
+    socket.onclose = () => reject(new Error('Error de connexió'))
+  })
+  return { partida, jugadores, preguntas, persones, clasificacion, error, crearSala, carregarPreguntes, unirseSala, reset }
 })

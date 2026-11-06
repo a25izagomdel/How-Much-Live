@@ -15,21 +15,15 @@ const salir = () => {
 }
 
 onMounted(() => {
-  if (game.jugadores.length === 0) {
-    game.partida.id = '1'
-    game.partida.roomCode = '12345'
-    game.jugadores = [
-      { id: '1', name: 'Sancho', puntos: 20 },
-      { id: '2', name: 'Panza', puntos: 18 },
-    ]
-  }
+  if (!game.partida.estat_connexio) router.push('/')
 })
+
 </script>
 
 <template>
   <div class="pantalla">
     <div class="caixa-codi">
-      {{ game.roomCode || 'XXXX-XXXX' }}
+      {{ game.partida.roomCode || 'XXXXX' }}
     </div>
 
     <h1>HOW MUCH LIVE</h1>

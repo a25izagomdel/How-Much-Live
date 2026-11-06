@@ -20,7 +20,6 @@ const resposta = ref('')
 const respondre = () => {
   if (!resposta.value) {
     alert('Escriu una estimació abans de respondre!')
-    router.push('/results')
     return
   }
 
@@ -30,7 +29,7 @@ const respondre = () => {
   }
 
   // Més endavant, quan tinguis la pantalla de resultats, faràs:
-  // router.push('/results')
+  router.push('/results')
   alert(`Resposta enviada: ${resposta.value} ${pregunta.value.unitat}`)
 }
 </script>
@@ -39,7 +38,7 @@ const respondre = () => {
   <div class="pantalla-question">
     <!-- Codi de sala a dalt a l'esquerra -->
     <div class="caixa-codi">
-      {{ game.roomCode || 'XXXX-XXXX' }}
+      {{ game.roomCode || 'XXXXX' }}
     </div>
 
     <!-- Títol principal -->

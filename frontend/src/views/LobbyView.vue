@@ -15,12 +15,6 @@ const questionOptions = [5, 10, 15, 20]
 
 // Llista de participants amb el seu estat "Listo" (Columna Dreta)
 // Afegim l'usuari actual + jugadors simulats de prova com a la teva imatge:
-const players = ref([
-  { id: 1, name: game.player?.name || 'Tu', isMe: true, ready: false },
-  { id: 2, name: 'Bearaldine', isMe: false, ready: true },
-  { id: 3, name: 'Chaplin', isMe: false, ready: false }
-])
-
 // Canviar l'estat listo d'un jugador
 const toggleReady = (player) => {
   player.ready = !player.ready
@@ -36,7 +30,7 @@ const startGame = () => {
   <div class="pantalla-lobby">
     <!-- Codi de la sala a dalt a l'esquerra -->
     <div class="caixa-codi">
-      {{ game.roomCode || 'XXXX-XXXX' }}
+      {{ game.roomCode || 'XXXXX' }}
     </div>
 
     <!-- Títol principal -->
@@ -61,10 +55,9 @@ const startGame = () => {
       <!-- COLUMNA DRETA: Llista de jugadors -->
       <div class="columna-dreta">
         <div 
-          v-for="p in players" 
+          v-for="p in game.jugadores" 
           :key="p.id" 
           class="targeta-jugador"
-          @click="toggleReady(p)"
         >
           <!-- Avatar + Nom -->
           <div class="jugador-info">

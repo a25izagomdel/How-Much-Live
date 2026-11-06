@@ -8,39 +8,23 @@ const game = useGameStore()
 
 const name = ref('')
 const code = ref('')
-const mostrarCrear = ref(false)
 const mostrarUnirse = ref(false)
 
-// Botó Crear Sala -> Ens porta directament al Lobby
-const confirmarCrear = () => {
-  if (!name.value.trim()) {
-    alert('Escriu un nom!')
-    return
-  }
-  
-  // Guardem a l'store de manera segura (sense que pugui petar)
-  if (!game.player) game.player = {}
-  game.player.name = name.value
-  game.player.role = 'host'
-  game.roomCode = String(Math.floor(Math.random() * 90000) + 10000) // Codi de 5 xifres
-
-  // Saltem al Lobby
-  router.push('/lobby')
+const crear = async () => {
+  if (!name.value.trim()) return alert('Escriu un nom!')
+  try {
+    const roomCode = await game.crearSala()
+    await game.unirseSala(roomCode, name.value)
+    router.push('/lobby')
+  } catch (e) { alert(e.message) }
 }
 
-// Botó Unir-se -> Ens porta al Lobby com a Player
-const confirmarUnirse = () => {
-  if (!name.value.trim() || !code.value.trim()) {
-    alert('Omple el nom i el codi!')
-    return
-  }
-
-  if (!game.player) game.player = {}
-  game.player.name = name.value
-  game.player.role = 'player'
-  game.roomCode = code.value.toUpperCase()
-
-  router.push('/lobby')
+const unirse = async () => {
+  if (!name.value.trim() || !code.value.trim()) return alert('Omple el nom i el codi!')
+  try {
+    await game.unirseSala(code.value, name.value)
+    router.push('/lobby')
+  } catch (e) { alert(e.message) }
 }
 </script>
 
@@ -59,7 +43,7 @@ const confirmarUnirse = () => {
 
       <!-- Botons d'Inici -->
       <div v-if="!mostrarUnirse" class="fila-botons">
-        <button class="boto-fosc" @click="confirmarCrear">
+        <button class="boto-fosc" @click="crear">
           Crear Sala
         </button>
         <button class="boto-fosc" @click="mostrarUnirse = true">
@@ -78,7 +62,7 @@ const confirmarUnirse = () => {
           maxlength="5"
         />
         <div class="fila-botons mt-2">
-          <button class="boto-fosc" @click="confirmarUnirse">
+          <button class="boto-fosc" @click="unirse">
             Entrar
           </button>
           <button class="boto-enrere" @click="mostrarUnirse = false">
