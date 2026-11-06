@@ -10,6 +10,7 @@ const router = createRouter({
     { path: '/lobby', name: 'lobby', component: LobbyView },
     { path: '/question', name: 'question', component: QuestionView }, 
     { path: '/results', name: 'results', component: ResultsView } 
+  
   ]
 })
 
