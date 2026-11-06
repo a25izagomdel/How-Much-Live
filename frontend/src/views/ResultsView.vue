@@ -28,7 +28,9 @@ onMounted(() => {
 
 <template>
   <div class="pantalla">
-    <span class="codi-sala">{{ game.partida.roomCode }}</span>
+    <div class="caixa-codi">
+      {{ game.roomCode || 'XXXX-XXXX' }}
+    </div>
 
     <h1>HOW MUCH LIVE</h1>
 
@@ -67,5 +69,15 @@ h1 { color: white; font-size: 48px; }
   justify-content: space-between;
   width: 100%;
   max-width: 420px;
+}
+.caixa-codi {
+  position: absolute;
+  top: 20px;
+  left: 20px;
+  background-color: #bdc3c7;
+  color: #2c3e50;
+  padding: 6px 14px;
+  font-weight: bold;
+  border-radius: 4px;
 }
 </style>

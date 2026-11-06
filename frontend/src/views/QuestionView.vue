@@ -20,6 +20,7 @@ const resposta = ref('')
 const respondre = () => {
   if (!resposta.value) {
     alert('Escriu una estimació abans de respondre!')
+    router.push('/results')
     return
   }
 
