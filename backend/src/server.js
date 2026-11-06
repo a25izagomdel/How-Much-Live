@@ -19,6 +19,6 @@ connect(server, rooms)
 
 const PORT = process.env.PORT || 3000
 server.listen(PORT, () => {
-    console.log(`HTTP   → http://localhost:${PORT}/api/health`);
-    console.log(`WS     → ws://localhost:${PORT}`);
+    console.log(`HTTP   → http://backend:${PORT}/api/health`);
+    console.log(`WS     → ws://backend:${PORT}`);
 })

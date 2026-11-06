@@ -34,6 +34,7 @@ function connect(server, rooms) {
         payload: {
             roomCode: sala.id,
             count: sala.jugadors.size,
+            jugadors: [...sala.jugadors.values()].map(j => ({ id: j.id, name: j.nom, puntos: 0 })),
         }
     });
 
@@ -65,7 +66,7 @@ function connect(server, rooms) {
         const code = String(msg.roomCode || "").toUpperCase();
         const sala = rooms.get(code)
 
-        if (!sala) return enviar(ws, { type: "ERROR", payload: {code: "ROOM_NOT_FOUND", message: `La sala ${codi} no existeix`}});
+        if (!sala) return enviar(ws, { type: "ERROR", payload: {code: "ROOM_NOT_FOUND", message: `La sala ${code} no existeix`}});
 
         const jugador = {
             id: `p${++contador}`,
