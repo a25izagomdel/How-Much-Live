@@ -7,6 +7,7 @@
 //    * - GET api/health (veure l'estat del servidor)
 const express = require("express")
 const preguntas = require("./data/questions.json")
+const partidaRoutes = require("./routes/partida.routes.js")
 
 function crearSala(rooms) {
     let id
@@ -21,6 +22,8 @@ function crearSala(rooms) {
 
 function createRouter(rooms) {
     const router = express.Router()
+
+    router.use("/partidas", partidaRoutes)
 
     router.get("/health", (req, res) => {
         res.json({ ok: true, rooms: rooms.size });
