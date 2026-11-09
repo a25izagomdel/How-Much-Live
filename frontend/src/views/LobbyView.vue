@@ -1,5 +1,5 @@
 <script setup>
-import { ref } from 'vue'
+import { ref, computed, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { useGameStore } from '../stores/game'
 
@@ -22,8 +22,23 @@ const toggleReady = (player) => {
 
 // Botó Iniciar de baix a la dreta
 const startGame = () => {
-  router.push('/question')
+  if (game.partida.role !== 'host' || !todosListos.value) {
+    return
+  }
+  game.iniciarPartida()
 }
+const todosListos = computed(() => {
+  return game.jugadores.length > 0 &&
+         game.jugadores.every(jugador => jugador.listo === true)
+})
+watch(
+    () => game.preguntaActual,
+    (pregunta) => {
+        if (pregunta) {
+            router.push('/question');
+        }
+    }
+);
 </script>
 
 <template>
@@ -85,154 +100,9 @@ const startGame = () => {
 
     <!-- BOTÓ INICIAR A BAIX A LA DRETA -->
     <div class="zona-iniciar">
-      <button v-if="game.partida.role === 'host'" class="boto-iniciar" @click="startGame">
+      <button v-if="game.partida.role === 'host'" class="boto-iniciar" :disabled="!todosListos" @click="startGame">
         Iniciar
       </button>
     </div>
   </div>
 </template>
-
-<style scoped>
-.pantalla-lobby {
-  background-color: #9ea4a8;
-  height: 100vh;
-  width: 100vw;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  position: relative;
-  box-sizing: border-box;
-}
-
-/* Codi a dalt a l'esquerra com la captura */
-.caixa-codi {
-  position: absolute;
-  top: 20px;
-  left: 20px;
-  background-color: #bdc3c7;
-  color: #2c3e50;
-  padding: 6px 14px;
-  font-weight: bold;
-  border-radius: 4px;
-  letter-spacing: 1px;
-}
-
-.titol {
-  color: white;
-  font-size: 3rem;
-  font-weight: 800;
-  margin-bottom: 30px;
-}
-
-/* Grid de 2 columnes */
-.contingut-lobby {
-  display: flex;
-  gap: 35px;
-  width: 100%;
-  max-width: 750px;
-}
-
-.columna-esquerra, .columna-dreta {
-  flex: 1;
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-}
-
-.etiqueta {
-  color: white;
-  font-weight: bold;
-  font-size: 0.95rem;
-}
-
-/* Desplegables de l'esquerra */
-.camp-select {
-  width: 100%;
-  padding: 12px;
-  border-radius: 10px;
-  border: 2px solid #2c3e50;
-  background-color: white;
-  font-size: 1.05rem;
-  font-weight: bold;
-  color: #2c3e50;
-  outline: none;
-}
-
-/* Targetes blanques dels jugadors */
-.targeta-jugador {
-  background-color: white;
-  border: 2.5px solid #2c3e50;
-  border-radius: 12px;
-  padding: 10px 16px;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  cursor: pointer;
-  user-select: none;
-}
-
-.jugador-info {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-}
-
-.avatar-cercle {
-  background-color: #2c3e50;
-  color: white;
-  border-radius: 50%;
-  width: 38px;
-  height: 38px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 1.2rem;
-}
-
-.jugador-nom {
-  font-weight: bold;
-  font-size: 1.1rem;
-  color: #2c3e50;
-}
-
-/* Secció "Listo" amb checkbox */
-.jugador-listo {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  font-weight: bold;
-  color: #2c3e50;
-}
-
-.checkbox-listo {
-  width: 18px;
-  height: 18px;
-  cursor: pointer;
-}
-
-/* Botó Iniciar a baix a la dreta */
-.zona-iniciar {
-  width: 100%;
-  max-width: 750px;
-  display: flex;
-  justify-content: flex-end;
-  margin-top: 35px;
-}
-
-.boto-iniciar {
-  background-color: #31424d;
-  color: white;
-  border: none;
-  padding: 12px 40px;
-  font-size: 1.1rem;
-  font-weight: bold;
-  border-radius: 8px;
-  cursor: pointer;
-  transition: 0.2s;
-}
-
-.boto-iniciar:hover {
-  background-color: #1f2b32;
-}
-</style>

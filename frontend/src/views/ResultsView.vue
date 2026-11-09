@@ -31,47 +31,8 @@ onMounted(() => {
     <Leaderboard :jugadores="game.clasificacion" :mi-id="game.partida.id" />
 
     <div class="botones">
-      <v-btn color="#2c3e50" @click="tornarASala">Tornar a sala</v-btn>
-      <v-btn color="#2c3e50" @click="salir">Salir</v-btn>
+      <v-btn color="#2c3e50" @click="tornarASala" class="boto-enrere">Tornar a sala</v-btn>
+      <v-btn color="#2c3e50" @click="salir" class="boto-enrere">Salir</v-btn>
     </div>
   </div>
 </template>
-
-<style scoped>
-.pantalla {
-  position: relative;
-  background-color: #9e9e9e;
-  min-height: 100%;
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  align-items: center;
-  gap: 24px;
-  padding: 24px;
-}
-h1 { color: white; font-size: 48px; }
-.codi-sala {
-  position: absolute;
-  top: 0;
-  left: 0;  
-  background: #d0d0d0;
-  font-size: 12px;
-  padding: 2px 10px;
-}
-.botones {
-  display: flex;
-  justify-content: space-between;
-  width: 100%;
-  max-width: 420px;
-}
-.caixa-codi {
-  position: absolute;
-  top: 20px;
-  left: 20px;
-  background-color: #bdc3c7;
-  color: #2c3e50;
-  padding: 6px 14px;
-  font-weight: bold;
-  border-radius: 4px;
-}
-</style>

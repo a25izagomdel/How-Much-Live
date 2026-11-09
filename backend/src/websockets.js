@@ -12,6 +12,7 @@
 //  * Ranking final
 
 const {WebSocketServer, WebSocket } = require("ws");
+const preguntes = require("./data/questions.json");
 
 function connect(server, rooms) {
     const wss = new WebSocketServer({server})
@@ -53,6 +54,7 @@ function connect(server, rooms) {
 
             if (msg.type === "join") return onJoin(ws, msg);
             if (msg.type === "ready") return onReady(ws, msg);
+            if (msg.type === "start_game") return onStartGame(ws);
             enviar(ws, { type: "ERROR", payload: {code: "MESSAGE_TYPE_ERROR", message: `Tipues de missatge inavlid: ${msg.type}`} });
 
         })
@@ -127,6 +129,66 @@ function onReady(ws, msg) {
 
     avisar(ws.sala, estat(ws.sala));
 }
+function onStartGame(ws) {
+    const sala = ws.sala;
+    const jugador = ws.jugador;
+    
+    if (!sala || !jugador) return;
+
+    if (jugador.role !== "host") {
+        return enviar(ws, {
+            type: "ERROR",
+            payload: {
+                message: "Solo el host puede iniciar la partida"
+            }
+        });
+    }
+
+    const todosListos = [...sala.jugadors.values()]
+        .every(j => j.listo === true);
+    
+    if(sala.jugadors.size === 0 || !todosListos) {
+        return enviar(ws, {
+            type: "ERROR",
+            payload: {
+                message: "Todos los jugadores deben estar listos para iniciar la partida"
+            }
+        });
+    }
+
+    if(sala.estat !== "esperant"){
+        return enviar(ws,{
+            type: "ERROR",
+            payload: {
+                message: "La partida ya ha comenzado"
+            }
+        });
+    }
+    const pregunta = preguntes[
+        Math.floor(Math.random() * preguntes.length)
+    ];
+    if(!pregunta){
+        return enviar(ws,{
+            type: "ERROR",
+            payload: {
+                message: "No se pudo cargar una pregunta"
+            }
+        });
+    }
+
+    sala.estat = "jugant";
+    sala.preguntaActual = pregunta;
+
+    const { answer, ...preguntaPublica } = pregunta;
+
+    avisar(sala, {
+        type: "START_GAME",
+        payload: {
+            pregunta: preguntaPublica
+        }
+    });
+    console.log(`[${sala.id}] partida iniciada`);
+    }
     return wss
 }
 

@@ -19,6 +19,7 @@ export const useGameStore = defineStore('game', () => {
   const partida = ref(estadoInicial())
   const jugadores = ref([])   // { id, name, puntos, avatar }
   const preguntas = ref([])
+  const preguntaActual = ref(null)
   
   const persones = computed(() => jugadores.value.length)
 
@@ -71,7 +72,11 @@ export const useGameStore = defineStore('game', () => {
       } else if (msg.type === 'ROOM_STATE') {
         console.log('Estado recibido:', msg.payload.jugadors);
         jugadores.value = msg.payload.jugadors
-      } else if (msg.type === 'ERROR') {
+      } 
+      else if (msg.type === 'START_GAME') {
+        preguntaActual.value = msg.payload.pregunta
+      }
+      else if (msg.type === 'ERROR') {
         error.value = msg.payload.message
         reject(new Error(msg.payload.message))
       }
@@ -93,6 +98,13 @@ export const useGameStore = defineStore('game', () => {
         ready: listo
     }))
 }
+const iniciarPartida = () => {
+    if (!socket || socket.readyState !== WebSocket.OPEN) return;
+
+    socket.send(JSON.stringify({
+        type: 'start_game'
+    }));
+}
 
   return { 
     partida, 
@@ -100,11 +112,13 @@ export const useGameStore = defineStore('game', () => {
     preguntas, 
     persones, 
     clasificacion, 
-    error, 
+    error,
+    preguntaActual, 
     crearSala, 
     carregarPreguntes, 
     unirseSala,
     cambiarListo, 
+    iniciarPartida,
     reset 
   }
 })
