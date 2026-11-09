@@ -7,6 +7,7 @@ services:
       - "127.0.0.1:3306:3306"
       - "127.0.0.1:8081:80"
     volumes:
+      - ./database/init.sql:/docker-entrypoint-initdb.d/init.sql
       - xampp_mysql:/opt/lampp/var/mysql
     networks:
       backend_network:
