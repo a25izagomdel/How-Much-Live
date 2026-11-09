@@ -30,7 +30,7 @@ const startGame = () => {
   <div class="pantalla-lobby">
     <!-- Codi de la sala a dalt a l'esquerra -->
     <div class="caixa-codi">
-      {{ game.roomCode || 'XXXXX' }}
+      {{ game.partida.roomCode || 'XXXXX' }}
     </div>
 
     <!-- Títol principal -->
@@ -40,7 +40,7 @@ const startGame = () => {
     <div class="contingut-lobby">
       
       <!-- COLUMNA ESQUERRA: Opcions de configuració -->
-      <div class="columna-esquerra">
+      <div v-if="game.partida.role === 'host'" class="columna-esquerra">
         <label class="etiqueta">Tema</label>
         <select v-model="selectedTheme" class="camp-select">
           <option v-for="t in themes" :key="t" :value="t">{{ t }}</option>
@@ -83,7 +83,7 @@ const startGame = () => {
 
     <!-- BOTÓ INICIAR A BAIX A LA DRETA -->
     <div class="zona-iniciar">
-      <button class="boto-iniciar" @click="startGame">
+      <button v-if="game.partida.role === 'host'" class="boto-iniciar" @click="startGame">
         Iniciar
       </button>
     </div>

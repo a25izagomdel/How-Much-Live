@@ -66,6 +66,7 @@ export const useGameStore = defineStore('game', () => {
         partida.value.id = msg.payload.playerId
         partida.value.name = name
         partida.value.roomCode = msg.payload.roomCode
+        partida.value.role = msg.payload.role
         resolve()
       } else if (msg.type === 'ROOM_STATE') {
         jugadores.value = msg.payload.jugadors
@@ -77,5 +78,16 @@ export const useGameStore = defineStore('game', () => {
     socket.onerror = () => {partida.value.estat_connexio = false; socket = null }
     socket.onclose = () => reject(new Error('Error de connexió'))
   })
-  return { partida, jugadores, preguntas, persones, clasificacion, error, crearSala, carregarPreguntes, unirseSala, reset }
+  return { 
+    partida, 
+    jugadores, 
+    preguntas, 
+    persones, 
+    clasificacion, 
+    error, 
+    crearSala, 
+    carregarPreguntes, 
+    unirseSala, 
+    reset 
+  }
 })

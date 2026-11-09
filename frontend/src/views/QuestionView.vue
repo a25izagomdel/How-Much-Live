@@ -38,7 +38,7 @@ const respondre = () => {
   <div class="pantalla-question">
     <!-- Codi de sala a dalt a l'esquerra -->
     <div class="caixa-codi">
-      {{ game.roomCode || 'XXXXX' }}
+      {{ game.partida.roomCode || 'XXXXX' }}
     </div>
 
     <!-- Títol principal -->

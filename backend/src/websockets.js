@@ -34,7 +34,7 @@ function connect(server, rooms) {
         payload: {
             roomCode: sala.id,
             count: sala.jugadors.size,
-            jugadors: [...sala.jugadors.values()].map(j => ({ id: j.id, name: j.nom, puntos: 0 })),
+            jugadors: [...sala.jugadors.values()].map(j => ({ id: j.id, name: j.nom, puntos: j.puntos, role: j.role, listo: j.listo })),
         }
     });
 
@@ -68,9 +68,14 @@ function connect(server, rooms) {
 
         if (!sala) return enviar(ws, { type: "ERROR", payload: {code: "ROOM_NOT_FOUND", message: `La sala ${code} no existeix`}});
 
+        const role = sala.jugadors.size === 0 ? "host" : "player";
+
         const jugador = {
             id: `p${++contador}`,
             nom: msg.name ? String(msg.name) : `Jugador ${contador}`,
+            role,
+            puntos: 0,
+            listo: false,
             ws,
         }
         sala.jugadors.set(jugador.id, jugador)
@@ -80,7 +85,7 @@ function connect(server, rooms) {
         // Mostra quina sala s'ha conectat el jugador amb el tamany de la sala
         console.log(`[${sala.id}] entra ${jugador.nom} (${jugador.id}) → ${sala.jugadors.size} connectats`);
 
-        enviar(ws, { type: "joined", payload: {playerId: jugador.id, roomCode: sala.id} });
+        enviar(ws, { type: "joined", payload: {playerId: jugador.id, roomCode: sala.id, role: jugador.role} });
         avisar(sala, estat(sala));
     }
 
