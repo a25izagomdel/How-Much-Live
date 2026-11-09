@@ -30,6 +30,7 @@ CREATE TABLE PARTIDA (
     data_inici DATE,
     id_categoria INT NOT NULL,
     num_rondas INT NOT NULL,
+    num_participants INT NOT NULL,
 
     FOREIGN KEY (id_categoria)
         REFERENCES CATEGORIA(id_categoria)
@@ -74,8 +75,8 @@ CREATE TABLE PREGUNTA (
 CREATE TABLE RONDA (
     id_ronda INT AUTO_INCREMENT PRIMARY KEY,
     nombre_ronda INT NOT NULL,
-    estat ENUM('oberta', 'tancada')
-        NOT NULL DEFAULT 'oberta',
+    estat ENUM('en espera', 'oberta', 'tancada')
+        NOT NULL DEFAULT 'en espera',
     codi_partida VARCHAR(50) NOT NULL,
     id_pregunta INT NOT NULL,
 
@@ -98,7 +99,7 @@ CREATE TABLE RESPUESTA (
     posicio INT NOT NULL,
     punts INT NOT NULL,
 
-     UNIQUE (id_participant, id_ronda)
+     UNIQUE (id_participant, id_ronda),
 
     FOREIGN KEY (id_participant)
         REFERENCES PARTICIPANTS(id_participant),
