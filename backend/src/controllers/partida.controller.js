@@ -1,20 +1,20 @@
 const PartidaService = require("../services/partida.service.js");
-
-const {CrearPartidaDTO, PartidaResponseDTO } = require("../dtos/partida.dto.js");
-
+const { CrearPartidaDTO, PartidaResponseDTO } = require("../dtos/partida.dto.js");
+const { RondaResponseDTO } = require("../dtos/ronda.dto.js");
+const { enviarError } = require("../utils/http-error.js");
 
 const service = new PartidaService();
 
-class PartidaController{
+class PartidaController {
 
-    static async getAll(req, res){
+    static async getAll(req, res) {
         try {
             const partidas = await service.getAll();
 
             res.json(partidas.map(PartidaResponseDTO));
-            
+
         } catch (error) {
-            res.status(500).json({error: error.message});
+            enviarError(res, error);
         }
     }
 
@@ -27,7 +27,7 @@ class PartidaController{
             res.json(PartidaResponseDTO(partida));
 
         } catch (error) {
-            res.status(404).json({ error: error.message });
+            enviarError(res, error);
         }
     }
 
@@ -43,12 +43,16 @@ class PartidaController{
 
             const partida = await service.create(validation.data);
 
-            res.status(201).json(PartidaResponseDTO(partida));
+            const resposta = PartidaResponseDTO(partida);
+
+            if (partida.rondes) {
+                resposta.rondes = partida.rondes.map(RondaResponseDTO);
+            }
+
+            res.status(201).json(resposta);
 
         } catch (error) {
-            const status = error.code === "ER_DUP_ENTRY" ? 409 : 400;
-
-            res.status(status).json({ error: error.message });
+            enviarError(res, error);
         }
     }
 
@@ -58,7 +62,7 @@ class PartidaController{
 
             if (!["esperant", "en curs", "acabada"].includes(estat)) {
                 return res.status(400).json({
-                    error: "Estado no válido"
+                    error: "Estat no vàlid"
                 });
             }
 
@@ -70,7 +74,7 @@ class PartidaController{
             res.json(PartidaResponseDTO(partida));
 
         } catch (error) {
-            res.status(400).json({ error: error.message });
+            enviarError(res, error);
         }
     }
 
@@ -78,14 +82,12 @@ class PartidaController{
         try {
             await service.delete(Number(req.params.id));
 
-            res.json({ message: "Partida eliminada correctamente" });
+            res.json({ message: "Partida eliminada correctament" });
 
         } catch (error) {
-            res.status(400).json({ error: error.message });
+            enviarError(res, error);
         }
     }
-
-
 }
 
 module.exports = PartidaController;

@@ -8,6 +8,9 @@
 const express = require("express")
 const preguntas = require("./data/questions.json")
 const partidaRoutes = require("./routes/partida.routes.js")
+const rondaRoutes = require("./routes/ronda.routes.js")
+const participantRoutes = require("./routes/participant.routes.js")
+const respostaRoutes = require("./routes/resposta.routes.js")
 
 function crearSala(rooms) {
     let id
@@ -24,6 +27,9 @@ function createRouter(rooms) {
     const router = express.Router()
 
     router.use("/partidas", partidaRoutes)
+    router.use("/rondes", rondaRoutes)
+    router.use("/participants", participantRoutes)
+    router.use("/respostes", respostaRoutes)
 
     router.get("/health", (req, res) => {
         res.json({ ok: true, rooms: rooms.size });
