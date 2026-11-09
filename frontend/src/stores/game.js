@@ -69,6 +69,7 @@ export const useGameStore = defineStore('game', () => {
         partida.value.role = msg.payload.role
         resolve()
       } else if (msg.type === 'ROOM_STATE') {
+        console.log('Estado recibido:', msg.payload.jugadors);
         jugadores.value = msg.payload.jugadors
       } else if (msg.type === 'ERROR') {
         error.value = msg.payload.message
@@ -78,6 +79,21 @@ export const useGameStore = defineStore('game', () => {
     socket.onerror = () => {partida.value.estat_connexio = false; socket = null }
     socket.onclose = () => reject(new Error('Error de connexió'))
   })
+
+  const cambiarListo = (listo) => {
+    if (!socket || socket.readyState !== WebSocket.OPEN) {
+        console.error('WebSocket no conectado')
+        return
+    }
+
+    console.log('Enviando estado:', listo)
+
+    socket.send(JSON.stringify({
+        type: 'ready',
+        ready: listo
+    }))
+}
+
   return { 
     partida, 
     jugadores, 
@@ -87,7 +103,8 @@ export const useGameStore = defineStore('game', () => {
     error, 
     crearSala, 
     carregarPreguntes, 
-    unirseSala, 
+    unirseSala,
+    cambiarListo, 
     reset 
   }
 })

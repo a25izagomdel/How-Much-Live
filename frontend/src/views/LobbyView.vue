@@ -17,7 +17,7 @@ const questionOptions = [5, 10, 15, 20]
 // Afegim l'usuari actual + jugadors simulats de prova com a la teva imatge:
 // Canviar l'estat listo d'un jugador
 const toggleReady = (player) => {
-  player.ready = !player.ready
+  game.cambiarListo(!player.listo)
 }
 
 // Botó Iniciar de baix a la dreta
@@ -71,7 +71,9 @@ const startGame = () => {
           <div class="jugador-listo">
             <input 
               type="checkbox" 
-              :checked="p.ready" 
+              :checked="p.listo" 
+              :disabled="p.id !== game.partida.id"
+              @change="toggleReady(p)"
               class="checkbox-listo"
             />
             <label>Listo</label>

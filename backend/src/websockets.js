@@ -52,6 +52,7 @@ function connect(server, rooms) {
             console.log(`[WS] ${ws.jugador?.id ?? "?"} diu:`, msg);
 
             if (msg.type === "join") return onJoin(ws, msg);
+            if (msg.type === "ready") return onReady(ws, msg);
             enviar(ws, { type: "ERROR", payload: {code: "MESSAGE_TYPE_ERROR", message: `Tipues de missatge inavlid: ${msg.type}`} });
 
         })
@@ -106,6 +107,26 @@ function connect(server, rooms) {
         }
         avisar(sala, estat(sala))
     }
+function onReady(ws, msg) {
+    if (!ws.sala || !ws.jugador) return;
+
+    if (typeof msg.ready !== "boolean") {
+        return enviar(ws, {
+            type: "ERROR",
+            payload: {
+                message: "Estado ready inválido"
+            }
+        });
+    }
+
+    ws.jugador.listo = msg.ready;
+
+    console.log(
+        `[${ws.sala.id}] ${ws.jugador.nom} listo: ${ws.jugador.listo}`
+    );
+
+    avisar(ws.sala, estat(ws.sala));
+}
     return wss
 }
 
