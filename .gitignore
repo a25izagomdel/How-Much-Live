@@ -3,3 +3,7 @@ backend/package-lock.json
 frontend/node_modules
 frontend/package-lock.json
 .env
+prueba/node_modules
+prueba/package-lock.json
+prueba/config/database.js
+prueba/package.json
