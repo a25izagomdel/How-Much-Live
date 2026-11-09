@@ -12,10 +12,7 @@ defineProps({
   miId: { type: String, default: '' },
 })
 
-const ordinal = (n) => {
-  const sufijos = { 1: 'r', 2: 'n', 3: 'r' }
-  return `${n}${sufijos[n] ?? 'è'}`
-}
+const ordinal = ['1r', '2n', '3r']
 </script>
 
 <template>
@@ -36,7 +33,7 @@ const ordinal = (n) => {
         <div class="puntos">{{ j.puntos }}p</div>
       </v-card>
 
-      <span class="posicion">{{ ordinal(i + 1) }}</span>
+      <span class="posicion">{{ ordinal[i] }}</span>
     </div>
 
     <p v-if="!jugadores.length" class="vacio">Encara no hi ha puntuacions</p>

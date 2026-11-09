@@ -6,7 +6,7 @@
 //    * - GET api/room/:id (existeix la sala?)
 //    * - GET api/health (veure l'estat del servidor)
 const express = require("express")
-const preguntas = require("../data/questions.json")
+const preguntas = require("./data/questions.json")
 
 function crearSala(rooms) {
     let id

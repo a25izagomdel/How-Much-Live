@@ -15,20 +15,16 @@ const salir = () => {
 }
 
 onMounted(() => {
-  if (game.jugadores.length === 0) {
-    game.partida.id = '1'
-    game.partida.roomCode = '12345'
-    game.jugadores = [
-      { id: '1', name: 'Bearaldine Chaplin', puntos: 20 },
-      { id: '2', name: 'Bearaldine Chaplin', puntos: 18 },
-    ]
-  }
+  if (!game.partida.estat_connexio) router.push('/')
 })
+
 </script>
 
 <template>
   <div class="pantalla">
-    <span class="codi-sala">{{ game.partida.roomCode }}</span>
+    <div class="caixa-codi">
+      {{ game.partida.roomCode || 'XXXXX' }}
+    </div>
 
     <h1>HOW MUCH LIVE</h1>
 
@@ -67,5 +63,15 @@ h1 { color: white; font-size: 48px; }
   justify-content: space-between;
   width: 100%;
   max-width: 420px;
+}
+.caixa-codi {
+  position: absolute;
+  top: 20px;
+  left: 20px;
+  background-color: #bdc3c7;
+  color: #2c3e50;
+  padding: 6px 14px;
+  font-weight: bold;
+  border-radius: 4px;
 }
 </style>
