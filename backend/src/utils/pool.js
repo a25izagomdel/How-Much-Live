@@ -10,8 +10,13 @@ const pool = mysql.createPool({
     queueLimit: 0 // Cua d'espera sense límit
 });
 
-// Consulta senzilla: el pool agafa i retorna la connexió automàticament
-async function consulta(sql, params = []) {
+// Consulta senzilla: el pool agafa i retorna la connexió automàticament.
+// Si es passa una connexió (per a transaccions), s'utilitza aquesta.
+async function consulta(sql, params = [], connexio = null) {
+    if (connexio) {
+        const [files] = await connexio.execute(sql, params);
+        return files;
+    }
     const [files] = await pool.execute(sql, params);
     return files;
 }
@@ -20,9 +25,17 @@ async function consulta(sql, params = []) {
 async function obtenirConnexio() {
     return pool.getConnection();
 }
- 
+
+// Retorna una connexió del pool al seu lloc.
+// S'ha de cridar sempre al finally d'una transacció.
+function alliberarConnexio(connexio) {
+    if (connexio) {
+        connexio.release();
+    }
+}
+
 async function tancarPool() {
     await pool.end();
 }
 
-module.exports = { consulta, obtenirConnexio, tancarPool };
+module.exports = { consulta, obtenirConnexio, alliberarConnexio, tancarPool };
