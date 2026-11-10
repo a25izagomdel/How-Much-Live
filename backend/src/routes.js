@@ -15,15 +15,28 @@ const PartidaService = require("./services/partida.service.js")
 const { CrearPartidaDTO, PartidaResponseDTO } = require("../dtos/partida.dto.js");
 const { RondaResponseDTO } = require("../dtos/ronda.dto.js");
 
-function crearSala(rooms) {
-    let id
-    do {
-        id = Math.random().toString(36).slice(2, 6).toUpperCase()
-    } while (rooms.has(id));
 
-    const sala = {id, jugadors: new Map(), estat: "esperant", ronda: -1}
-    rooms.set(id, sala);
-    return sala;
+function crearSala(rooms) {
+  let id;
+  do {
+    id = Math.random().toString(36).slice(2, 6).toUpperCase();
+  } while (rooms.has(id));
+
+  const sala = {
+    id,
+    jugadors: new Map(),
+    estat: "esperant",
+    ronda: 0,
+    totalRondes: 5,
+    preguntes: [],
+    respostes: new Map(),
+    config: { category: null },
+    hostId: null,
+    timer: null,
+    rondaTancada: false,
+  };
+  rooms.set(id, sala);
+  return sala;
 }
 
 async function crearPartida(body, sala) {
@@ -59,22 +72,37 @@ async function crearPartida(body, sala) {
 }
  
 function createRouter(rooms) {
-    const router = express.Router()
-
+  const router = express.Router();
     router.use("/partidas", partidaRoutes)
     router.use("/rondes", rondaRoutes)
     router.use("/participants", participantRoutes)
     router.use("/respostes", respostaRoutes)
 
-    router.get("/health", (req, res) => {
-        res.json({ ok: true, rooms: rooms.size });
-    });
 
-    router.get("/preguntes", (req, res) => {
-        res.json(preguntas.map(({answer, ...info}) => info)) //mostra les preguntes SENSE la resposta
-    })
+  router.get("/health", (req, res) => {
+    res.json({ ok: true, rooms: rooms.size });
+  });
 
-    router.post("/rooms", async (req, res) => {
+  router.get("/preguntes", (req, res) => {
+    res.json(preguntas.map(({ answer, ...info }) => info)); //mostra les preguntes SENSE la resposta
+  });
+
+  router.get("/categoria", (req, res) => {
+    const categoria = [
+      ...new Set(
+        questions.map((p) => p.category ?? p.categoria).filter(Boolean),
+      ),
+    ].sort((a, b) => a.localeCompare(b));
+
+    res.json(categoria); //mostra les preguntes SENSE la resposta
+  });
+
+  router.post("/rooms", (req, res) => {
+    const sala = crearSala(rooms);
+    res.status(201).json({ roomCode: sala.id });
+  });
+
+  router.post("/rooms", async (req, res) => {
         try {
             const sala = crearSala(rooms);
 
@@ -103,15 +131,18 @@ function createRouter(rooms) {
         }
     });
 
-    router.get("/rooms/:id", (req, res) => {
-        const sala = rooms.get(req.params.id.toUpperCase())
-        if (!sala) return res.status(404).json({error: "La sala no existeix"})
-        res.json({
-            roomCode: sala.id,
-            estat: sala.estat,
-            count: sala.jugadors.size,
-        }) 
-    })
-    return router;
+  router.get("/rooms/:id", (req, res) => {
+    const sala = rooms.get(req.params.id.toUpperCase());
+    if (!sala) return res.status(404).json({ error: "La sala no existeix" });
+    res.json({
+      roomCode: sala.id,
+      state: sala.estat,
+      totalPlayers: sala.jugadors.size,
+      hostId: sala.hostId,
+    });
+  });
+  return router;
 }
 module.exports = { crearSala, createRouter };
+
+
