@@ -1,5 +1,5 @@
 <script setup>
-import { ref } from 'vue'
+import { ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { useGameStore } from '../stores/game'
 
@@ -14,23 +14,27 @@ const pregunta = ref({
 })
 
 // Valor que escriu l'usuari
-const resposta = ref('')
+const resposta = ref(0)
+
+watch(
+  () => game.preguntaActual,
+  (pregunta) => {
+    if (pregunta) {
+      respuesta.value = pregunta.min
+    }
+  },
+  { immediate: true }
+)
 
 // Funció per respondre
 const respondre = () => {
-  if (!resposta.value) {
-    alert('Escriu una estimació abans de respondre!')
-    return
-  }
+  game.guardarRespuesta(respuesta.value)
 
-  // Guardem la resposta
-  if (game.submitAnswer) {
-    game.submitAnswer(resposta.value)
-  }
+  console.log('Respuesta guardada:', game.respuestaJugador)
 
-  // Més endavant, quan tinguis la pantalla de resultats, faràs:
+  alert(`Respuesta enviada: ${game.respuestaJugador}`)
+
   router.push('/results')
-  alert(`Resposta enviada: ${resposta.value} ${pregunta.value.unitat}`)
 }
 </script>
 
@@ -62,18 +66,30 @@ const respondre = () => {
         />
       </div>
 
-      <!-- 3. A BAIX: Camp per respondre i botó -->
+      <!-- 3. Slider de resposta-->
       <div class="zona-resposta">
-        <input
-          v-model.number="resposta"
-          type="number"
-          placeholder="La teva estimació..."
-          class="camp-resposta"
-        />
-        
-        <button class="boto-respondre" @click="respondre">
-          Respondre
-        </button>
+
+      <div class="valors-slider">
+        <span>{{ game.preguntaActual?.min }}</span>
+
+        <strong>{{ respuesta }}</strong>
+
+        <span>{{ game.preguntaActual?.max }}</span>
+      </div>
+
+      <input
+        v-model.number="respuesta"
+        type="range"
+        :min="game.preguntaActual?.min ?? 0"
+        :max="game.preguntaActual?.max ?? 100"
+        step="1"
+        class="slider-resposta"
+      />
+
+      <button class="boto-respondre" @click="respondre">
+        Respondre
+      </button>
+
       </div>
 
     </div>

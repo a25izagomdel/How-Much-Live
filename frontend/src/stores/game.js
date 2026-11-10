@@ -20,6 +20,14 @@ export const useGameStore = defineStore('game', () => {
   const jugadores = ref([])   // { id, name, puntos, avatar }
   const preguntas = ref([])
   const preguntaActual = ref(null)
+  const configuracio = ref({
+    tema: 'Història',
+    numQuestions: 5
+  })
+  const respuestaJugador = ref(null)
+  const guardarRespuesta = (valor) => {
+    respuestaJugador.value = Number(valor)
+  }
   
   const persones = computed(() => jugadores.value.length)
 
@@ -32,6 +40,11 @@ export const useGameStore = defineStore('game', () => {
     partida.value = estadoInicial()
     jugadores.value = []
     preguntas.value = []
+    configuracio.value = {
+      tema: 'Història',
+      numQuestions: 5
+    }
+    respuestaJugador.value = null
   }
 
   const crearSala = async () =>{
@@ -74,7 +87,7 @@ export const useGameStore = defineStore('game', () => {
         jugadores.value = msg.payload.jugadors
       } 
       else if (msg.type === 'START_GAME') {
-        preguntaActual.value = msg.payload.pregunta
+        preguntaActual.value = msg.payload.question
       }
       else if (msg.type === 'ERROR') {
         error.value = msg.payload.message
@@ -113,12 +126,15 @@ const iniciarPartida = () => {
     persones, 
     clasificacion, 
     error,
-    preguntaActual, 
+    preguntaActual,
+    configuracio,
+    respuestaJugador, 
     crearSala, 
     carregarPreguntes, 
     unirseSala,
     cambiarListo, 
     iniciarPartida,
-    reset 
+    guardarRespuesta,
+    reset
   }
 })
