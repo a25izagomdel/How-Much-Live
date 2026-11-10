@@ -52,7 +52,7 @@ function connect(server, rooms) {
             console.log(`[WS] ${ws.jugador?.id ?? "?"} diu:`, msg);
 
             if (msg.type === "join") return onJoin(ws, msg);
-            enviar(ws, { type: "ERROR", payload: {code: "MESSAGE_TYPE_ERROR", message: `Tipues de missatge inavlid: ${msg.type}`} });
+            enviar(ws, { type: "ERROR", payload: {code: "MESSAGE_TYPE_ERROR", message: `Tipues de missatge invalid: ${msg.type}`} });
 
         })
 
