@@ -34,6 +34,15 @@ export const useGameStore = defineStore('game', () => {
   const clasificacion = computed(() =>
     [...jugadores.value].sort((a, b) => b.puntos - a.puntos)
   )
+  const progresoRespuestas = ref({
+    answered: 0,
+    total: 0
+  })
+
+  const resultadosRonda = ref(null)
+
+  const partidaFinalizada = ref(false)
+  const clasificacionFinal = ref([])
 
   const reset = () => {
     socket?.close()
@@ -72,7 +81,7 @@ export const useGameStore = defineStore('game', () => {
     socket = new WebSocket(`ws://${location.host}/ws`)
     socket.onopen = () => {
       partida.value.estat_connexio = true
-      socket.send(JSON.stringify({ type: 'join', roomCode, name }))
+      socket.send(JSON.stringify({ type: 'JOIN_ROOM', roomCode, name }))
     }
     socket.onmessage = (event) => {
       const msg = JSON.parse(event.data)
@@ -86,8 +95,18 @@ export const useGameStore = defineStore('game', () => {
         console.log('Estado recibido:', msg.payload.jugadors);
         jugadores.value = msg.payload.jugadors
       } 
-      else if (msg.type === 'START_GAME') {
+      else if (msg.type === 'ROUND_STARTED') {
         preguntaActual.value = msg.payload.question
+        partida.value.ronda = msg.payload.roundNumber
+      }else if (msg.type === 'ANSWER_RECEIVED') {
+        console.log('Respuesta aceptada')
+      }else if (msg.type === 'VOTE_PROGRESS') {
+        progresoRespuestas.value = msg.payload
+      }else if (msg.type === 'ROUND_RESULTS') {
+        resultadosRonda.value = msg.payload
+      }else if(msg.type === 'GAME_FINISH'){
+        partidaFinalizada.value = true
+        clasificacionFinal.value = msg.payload.classification
       }
       else if (msg.type === 'ERROR') {
         error.value = msg.payload.message
@@ -115,8 +134,16 @@ const iniciarPartida = () => {
     if (!socket || socket.readyState !== WebSocket.OPEN) return;
 
     socket.send(JSON.stringify({
-        type: 'start_game'
+        type: 'START_ROUND'
     }));
+}
+const enviarRespuesta = (valor) => {
+  if (!socket || socket.readyState !== WebSocket.OPEN) return
+
+  socket.send(JSON.stringify({
+    type: 'SUBMIT_ANSWER',
+    value: Number(valor)
+  }))
 }
 
   return { 
@@ -135,6 +162,7 @@ const iniciarPartida = () => {
     cambiarListo, 
     iniciarPartida,
     guardarRespuesta,
+    enviarRespuesta,
     reset
   }
 })

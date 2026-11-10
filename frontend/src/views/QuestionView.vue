@@ -28,13 +28,20 @@ watch(
 
 // Funció per respondre
 const respondre = () => {
+  if (respuesta.value === null || respuesta.value === '') {
+    alert('Selecciona una respuesta')
+    return
+  }
+
   game.guardarRespuesta(respuesta.value)
+  
+  const enviada = game.enviarRespuesta(respuesta.value)
 
-  console.log('Respuesta guardada:', game.respuestaJugador)
-
-  alert(`Respuesta enviada: ${game.respuestaJugador}`)
-
-  router.push('/results')
+  if (!enviada) {
+    alert('No se ha podido enviar la respuesta')
+    return
+  }
+  console.log('Respuesta enviada:', game.respuestaJugador)
 }
 </script>
 
@@ -53,7 +60,7 @@ const respondre = () => {
       
       <!-- 1. A DALT: El text de la pregunta -->
       <h2 class="text-pregunta">
-        {{ game.preguntaActual?.question }}
+        {{ game.preguntaActual?.text }}
       </h2>
 
       <!-- 2. AL MIG: Imatge relacionada -->
@@ -72,7 +79,7 @@ const respondre = () => {
       <div class="valors-slider">
         <span>{{ game.preguntaActual?.min }}</span>
 
-        <strong>{{ respuesta }}</strong>
+        <strong>{{ respuesta }}{{ game.preguntaActual?.unit }}</strong>
 
         <span>{{ game.preguntaActual?.max }}</span>
       </div>
