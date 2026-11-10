@@ -1,0 +1,237 @@
+* {
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
+  font-family: 'Segoe UI', Arial, sans-serif;
+  transition: all 0.25s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+/* Pantalla con gradiente Azul Marino Profundo */
+.pantalla-inici, .pantalla-lobby, .pantalla-question, .pantalla {
+  min-height: 100vh;
+  background: radial-gradient(circle at 50% 25%, #18283a 0%, #0d1622 100%);
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  position: relative;
+  padding: 20px;
+}
+
+/* Título con serifa y espaciado */
+.titol, h1 {
+  font-family: Georgia, serif;
+  color: #f7f3eb;
+  font-size: 2.3rem;
+  letter-spacing: 5px;
+  text-transform: uppercase;
+  margin-bottom: 25px;
+  text-shadow: 0 4px 10px rgba(0, 0, 0, 0.4);
+}
+
+/* Código: Forma de parche/pin con reborde dorado */
+.caixa-codi, .codi-sala {
+  position: absolute;
+  top: 20px;
+  left: 20px;
+  background: #111e2b;
+  color: #c5a059;
+  border: 1.5px solid #c5a059;
+  padding: 6px 18px;
+  border-radius: 25px;
+  font-weight: bold;
+  letter-spacing: 1.5px;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
+}
+
+/* Contenedores */
+.caixa-formulari, .zona-codi, .leaderboard {
+  width: 100%;
+  max-width: 420px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.etiqueta {
+  color: #c5a059;
+  font-size: 0.85rem;
+  font-weight: bold;
+  letter-spacing: 1px;
+  text-transform: uppercase;
+}
+
+/* Inputs en forma de cápsula con foco interactivo */
+.camp-text, .camp-select, .camp-resposta {
+  width: 100%;
+  padding: 12px 20px;
+  border-radius: 25px;
+  border: 1.5px solid #8e653c;
+  background: #fdfbf7;
+  color: #111e2b;
+  font-size: 0.95rem;
+  outline: none;
+}
+
+.camp-text:focus, .camp-select:focus, .camp-resposta:focus {
+  border-color: #c5a059;
+  transform: translateY(-2px);
+  box-shadow: 0 6px 15px rgba(0, 0, 0, 0.25), 0 0 0 3px rgba(197, 160, 89, 0.25);
+}
+
+/* Botones: Forma cápsula y respuesta al clic */
+.fila-botons, .botones, .zona-resposta {
+  display: flex;
+  gap: 12px;
+  width: 100%;
+}
+
+.boto-fosc, .boto-iniciar, .boto-respondre {
+  background: #24382c;
+  color: #f7f3eb;
+  border: 1.5px solid #c5a059;
+  padding: 13px 26px;
+  border-radius: 25px;
+  font-weight: bold;
+  letter-spacing: 1.5px;
+  text-transform: uppercase;
+  font-size: 0.85rem;
+  cursor: pointer;
+  flex: 1;
+}
+
+.boto-fosc:hover, .boto-iniciar:hover, .boto-respondre:hover {
+  background: #c5a059;
+  color: #0d1622;
+  transform: translateY(-3px);
+  box-shadow: 0 8px 20px rgba(197, 160, 89, 0.35);
+}
+
+.boto-iniciar:disabled {
+  background-color: #777;
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.boto-fosc:active, .boto-iniciar:active, .boto-respondre:active, .boto-enrere:active {
+  transform: scale(0.97);
+}
+
+.boto-enrere {
+  background: transparent;
+  color: #c5a059;
+  border: 1.5px solid #c5a059;
+  padding: 13px 20px;
+  border-radius: 25px;
+  cursor: pointer;
+}
+
+/* Tarjetas: Con costura pespunteada (outline interior) y elevación */
+.targeta-pregunta, .targeta-jugador, .tarjeta {
+  background: #fdfbf7;
+  border: 2px solid #8e653c;
+  outline: 1px dashed rgba(197, 160, 89, 0.6);
+  outline-offset: -5px;
+  border-radius: 12px;
+  padding: 14px 18px;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.25);
+}
+
+.targeta-jugador {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  cursor: pointer;
+}
+
+/* Movimiento de elevación al pasar el ratón */
+.targeta-jugador:hover {
+  transform: translateY(-4px);
+  border-color: #c5a059;
+  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.35);
+}
+
+.jugador-info, .jugador-listo {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+/* Microinteracción: El avatar gira y crece suavemente */
+.avatar-cercle {
+  background: #7a5332;
+  color: #fdfbf7;
+  border: 1px solid #c5a059;
+  border-radius: 50%;
+  width: 38px;
+  height: 38px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.targeta-jugador:hover .avatar-cercle {
+  transform: rotate(8deg) scale(1.1);
+  background: #24382c;
+}
+
+.checkbox-listo {
+  width: 18px;
+  height: 18px;
+  accent-color: #7a5332;
+  cursor: pointer;
+}
+
+/* Lobby de 2 columnas */
+.contingut-lobby {
+  display: flex;
+  gap: 30px;
+  width: 100%;
+  max-width: 740px;
+}
+
+.columna-esquerra, .columna-dreta {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.zona-iniciar {
+  margin-top: 25px;
+  width: 100%;
+  max-width: 740px;
+  display: flex;
+  justify-content: flex-end;
+}
+
+/* Tarjeta Pregunta */
+.targeta-pregunta {
+  max-width: 540px;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  align-items: center;
+}
+
+.contenidor-imatge {
+  width: 100%;
+  height: 210px;
+  border-radius: 8px;
+  overflow: hidden;
+  border: 1px solid #8e653c;
+}
+
+.imatge-pregunta {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+/* Leaderboard */
+.fila { display: flex; align-items: center; gap: 12px; }
+.tarjeta { flex: 1; display: flex; align-items: center; justify-content: space-between; }
+.tarjeta:hover { transform: translateY(-3px); }
+.tarjeta--yo { background-color: #f1ebd8 !important; }
+.posicion, .vacio { color: #c5a059; font-weight: bold; }

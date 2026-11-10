@@ -19,6 +19,7 @@ export const useGameStore = defineStore('game', () => {
   const partida = ref(estadoInicial())
   const jugadores = ref([])   // { id, name, puntos, avatar }
   const preguntas = ref([])
+  const preguntaActual = ref(null)
   
   const persones = computed(() => jugadores.value.length)
 
@@ -66,10 +67,16 @@ export const useGameStore = defineStore('game', () => {
         partida.value.id = msg.payload.playerId
         partida.value.name = name
         partida.value.roomCode = msg.payload.roomCode
+        partida.value.role = msg.payload.role
         resolve()
       } else if (msg.type === 'ROOM_STATE') {
+        console.log('Estado recibido:', msg.payload.jugadors);
         jugadores.value = msg.payload.jugadors
-      } else if (msg.type === 'ERROR') {
+      } 
+      else if (msg.type === 'START_GAME') {
+        preguntaActual.value = msg.payload.pregunta
+      }
+      else if (msg.type === 'ERROR') {
         error.value = msg.payload.message
         reject(new Error(msg.payload.message))
       }
@@ -77,5 +84,41 @@ export const useGameStore = defineStore('game', () => {
     socket.onerror = () => {partida.value.estat_connexio = false; socket = null }
     socket.onclose = () => reject(new Error('Error de connexió'))
   })
-  return { partida, jugadores, preguntas, persones, clasificacion, error, crearSala, carregarPreguntes, unirseSala, reset }
+
+  const cambiarListo = (listo) => {
+    if (!socket || socket.readyState !== WebSocket.OPEN) {
+        console.error('WebSocket no conectado')
+        return
+    }
+
+    console.log('Enviando estado:', listo)
+
+    socket.send(JSON.stringify({
+        type: 'ready',
+        ready: listo
+    }))
+}
+const iniciarPartida = () => {
+    if (!socket || socket.readyState !== WebSocket.OPEN) return;
+
+    socket.send(JSON.stringify({
+        type: 'start_game'
+    }));
+}
+
+  return { 
+    partida, 
+    jugadores, 
+    preguntas, 
+    persones, 
+    clasificacion, 
+    error,
+    preguntaActual, 
+    crearSala, 
+    carregarPreguntes, 
+    unirseSala,
+    cambiarListo, 
+    iniciarPartida,
+    reset 
+  }
 })
