@@ -2,23 +2,23 @@
 // * Express = configura/consulta
 // * WebSockets = la partida (join, start, asnwer)
 
-const express = require("express")
-const http = require("http")
+const express = require("express");
+const http = require("http");
 const { createRouter } = require("./routes");
 const { connect } = require("./websockets");
 
-const app = express()
+const app = express();
 const rooms = new Map();
 
-app.use(express.json())
+app.use(express.json());
 app.use(express.static("public"));
-app.use("/api", createRouter(rooms))
+app.use("/api", createRouter(rooms));
 
-const server = http.createServer(app)
-connect(server, rooms)
+const server = http.createServer(app);
+connect(server, rooms);
 
-const PORT = process.env.PORT || 3000
+const PORT = process.env.PORT || 3000;
 server.listen(PORT, () => {
-    console.log(`HTTP   → http://backend:${PORT}/api/health`);
-    console.log(`WS     → ws://backend:${PORT}`);
-})
+  console.log(`HTTP   → http://backend:${PORT}/api/health`);
+  console.log(`WS     → ws://backend:${PORT}`);
+});
