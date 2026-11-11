@@ -37,6 +37,7 @@ function connect(server, rooms) {
       jugadors: [...sala.jugadors.values()].map((j) => ({
         id: j.id,
         name: j.nom,
+        role: j.role,
         puntos: 0,
       })),
     },
@@ -93,15 +94,19 @@ function connect(server, rooms) {
           message: `La sala ${code} no existeix`,
         },
       });
-
+    const role = sala.jugadors.size === 0 ? "host" : "player";
     const jugador = {
       id: `p${++contador}`,
       nom: msg.name ? String(msg.name) : `Jugador ${contador}`,
+      role,
       punts: 0,
       resposta: null,
       ws,
     };
     sala.jugadors.set(jugador.id, jugador);
+    if (role === "host"){
+      sala.hostId = jugador.id;
+    }
     ws.jugador = jugador;
     ws.sala = sala;
 
@@ -112,7 +117,7 @@ function connect(server, rooms) {
 
     enviar(ws, {
       type: "joined",
-      payload: { playerId: jugador.id, roomCode: sala.id },
+      payload: { playerId: jugador.id, roomCode: sala.id, role: jugador.role, },
     });
     avisar(sala, estat(sala));
   }

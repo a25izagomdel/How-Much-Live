@@ -6,21 +6,16 @@ import { useGameStore } from '../stores/game'
 const router = useRouter()
 const game = useGameStore()
 
-// Dades de la pregunta de prova (text, imatge i unitat)
-const pregunta = ref({
-  text: 'Quants metres d’alçada té la Torre Eiffel?',
-  imatge: 'https://images.unsplash.com/photo-1511739001486-6bfe10ce785f?w=600&auto=format&fit=crop&q=80',
-  unitat: 'metres'
-})
-
 // Valor que escriu l'usuari
 const resposta = ref(0)
+const respuestaEnviada = ref(false)
 
 watch(
   () => game.preguntaActual,
   (pregunta) => {
     if (pregunta) {
       respuesta.value = pregunta.min
+      respuestaEnviada.value = false
     }
   },
   { immediate: true }
@@ -28,19 +23,23 @@ watch(
 
 // Funció per respondre
 const respondre = () => {
+  if (respuestaEnviada.value) return
+
   if (respuesta.value === null || respuesta.value === '') {
-    alert('Selecciona una respuesta')
+    alert('Escriu una respuesta')
+    return
+  }
+
+  const enviada = game.enviarRespuesta(respuesta.value)
+
+  if (!enviada) {
+    alert('No s"ha pogut enviar la respuesta')
     return
   }
 
   game.guardarRespuesta(respuesta.value)
-  
-  const enviada = game.enviarRespuesta(respuesta.value)
+  respuestaEnviada.value = true
 
-  if (!enviada) {
-    alert('No se ha podido enviar la respuesta')
-    return
-  }
   console.log('Respuesta enviada:', game.respuestaJugador)
 }
 </script>
@@ -93,8 +92,12 @@ const respondre = () => {
         class="slider-resposta"
       />
 
-      <button class="boto-respondre" @click="respondre">
-        Respondre
+      <button
+        class="boto-respondre"
+        :disabled="respuestaEnviada"
+        @click="respondre"
+      >
+        {{ respuestaEnviada ? 'Respuesta enviada' : 'Respondre' }}
       </button>
 
       </div>

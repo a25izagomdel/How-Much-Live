@@ -49,11 +49,15 @@ export const useGameStore = defineStore('game', () => {
     partida.value = estadoInicial()
     jugadores.value = []
     preguntas.value = []
-    configuracio.value = {
-      tema: 'Història',
-      numQuestions: 5
-    }
+    preguntaActual.value = null
     respuestaJugador.value = null
+    resultadosRonda.value = null
+    progresoRespuestas.value = {
+      answered: 0,
+      total: 0
+    }
+    partidaFinalizada.value = false
+    clasificacionFinal.value = []
   }
 
   const crearSala = async () =>{
@@ -98,6 +102,11 @@ export const useGameStore = defineStore('game', () => {
       else if (msg.type === 'ROUND_STARTED') {
         preguntaActual.value = msg.payload.question
         partida.value.ronda = msg.payload.roundNumber
+        resultadosRonda.value = null
+        progresoRespuestas.value = {
+          answered: 0,
+          total: 0
+        }
       }else if (msg.type === 'ANSWER_RECEIVED') {
         console.log('Respuesta aceptada')
       }else if (msg.type === 'VOTE_PROGRESS') {
@@ -106,7 +115,7 @@ export const useGameStore = defineStore('game', () => {
         resultadosRonda.value = msg.payload
       }else if(msg.type === 'GAME_FINISH'){
         partidaFinalizada.value = true
-        clasificacionFinal.value = msg.payload.classification
+        clasificacionFinal.value = msg.payload.classificacio
       }
       else if (msg.type === 'ERROR') {
         error.value = msg.payload.message
@@ -138,12 +147,13 @@ const iniciarPartida = () => {
     }));
 }
 const enviarRespuesta = (valor) => {
-  if (!socket || socket.readyState !== WebSocket.OPEN) return
+  if (!socket || socket.readyState !== WebSocket.OPEN) return false
 
   socket.send(JSON.stringify({
     type: 'SUBMIT_ANSWER',
     value: Number(valor)
   }))
+  return true
 }
 
   return { 
@@ -156,6 +166,10 @@ const enviarRespuesta = (valor) => {
     preguntaActual,
     configuracio,
     respuestaJugador, 
+    resultadosRonda,
+    progresoRespuestas,
+    partidaFinalizada,
+    clasificacionFinal,
     crearSala, 
     carregarPreguntes, 
     unirseSala,

@@ -76,7 +76,10 @@ watch(
             <div class="avatar-cercle">
               👤
             </div>
-            <span class="jugador-nom">{{ p.name }}</span>
+            <span class="jugador-nom">
+              {{ p.name }}
+              <span v-if="p.role === 'host'">👑 Host</span>
+            </span>
           </div>
 
           <!-- Checkbox "Listo" -->
