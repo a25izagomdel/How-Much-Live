@@ -19,22 +19,19 @@ envían las peticiones `/api` y `/ws` al backend.
 TR1-DAM-EQUIP2/
 ├── backend/
 │   ├── src/
+│   ├── Dockerfile
+│   ├── Dockerfile.dev
 │   ├── package.json
 │   └── package-lock.json
 ├── frontend/
 │   ├── src/
+│   ├── Dockerfile
+│   ├── Dockerfile.dev
 │   ├── nginx.conf
 │   ├── vite.config.js
 │   ├── package.json
 │   └── package-lock.json
 ├── database/
-├── docker/
-│   ├── Back/
-│   │   ├── Dockerfile
-│   │   └── Dockerfile.dev
-│   └── Front/
-│       ├── Dockerfile
-│       └── Dockerfile.dev
 ├── .env
 ├── .env.example
 ├── .dockerignore

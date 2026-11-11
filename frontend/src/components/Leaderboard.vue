@@ -17,10 +17,10 @@ const ordinal = ['1r', '2n', '3r']
 
 <template>
   <div class="leaderboard">
-    <div v-for="(j, i) in jugadores" :key="j.id" class="fila">
+    <div v-for="(j, i) in jugadores" :key="j.playerId" class="fila">
       <v-card
         class="tarjeta"
-        :class="{ 'tarjeta--yo': j.id === miId }"
+        :class="{ 'tarjeta--yo': j.playerId === miId }"
         variant="flat"
         rounded="lg"
       >
@@ -29,8 +29,8 @@ const ordinal = ['1r', '2n', '3r']
           <v-icon v-else icon="mdi-account" />
         </v-avatar>
 
-        <div class="nombre">{{ j.name }}</div>
-        <div class="puntos">{{ j.puntos }}p</div>
+        <div class="nombre">{{ j.nom }}</div>
+        <div class="punts">{{ j.punts }}p</div>
       </v-card>
 
       <span class="posicion">{{ ordinal[i] }}</span>
@@ -67,7 +67,7 @@ const ordinal = ['1r', '2n', '3r']
   font-weight: 700;
   color: #2c3e50;
 }
-.puntos {
+.punts {
   font-size: 13px;
   font-weight: 600;
   margin-right: 12px;

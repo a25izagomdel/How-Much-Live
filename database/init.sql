@@ -143,6 +143,8 @@ CREATE TABLE IF NOT EXISTS RESPUESTA (
 -- DADES DE PROVA: CATEGORIES
 -- ============================================
 
+-- La categoria 8 (General) és un comodí: quan s'escull, la ronda pot
+-- rebre una pregunta aleatòria de qualsevol categoria.
 INSERT IGNORE INTO CATEGORIA (id_categoria, nom_categoria) VALUES
     (1, 'Geografia'),
     (2, 'Història'),
@@ -150,7 +152,8 @@ INSERT IGNORE INTO CATEGORIA (id_categoria, nom_categoria) VALUES
     (4, 'Naturalesa'),
     (5, 'Entreteniment'),
     (6, 'Esports'),
-    (7, 'Art');
+    (7, 'Art'),
+    (8, 'General');
 
 -- ============================================
 -- DADES DE PROVA: PREGUNTES

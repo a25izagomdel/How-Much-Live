@@ -36,7 +36,7 @@ class ParticipantService {
 
             // Bloqueja la partida perquè la comprovació del límit sigui atòmica
             // (dues peticions simultànies no poden superar el màxim).
-            const partida = await this.partidaRepository.findByCodigoAmbBloqueig(
+            const partida = await this.partidaRepository.findByCodiPartidaAmbBloqueig(
                 data.codi_partida,
                 conn
             );
@@ -54,7 +54,7 @@ class ParticipantService {
                 throw new AppError(409, "La partida ja té el màxim de participants");
             }
 
-            const existing = await this.repository.findByPartidaAndNom(
+            const existing = await this.repository.findByPartidaINom(
                 data.codi_partida,
                 data.nom,
                 conn
@@ -81,7 +81,7 @@ class ParticipantService {
     async update(id, nom) {
         const participant = await this.getById(id);
 
-        const existing = await this.repository.findByPartidaAndNom(
+        const existing = await this.repository.findByPartidaINom(
             participant.codi_partida,
             nom
         );

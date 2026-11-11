@@ -16,7 +16,7 @@ services:
 
   backend:
     build:
-      context: ./docker/Back
+      context: ./backend
       dockerfile: Dockerfile
     container_name: node_container
     restart: unless-stopped
@@ -34,7 +34,7 @@ services:
 
   frontend:
     build:
-      context: ./docker/Front
+      context: ./frontend
       dockerfile: Dockerfile
       args:
         VITE_API_BASE_URL: /api

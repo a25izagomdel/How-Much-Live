@@ -19,10 +19,10 @@ class PartidaRepository {
         return rows[0] || null;
     }
 
-    async findByCodigo(codigo, conn = null) {
+    async findByCodiPartida(codi_partida, conn = null) {
         const rows = await consulta(
             "SELECT * FROM PARTIDA WHERE codi_partida = ?",
-            [codigo],
+            [codi_partida],
             conn
         );
         return rows[0] || null;
@@ -30,10 +30,10 @@ class PartidaRepository {
 
     // Bloqueja la fila de la partida dins d'una transacció.
     // Serveix perquè la comprovació del límit de participants sigui atòmica.
-    async findByCodigoAmbBloqueig(codigo, conn) {
+    async findByCodiPartidaAmbBloqueig(codi_partida, conn) {
         const rows = await consulta(
             "SELECT * FROM PARTIDA WHERE codi_partida = ? FOR UPDATE",
-            [codigo],
+            [codi_partida],
             conn
         );
         return rows[0] || null;
@@ -58,14 +58,14 @@ class PartidaRepository {
         return this.findById(result.insertId, conn);
     }
 
-    async updateStatus(id, estat, conn = null) {
+    async actualitzarEstat(id_partida, estat, conn = null) {
         await consulta(
             "UPDATE PARTIDA SET estat = ? WHERE id_partida = ?",
-            [estat, id],
+            [estat, id_partida],
             conn
         );
 
-        return this.findById(id, conn);
+        return this.findById(id_partida, conn);
     }
 
     async delete(id, conn = null) {

@@ -55,7 +55,7 @@ class RondaController {
         }
     }
 
-    static async updateStatus(req, res) {
+    static async actualitzarEstat(req, res) {
         try {
             const validation = ActualitzarEstatRondaDTO.safeParse(req.body);
 
@@ -65,7 +65,7 @@ class RondaController {
                 });
             }
 
-            const ronda = await service.updateStatus(
+            const ronda = await service.actualitzarEstat(
                 Number(req.params.id),
                 validation.data.estat
             );

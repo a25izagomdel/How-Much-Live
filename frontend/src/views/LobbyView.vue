@@ -42,7 +42,7 @@ watch(
   <div class="pantalla-lobby">
     <!-- Codi de la sala a dalt a l'esquerra -->
     <div class="caixa-codi">
-      {{ game.partida.roomCode || 'XXXXX' }}
+      {{ game.partida.codi_partida || 'XXXXX' }}
     </div>
 
     <!-- Títol principal -->
@@ -68,7 +68,7 @@ watch(
       <div class="columna-dreta">
         <div 
           v-for="p in game.jugadores" 
-          :key="p.id" 
+          :key="p.playerId" 
           class="targeta-jugador"
         >
           <!-- Avatar + Nom -->
@@ -77,7 +77,7 @@ watch(
               👤
             </div>
             <span class="jugador-nom">
-              {{ p.name }}
+              {{ p.nom }}
               <span v-if="p.role === 'host'">👑 Host</span>
             </span>
           </div>
@@ -87,7 +87,7 @@ watch(
             <input 
               type="checkbox" 
               :checked="p.listo" 
-              :disabled="p.id !== game.partida.id"
+              :disabled="p.playerId !== game.partida.playerId"
               @change="toggleReady(p)"
               class="checkbox-listo"
             />

@@ -41,7 +41,7 @@ class RespostaService {
             throw new AppError(409, "La ronda no està oberta");
         }
 
-        const partida = await this.partidaRepository.findByCodigo(
+        const partida = await this.partidaRepository.findByCodiPartida(
             ronda.codi_partida,
             conn
         );
@@ -144,7 +144,7 @@ class RespostaService {
 
             await this.validarRondaJugable(ronda, conn);
 
-            await this.repository.updateValor(id, data.valor_estimat, conn);
+            await this.repository.actualitzarValorEstimat(id, data.valor_estimat, conn);
             await this.calcularPuntsRonda(resposta.id_ronda, conn);
 
             await conn.commit();

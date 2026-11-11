@@ -10,12 +10,20 @@ const game = useGameStore()
 const jugadoresClasificacion = computed(() => {
   const lista = game.resultadosRonda?.classificacio ?? game.clasificacion
   return lista.map(j => ({
-    id: j.playerId ?? j.id,
-    name: j.name,
-    puntos: j.punts ?? j.puntos,
+    playerId: j.playerId,
+    nom: j.nom,
+    punts: j.punts,
     avatar: j.avatar
   }))
 })
+
+const clasificacionFinalLista = computed(() =>
+  game.clasificacionFinal.map(j => ({
+    playerId: j.playerId,
+    nom: j.nom,
+    punts: j.punts
+  }))
+)
 
 const tornarASala = () => router.push('/lobby')
 
@@ -42,14 +50,30 @@ watch(
 <template>
   <div class="pantalla">
     <div class="caixa-codi">
-      {{ game.partida.roomCode || 'XXXXX' }}
+      {{ game.partida.codi_partida || 'XXXXX' }}
     </div>
 
     <h1>HOW MUCH LIVE</h1>
 
+    <div v-if="game.partidaFinalizada" class="resposta-correcta">
+      <h2>Partida finalitzada</h2>
+    </div>
+    <div v-else-if="game.resultadosRonda" class="resposta-correcta">
+      <h2>
+        Resposta correcta: {{ game.resultadosRonda.resposta_correcta }}
+        {{ game.resultadosRonda.unitat }}
+      </h2>
+      <ul>
+        <li v-for="r in game.resultadosRonda.results" :key="r.playerId">
+          {{ r.nom }}: {{ r.valor_estimat ?? '—' }} → {{ r.punts }} punts
+          (total {{ r.total }})
+        </li>
+      </ul>
+    </div>
+
     <Leaderboard
-      :jugadores="game.resultadosRonda?.classificacio || game.clasificacion"
-      :mi-id="game.partida.id"
+      :jugadores="game.partidaFinalizada ? clasificacionFinalLista : jugadoresClasificacion"
+      :mi-id="game.partida.playerId"
     />
 
     <div class="botones">

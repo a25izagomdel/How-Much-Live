@@ -7,18 +7,26 @@ const router = useRouter()
 const game = useGameStore()
 
 // Valor que escriu l'usuari
-const resposta = ref(0)
+const respuesta = ref(0)
 const respuestaEnviada = ref(false)
 
 watch(
   () => game.preguntaActual,
   (pregunta) => {
     if (pregunta) {
-      respuesta.value = pregunta.min
+      respuesta.value = pregunta.minimo
       respuestaEnviada.value = false
     }
   },
   { immediate: true }
+)
+
+// Quan arriben els resultats de la ronda, passa a la pantalla de resultats.
+watch(
+  () => game.resultadosRonda,
+  (resultat) => {
+    if (resultat) router.push('/results')
+  }
 )
 
 // Funció per respondre
@@ -48,7 +56,7 @@ const respondre = () => {
   <div class="pantalla-question">
     <!-- Codi de sala a dalt a l'esquerra -->
     <div class="caixa-codi">
-      {{ game.partida.roomCode || 'XXXXX' }}
+      {{ game.partida.codi_partida || 'XXXXX' }}
     </div>
 
     <!-- Títol principal -->
@@ -59,7 +67,7 @@ const respondre = () => {
       
       <!-- 1. A DALT: El text de la pregunta -->
       <h2 class="text-pregunta">
-        {{ game.preguntaActual?.text }}
+        {{ game.preguntaActual?.enunciat }}
       </h2>
 
       <!-- 2. AL MIG: Imatge relacionada -->
@@ -76,18 +84,18 @@ const respondre = () => {
       <div class="zona-resposta">
 
       <div class="valors-slider">
-        <span>{{ game.preguntaActual?.min }}</span>
+        <span>{{ game.preguntaActual?.minimo }}</span>
 
-        <strong>{{ respuesta }}{{ game.preguntaActual?.unit }}</strong>
+        <strong>{{ respuesta }}{{ game.preguntaActual?.unitat }}</strong>
 
-        <span>{{ game.preguntaActual?.max }}</span>
+        <span>{{ game.preguntaActual?.maximo }}</span>
       </div>
 
       <input
         v-model.number="respuesta"
         type="range"
-        :min="game.preguntaActual?.min ?? 0"
-        :max="game.preguntaActual?.max ?? 100"
+        :min="game.preguntaActual?.minimo ?? 0"
+        :max="game.preguntaActual?.maximo ?? 100"
         step="1"
         class="slider-resposta"
       />

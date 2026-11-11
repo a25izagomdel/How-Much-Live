@@ -1,5 +1,7 @@
 const { consulta } = require('../utils/pool.js');
 
+// Categoria comodí creada a database/init.sql: qualsevol pregunta és vàlida.
+const CATEGORIA_GENERAL = 8;
 
 class RondaRepository {
 
@@ -38,14 +40,37 @@ class RondaRepository {
     }
 
     // Agafa una pregunta aleatòria que existeixi realment a la BD.
-    // Properament es canviarà per llegir de data/questions.json.
-    async findRandomPreguntaId(conn = null) {
+    // La categoria 8 ("General") és un comodí: qualsevol pregunta val.
+    async findRandomPreguntaId(id_categoria = null, conn = null) {
+        if (id_categoria === null || Number(id_categoria) === CATEGORIA_GENERAL) {
+            const rows = await consulta(
+                "SELECT id_pregunta FROM PREGUNTA ORDER BY RAND() LIMIT 1",
+                [],
+                conn
+            );
+            return rows[0]?.id_pregunta ?? null;
+        }
+
         const rows = await consulta(
-            "SELECT id_pregunta FROM PREGUNTA ORDER BY RAND() LIMIT 1",
-            [],
+            "SELECT id_pregunta FROM PREGUNTA WHERE id_categoria = ? ORDER BY RAND() LIMIT 1",
+            [id_categoria],
             conn
         );
         return rows[0]?.id_pregunta ?? null;
+    }
+
+    // Retorna les rondes de la partida juntament amb la seva pregunta.
+    async findPreguntesByPartida(codi_partida, conn = null) {
+        return consulta(
+            `SELECT r.id_ronda, r.nombre_ronda, r.estat, p.id_pregunta,
+                    p.enunciat, p.unitat, p.minimo, p.maximo, p.resposta_correcta
+             FROM RONDA r
+             JOIN PREGUNTA p ON p.id_pregunta = r.id_pregunta
+             WHERE r.codi_partida = ?
+             ORDER BY r.nombre_ronda`,
+            [codi_partida],
+            conn
+        );
     }
 
     async create(data, conn = null) {
@@ -65,14 +90,14 @@ class RondaRepository {
         return this.findById(result.insertId, conn);
     }
 
-    async updateStatus(id, estat, conn = null) {
+    async actualitzarEstat(id_ronda, estat, conn = null) {
         await consulta(
             "UPDATE RONDA SET estat = ? WHERE id_ronda = ?",
-            [estat, id],
+            [estat, id_ronda],
             conn
         );
 
-        return this.findById(id, conn);
+        return this.findById(id_ronda, conn);
     }
 
     async delete(id, conn = null) {

@@ -24,7 +24,7 @@ class ParticipantRepository {
         );
     }
 
-    async findByPartidaAndNom(codi_partida, nom, conn = null) {
+    async findByPartidaINom(codi_partida, nom, conn = null) {
         const rows = await consulta(
             "SELECT * FROM PARTICIPANTS WHERE codi_partida = ? AND nom = ?",
             [codi_partida, nom],

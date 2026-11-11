@@ -56,7 +56,7 @@ class PartidaController {
         }
     }
 
-    static async updateStatus(req, res) {
+    static async actualitzarEstat(req, res) {
         try {
             const { estat } = req.body;
 
@@ -66,7 +66,7 @@ class PartidaController {
                 });
             }
 
-            const partida = await service.updateStatus(
+            const partida = await service.actualitzarEstat(
                 Number(req.params.id),
                 estat
             );

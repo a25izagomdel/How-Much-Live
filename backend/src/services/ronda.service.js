@@ -31,7 +31,7 @@ class RondaService {
     }
 
     async create(data) {
-        const partida = await this.partidaRepository.findByCodigo(data.codi_partida);
+        const partida = await this.partidaRepository.findByCodiPartida(data.codi_partida);
 
         if (!partida) {
             throw new AppError(404, "Partida no trobada");
@@ -44,19 +44,19 @@ class RondaService {
         return this.repository.create(data);
     }
 
-    async updateStatus(id, estat) {
+    async actualitzarEstat(id_ronda, estat) {
         const conn = await obtenirConnexio();
 
         try {
             await conn.beginTransaction();
 
-            const ronda = await this.repository.findById(id, conn);
+            const ronda = await this.repository.findById(id_ronda, conn);
 
             if (!ronda) {
                 throw new AppError(404, "Ronda no trobada");
             }
 
-            const partida = await this.partidaRepository.findByCodigo(
+            const partida = await this.partidaRepository.findByCodiPartida(
                 ronda.codi_partida,
                 conn
             );
@@ -65,11 +65,11 @@ class RondaService {
                 throw new AppError(409, "No es pot modificar una partida acabada");
             }
 
-            const actualitzada = await this.repository.updateStatus(id, estat, conn);
+            const actualitzada = await this.repository.actualitzarEstat(id_ronda, estat, conn);
 
             // En tancar una ronda es recalculen posicions i punts.
             if (estat === "tancada") {
-                await this.respostaService.calcularPuntsRonda(id, conn);
+                await this.respostaService.calcularPuntsRonda(id_ronda, conn);
             }
 
             await conn.commit();

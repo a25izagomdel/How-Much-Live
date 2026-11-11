@@ -60,14 +60,14 @@ class RespostaRepository {
         return this.findById(result.insertId, conn);
     }
 
-    async updateValor(id, valor_estimat, conn = null) {
+    async actualitzarValorEstimat(id_resposta, valor_estimat, conn = null) {
         await consulta(
             "UPDATE RESPUESTA SET valor_estimat = ? WHERE id_resposta = ?",
-            [valor_estimat, id],
+            [valor_estimat, id_resposta],
             conn
         );
 
-        return this.findById(id, conn);
+        return this.findById(id_resposta, conn);
     }
 
     async updatePosicioPunts(id, posicio, punts, conn = null) {

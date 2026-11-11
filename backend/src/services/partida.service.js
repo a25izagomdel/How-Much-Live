@@ -1,5 +1,6 @@
 const PartidaRepository = require('../repositories/partida.repository.js');
 const RondaRepository = require('../repositories/ronda.repository.js');
+const ParticipantRepository = require('../repositories/participant.repository.js');
 const { obtenirConnexio, alliberarConnexio } = require('../utils/pool.js');
 const AppError = require('../utils/app-error.js');
 
@@ -8,6 +9,7 @@ class PartidaService {
     constructor() {
         this.repository = new PartidaRepository();
         this.rondaRepository = new RondaRepository();
+        this.participantRepository = new ParticipantRepository();
     }
 
     async getAll() {
@@ -24,14 +26,15 @@ class PartidaService {
         return partida;
     }
 
-    // Crea la partida i les seves rondes en una única transacció.
-    async create(data) {
+    // Crea la partida, les seves rondes i el participant del host
+    // en una única transacció.
+    async create(data, nom = null) {
         const conn = await obtenirConnexio();
 
         try {
             await conn.beginTransaction();
 
-            const existing = await this.repository.findByCodigo(
+            const existing = await this.repository.findByCodiPartida(
                 data.codi_partida,
                 conn
             );
@@ -44,7 +47,10 @@ class PartidaService {
 
             const rondes = [];
             for (let i = 1; i <= data.num_rondas; i++) {
-                const id_pregunta = await this.rondaRepository.findRandomPreguntaId(conn);
+                const id_pregunta = await this.rondaRepository.findRandomPreguntaId(
+                    data.id_categoria,
+                    conn
+                );
 
                 if (!id_pregunta) {
                     throw new AppError(400, "No hi ha preguntes disponibles");
@@ -60,9 +66,17 @@ class PartidaService {
                 rondes.push(ronda);
             }
 
+            // El host ocupa la primera plaça de la partida.
+            const host = nom
+                ? await this.participantRepository.create({
+                    nom,
+                    codi_partida: data.codi_partida
+                }, conn)
+                : null;
+
             await conn.commit();
 
-            return { ...partida, rondes };
+            return { ...partida, rondes, host };
 
         } catch (error) {
             await conn.rollback();
@@ -72,14 +86,14 @@ class PartidaService {
         }
     }
 
-    async updateStatus(id, estat) {
-        const partida = await this.getById(id);
+    async actualitzarEstat(id_partida, estat) {
+        const partida = await this.getById(id_partida);
 
         if (partida.estat === "acabada") {
             throw new AppError(409, "No es pot modificar una partida acabada");
         }
 
-        return this.repository.updateStatus(id, estat);
+        return this.repository.actualitzarEstat(id_partida, estat);
     }
 
     async delete(id) {

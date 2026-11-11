@@ -5,139 +5,167 @@
 //    * - GET api/room
 //    * - GET api/room/:id (existeix la sala?)
 //    * - GET api/health (veure l'estat del servidor)
-const express = require("express")
-const preguntas = require("./data/questions.json")
-const partidaRoutes = require("./routes/partida.routes.js")
-const rondaRoutes = require("./routes/ronda.routes.js")
-const participantRoutes = require("./routes/participant.routes.js")
-const respostaRoutes = require("./routes/resposta.routes.js")
-const PartidaService = require("./services/partida.service.js")
-const { CrearPartidaDTO, PartidaResponseDTO } = require("../dtos/partida.dto.js");
-const { RondaResponseDTO } = require("../dtos/ronda.dto.js");
+const express = require("express");
+const preguntas = require("./data/questions.json");
+const partidaRoutes = require("./routes/partida.routes.js");
+const rondaRoutes = require("./routes/ronda.routes.js");
+const participantRoutes = require("./routes/participant.routes.js");
+const respostaRoutes = require("./routes/resposta.routes.js");
+const PartidaService = require("./services/partida.service.js");
+const RondaRepository = require("./repositories/ronda.repository.js");
+const { consulta } = require("./utils/pool.js");
+const { enviarError } = require("./utils/http-error.js");
+const { CrearPartidaDTO, PartidaResponseDTO } = require("./dtos/partida.dto.js");
+const { RondaResponseDTO } = require("./dtos/ronda.dto.js");
 
+// Categoria comodí creada a database/init.sql: qualsevol pregunta és vàlida.
+const CATEGORIA_GENERAL = 8;
+
+const partidaService = new PartidaService();
+const rondaRepository = new RondaRepository();
 
 function crearSala(rooms) {
-  let id;
+  let codi_partida;
   do {
-    id = Math.random().toString(36).slice(2, 6).toUpperCase();
-  } while (rooms.has(id));
+    codi_partida = Math.random().toString(36).slice(2, 6).toUpperCase();
+  } while (rooms.has(codi_partida));
 
   const sala = {
-    id,
+    codi_partida,
     jugadors: new Map(),
     estat: "esperant",
     ronda: 0,
-    totalRondes: 5,
+    num_rondas: 5,
     preguntes: [],
     respostes: new Map(),
     config: { category: null },
     hostId: null,
+    hostParticipantId: null,
+    hostName: null,
+    id_partida: null,
     timer: null,
     rondaTancada: false,
   };
-  rooms.set(id, sala);
+  rooms.set(codi_partida, sala);
   return sala;
 }
 
-async function crearPartida(body, sala) {
-
-    const partidaData = {
-        ...body,
-        codigo_partida: sala.id,
-        estat: sala.estat,
-        id_categoria: null,
-        data_inici: new date
-
-    };
-
-    const validation = CrearPartidaDTO.safeParse(partidaData);
-
-    if (!validation.success) {
-        const error = new Error("Datos de partida no válidos");
-        error.name = "ValidationError";
-        error.issues = validation.error.issues;
-
-        throw error;
-    }
-
-    const partida = await PartidaService.create(validation.data);
-
-    const respuesta = PartidaResponseDTO(partida);
-
-    if (partida.rondes) {
-        respuesta.rondes = partida.rondes.map(RondaResponseDTO);
-    }
-
-    return respuesta;
+function errorValidacio(message, path = "body") {
+  const error = new Error(message);
+  error.name = "ValidationError";
+  error.issues = [{ path: [path], message }];
+  return error;
 }
- 
+
+// Crea la partida (amb les seves rondes) i el participant del host.
+async function crearPartida(body = {}, sala) {
+  const nom = typeof body.nom === "string" ? body.nom.trim() : "";
+
+  if (!nom) {
+    throw errorValidacio("Cal indicar un nom d'amfitrió", "nom");
+  }
+
+  const partidaData = {
+    estat: "esperant",
+    codi_partida: sala.codi_partida,
+    data_inici: new Date().toISOString().slice(0, 10),
+    id_categoria: Number(body.id_categoria ?? CATEGORIA_GENERAL),
+    num_rondas: Number(body.num_rondas ?? 5),
+    num_participants: Number(body.num_participants ?? 5),
+  };
+
+  const validation = CrearPartidaDTO.safeParse(partidaData);
+
+  if (!validation.success) {
+    const error = new Error("Datos de partida no válidos");
+    error.name = "ValidationError";
+    error.issues = validation.error.issues;
+    throw error;
+  }
+
+  const partida = await partidaService.create(validation.data, nom);
+
+  sala.id_partida = partida.id_partida;
+  sala.hostParticipantId = partida.host?.id_participant ?? null;
+  sala.hostName = nom;
+  sala.num_rondas = partida.num_rondas;
+
+  // Carrega les preguntes que el WebSocket farà servir durant la partida.
+  const files = await rondaRepository.findPreguntesByPartida(sala.codi_partida);
+
+  sala.preguntes = files.map((p) => ({
+    id_pregunta: p.id_pregunta,
+    id_ronda: p.id_ronda,
+    enunciat: p.enunciat,
+    unitat: p.unitat,
+    minimo: p.minimo,
+    maximo: p.maximo,
+    resposta_correcta: p.resposta_correcta,
+  }));
+
+  const resposta = PartidaResponseDTO(partida);
+  resposta.rondes = partida.rondes.map(RondaResponseDTO);
+
+  return { partida: resposta, host: partida.host };
+}
+
 function createRouter(rooms) {
   const router = express.Router();
-    router.use("/partidas", partidaRoutes)
-    router.use("/rondes", rondaRoutes)
-    router.use("/participants", participantRoutes)
-    router.use("/respostes", respostaRoutes)
-
+  router.use("/partidas", partidaRoutes);
+  router.use("/rondes", rondaRoutes);
+  router.use("/participants", participantRoutes);
+  router.use("/respostes", respostaRoutes);
 
   router.get("/health", (req, res) => {
     res.json({ ok: true, rooms: rooms.size });
   });
 
   router.get("/preguntes", (req, res) => {
-    res.json(preguntas.map(({ answer, ...info }) => info)); //mostra les preguntes SENSE la resposta
+    res.json(preguntas.map(({ answer, ...info }) => info)); // mostra les preguntes SENSE la resposta
   });
 
-  router.get("/categoria", (req, res) => {
-    const categoria = [
-      ...new Set(
-        questions.map((p) => p.category ?? p.categoria).filter(Boolean),
-      ),
-    ].sort((a, b) => a.localeCompare(b));
-
-    res.json(categoria); //mostra les preguntes SENSE la resposta
+  router.get("/categoria", async (req, res) => {
+    try {
+      const categories = await consulta(
+        "SELECT id_categoria, nom_categoria FROM CATEGORIA ORDER BY id_categoria"
+      );
+      res.json(categories);
+    } catch (error) {
+      enviarError(res, error);
+    }
   });
 
-  router.post("/rooms", (req, res) => {
-    const sala = crearSala(rooms);
-    res.status(201).json({ roomCode: sala.id });
-  });
-
+  // Crea la sala en memòria + la partida, les rondes i el participant host a BD.
   router.post("/rooms", async (req, res) => {
-        try {
-            const sala = crearSala(rooms);
+    const sala = crearSala(rooms);
 
-            const partida = await crearPartida(req.body, sala);
+    try {
+      const { partida, host } = await crearPartida(req.body ?? {}, sala);
 
-            res.status(201).json({
-                roomCode: sala.id,
-                partida
-            });
+      res.status(201).json({
+        codi_partida: sala.codi_partida,
+        id_participant: host?.id_participant ?? null,
+        partida,
+      });
+    } catch (error) {
+      rooms.delete(sala.codi_partida);
 
-        } catch (error) {
-            if (error.name === "ValidationError") {
-                return res.status(400).json({
-                    errors: error.issues
-                });
-            }
-             if (sala) {
-                rooms.delete(sala.id);
-            }
+      if (error.name === "ValidationError") {
+        return res.status(400).json({ errors: error.issues });
+      }
 
-            console.error(error);
-
-            res.status(500).json({
-                error: "Error al crear la partida"
-            });
-        }
-    });
+      console.error(error);
+      return enviarError(res, error);
+    }
+  });
 
   router.get("/rooms/:id", (req, res) => {
     const sala = rooms.get(req.params.id.toUpperCase());
     if (!sala) return res.status(404).json({ error: "La sala no existeix" });
     res.json({
-      roomCode: sala.id,
-      state: sala.estat,
-      totalPlayers: sala.jugadors.size,
+      codi_partida: sala.codi_partida,
+      estat: sala.estat,
+      count: sala.jugadors.size,
       hostId: sala.hostId,
     });
   });
@@ -145,5 +173,3 @@ function createRouter(rooms) {
 }
 
 module.exports = { crearSala, createRouter };
-
-
