@@ -1,5 +1,5 @@
 <script setup>
-import { onMounted, computed, watch } from 'vue'
+import { onMounted, computed, watch, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { useGameStore } from '../stores/game'
 import Leaderboard from '../components/Leaderboard.vue'
@@ -25,7 +25,29 @@ const clasificacionFinalLista = computed(() =>
   }))
 )
 
-const tornarASala = () => router.push('/lobby')
+const creandoNuevaPartida = ref(false)
+
+const tornarASala = async () => {
+  if (game.partida.role !== 'host' || creandoNuevaPartida.value) return
+
+  try {
+    creandoNuevaPartida.value = true
+
+    const nuevaPartida = await game.crearSala({
+      nom: game.partida.nom,
+      id_categoria: 8,
+      num_rondas: game.configuracio.numQuestions,
+      num_participants: 5
+    })
+
+    game.notificarNuevaPartida(nuevaPartida.codi_partida)
+
+  } catch (err) {
+    console.error('Error al crear la nueva partida:', err)
+    game.error = err.message
+    creandoNuevaPartida.value = false
+  }
+}
 
 const salir = () => {
   game.reset()
@@ -41,6 +63,15 @@ watch(
   (pregunta) => {
     if (pregunta) {
       router.push('/question')
+    }
+  }
+)
+
+watch(
+  () => game.partida.codi_partida,
+  (nuevoCodigo, codigoAnterior) => {
+    if (nuevoCodigo && codigoAnterior && nuevoCodigo !== codigoAnterior) {
+      router.push('/lobby')
     }
   }
 )
@@ -77,7 +108,7 @@ watch(
     />
 
     <div class="botones">
-      <v-btn color="#2c3e50" @click="tornarASala" class="boto-enrere">Tornar a sala</v-btn>
+      <v-btn color="#2c3e50" v-if="game.partida.role === 'host'" @click="tornarASala" :disabled="creandoNuevaPartida" class="boto-enrere">Tornar a sala</v-btn>
       <v-btn color="#2c3e50" @click="salir" class="boto-enrere">Salir</v-btn>
     </div>
   </div>

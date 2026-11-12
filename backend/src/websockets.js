@@ -89,6 +89,7 @@ function connect(server, rooms) {
           return await onReady(ws, msg);
         if (msg.type === "START_ROUND") return await onStart(ws);
         if (msg.type === "SUBMIT_ANSWER") return await onAnswer(ws, msg);
+        if (msg.type === "NEW_GAME") return onNewGame(ws, msg);
 
         error(ws, "MESSAGE_TYPE_ERROR", `Tipus de missatge invàlid: ${msg.type}`);
       } catch (e) {
@@ -196,6 +197,38 @@ function connect(server, rooms) {
     });
     avisar(sala, estat(sala));
   }
+
+  function onNewGame(ws, msg) {
+  const salaAnterior = ws.sala;
+  const jugador = ws.jugador;
+
+  if (!salaAnterior || !jugador) {
+    return error(ws, "NOT_IN_ROOM", "No estàs dins cap sala");
+  }
+
+  if (jugador.role !== "host") {
+    return error(ws, "NOT_HOST", "Només l'amfitrió pot crear una nova partida");
+  }
+
+  const nuevoCodigo = String(msg.codi_partida || "").toUpperCase();
+  const nuevaSala = rooms.get(nuevoCodigo);
+
+  if (!nuevaSala || nuevaSala.estat !== "esperant") {
+    return error(ws, "NEW_ROOM_NOT_FOUND", "La nova sala no existeix");
+  }
+
+  avisar(salaAnterior, {
+    type: "NEW_GAME",
+    payload: {
+      codi_partida: nuevoCodigo,
+      id_participant_host: nuevaSala.hostParticipantId
+    }
+  });
+
+  console.log(
+    `[${salaAnterior.codi_partida}] nova partida creada: ${nuevoCodigo}`
+  );
+}
 
   async function onReady(ws, msg) {
     const { sala, jugador } = ws;

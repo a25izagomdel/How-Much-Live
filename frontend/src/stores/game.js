@@ -131,8 +131,23 @@ export const useGameStore = defineStore('game', () => {
       }else if(msg.type === 'GAME_FINISH'){
         partidaFinalizada.value = true
         clasificacionFinal.value = msg.payload.classificacio
-      }
-      else if (msg.type === 'ERROR') {
+      }else if (msg.type === 'NEW_GAME') {
+        const nuevoCodigo = msg.payload.codi_partida
+        const nombreActual = partida.value.nom
+        const nuevoIdParticipant = partida.value.role === 'host'
+          ? msg.payload.id_participant_host
+          : null
+
+        socket.close()
+
+        unirseSala(
+          nuevoCodigo,
+          nombreActual,
+          nuevoIdParticipant
+        ).catch(err => {
+          error.value = err.message
+        })
+      }else if (msg.type === 'ERROR') {
         error.value = msg.payload.message
         reject(new Error(msg.payload.message))
       }
@@ -160,6 +175,16 @@ const iniciarPartida = () => {
     socket.send(JSON.stringify({
         type: 'START_ROUND'
     }));
+}
+const notificarNuevaPartida = (codi_partida) => {
+  if (!socket || socket.readyState !== WebSocket.OPEN) {
+    throw new Error('No hay conexión con el servidor')
+  }
+
+  socket.send(JSON.stringify({
+    type: 'NEW_GAME',
+    codi_partida
+  }))
 }
 const enviarRespuesta = (valor) => {
   if (!socket || socket.readyState !== WebSocket.OPEN) return false
@@ -192,6 +217,7 @@ const enviarRespuesta = (valor) => {
     iniciarPartida,
     guardarRespuesta,
     enviarRespuesta,
+    notificarNuevaPartida,
     reset
   }
 })
