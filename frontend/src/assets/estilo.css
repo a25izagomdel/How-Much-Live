@@ -1,3 +1,28 @@
+/* Desactivar detección automática de tema */
+:root {
+  color-scheme: light;
+  forced-color-adjust: none;
+}
+
+html,
+body,
+#app {
+  color-scheme: light;
+  background: #0d1622;
+  color: #f7f3eb;
+}
+
+input,
+select,
+textarea,
+button {
+  color-scheme: light;
+}
+
+
+
+
+
 * {
   margin: 0;
   padding: 0;
@@ -235,3 +260,35 @@
 .tarjeta:hover { transform: translateY(-3px); }
 .tarjeta--yo { background-color: #f1ebd8 !important; }
 .posicion, .vacio { color: #c5a059; font-weight: bold; }
+
+/* =================================
+   COLORES DE LA TARJETA DE PREGUNTA
+================================= */
+
+.targeta-pregunta {
+  color: #111e2b !important;
+}
+
+/* Enunciado de la pregunta */
+.text-pregunta {
+  color: #111e2b !important;
+  font-size: 1.5rem;
+  font-weight: bold;
+  text-align: center;
+}
+
+/* Valores del slider */
+.valors-slider {
+  color: #111e2b !important;
+}
+
+.valors-slider span,
+.valors-slider strong {
+  color: #111e2b !important;
+}
+
+/* Slider */
+.slider-resposta {
+  color-scheme: light;
+  accent-color: #c5a059;
+}
