@@ -18,10 +18,17 @@
     document.getElementById("entrar").onclick = async () => {
       let codi = document.getElementById("codi").value.trim().toUpperCase();
       const nom = document.getElementById("nom").value.trim() || "Anònim";
+      let id_participant = null;
 
       if (!codi) { // sin código -> crear sala vía Express
-        const res = await fetch("/api/rooms", { method: "POST" });
-        codi = (await res.json()).roomCode;
+        const res = await fetch("/api/rooms", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ nom }),
+        });
+        const data = await res.json();
+        codi = data.codi_partida;
+        id_participant = data.id_participant;
         document.getElementById("codi").value = codi;
       }
 
@@ -29,7 +36,7 @@
       socket = new WebSocket(`${proto}://${location.host}`);
 
       socket.addEventListener("open", () => {
-        const msg = { type: "join", roomCode: codi, name: nom };
+        const msg = { type: "JOIN_ROOM", codi_partida: codi, nom, id_participant };
         log("→ enviat", msg);
         socket.send(JSON.stringify(msg));
       });

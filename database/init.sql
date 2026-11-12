@@ -1,0 +1,191 @@
+-- ============================================================
+-- INIT DE PROVA DE LA BASE DE DADES HOWMUCH
+-- ============================================================
+-- Aquest fitxer crea:
+--   1. La base de dades HowMuch
+--   2. L'usuari node_user (node_pass) amb privilegis
+--   3. L'esquema complet (6 taules)
+--   4. Dades de prova: categories i preguntes
+--
+-- NOTA: la imatge tomsik68/xampp no executa automàticament els
+-- scripts de /docker-entrypoint-initdb.d. Per inicialitzar-la:
+--
+--   docker exec -i xampp_container2 /opt/lampp/bin/mysql -u root < database/init.sql
+-- ============================================================
+
+SET NAMES utf8mb4;
+
+-- ============================================
+-- BASE DE DADES
+-- ============================================
+
+CREATE DATABASE IF NOT EXISTS HowMuch
+    CHARACTER SET utf8mb4
+    COLLATE utf8mb4_unicode_ci;
+
+USE HowMuch;
+
+-- ============================================
+-- USUARI I PRIVILEGIS
+-- ============================================
+
+CREATE USER IF NOT EXISTS 'node_user'@'%' IDENTIFIED BY 'node_pass';
+CREATE USER IF NOT EXISTS 'node_user'@'localhost' IDENTIFIED BY 'node_pass';
+
+ALTER USER 'node_user'@'%' IDENTIFIED BY 'node_pass';
+ALTER USER 'node_user'@'localhost' IDENTIFIED BY 'node_pass';
+
+GRANT ALL PRIVILEGES ON HowMuch.* TO 'node_user'@'%';
+GRANT ALL PRIVILEGES ON HowMuch.* TO 'node_user'@'localhost';
+
+FLUSH PRIVILEGES;
+
+-- ============================================
+-- 1. CATEGORIA
+-- ============================================
+
+CREATE TABLE IF NOT EXISTS CATEGORIA (
+    id_categoria INT AUTO_INCREMENT PRIMARY KEY,
+    nom_categoria VARCHAR(100) NOT NULL
+);
+
+-- ============================================
+-- 2. PARTIDA
+-- ============================================
+
+CREATE TABLE IF NOT EXISTS PARTIDA (
+    id_partida INT AUTO_INCREMENT PRIMARY KEY,
+    estat ENUM('esperant', 'en curs', 'acabada')
+        NOT NULL DEFAULT 'esperant',
+    codi_partida VARCHAR(50) NOT NULL UNIQUE,
+    data_inici DATE,
+    id_categoria INT NOT NULL,
+    num_rondas INT NOT NULL,
+    num_participants INT NOT NULL,
+
+    FOREIGN KEY (id_categoria)
+        REFERENCES CATEGORIA(id_categoria)
+);
+
+-- ============================================
+-- 3. PARTICIPANTS
+-- ============================================
+
+CREATE TABLE IF NOT EXISTS PARTICIPANTS (
+    id_participant INT AUTO_INCREMENT PRIMARY KEY,
+    nom VARCHAR(100) NOT NULL,
+    codi_partida VARCHAR(50) NOT NULL,
+
+    UNIQUE (codi_partida, nom),
+
+    FOREIGN KEY (codi_partida)
+        REFERENCES PARTIDA(codi_partida)
+);
+
+-- ============================================
+-- 4. PREGUNTA
+-- ============================================
+
+CREATE TABLE IF NOT EXISTS PREGUNTA (
+    id_pregunta INT AUTO_INCREMENT PRIMARY KEY,
+    enunciat VARCHAR(1000) NOT NULL,
+    resposta_correcta INT NOT NULL,
+    unitat VARCHAR(50),
+    minimo INT,
+    maximo INT,
+    id_categoria INT NOT NULL,
+
+    FOREIGN KEY (id_categoria)
+        REFERENCES CATEGORIA(id_categoria)
+);
+
+-- ============================================
+-- 5. RONDA
+-- ============================================
+
+CREATE TABLE IF NOT EXISTS RONDA (
+    id_ronda INT AUTO_INCREMENT PRIMARY KEY,
+    nombre_ronda INT NOT NULL,
+    estat ENUM('en espera', 'oberta', 'tancada')
+        NOT NULL DEFAULT 'en espera',
+    codi_partida VARCHAR(50) NOT NULL,
+    id_pregunta INT NOT NULL,
+
+    FOREIGN KEY (codi_partida)
+        REFERENCES PARTIDA(codi_partida),
+
+    FOREIGN KEY (id_pregunta)
+        REFERENCES PREGUNTA(id_pregunta)
+);
+
+-- ============================================
+-- 6. RESPUESTA
+-- ============================================
+
+CREATE TABLE IF NOT EXISTS RESPUESTA (
+    id_resposta INT AUTO_INCREMENT PRIMARY KEY,
+    id_participant INT NOT NULL,
+    id_ronda INT NOT NULL,
+    valor_estimat INT NOT NULL,
+    posicio INT NOT NULL,
+    punts INT NOT NULL,
+
+    UNIQUE (id_participant, id_ronda),
+
+    FOREIGN KEY (id_participant)
+        REFERENCES PARTICIPANTS(id_participant),
+
+    FOREIGN KEY (id_ronda)
+        REFERENCES RONDA(id_ronda)
+);
+
+-- ============================================
+-- DADES DE PROVA: CATEGORIES
+-- ============================================
+
+-- La categoria 8 (General) és un comodí: quan s'escull, la ronda pot
+-- rebre una pregunta aleatòria de qualsevol categoria.
+INSERT IGNORE INTO CATEGORIA (id_categoria, nom_categoria) VALUES
+    (1, 'Geografia'),
+    (2, 'Història'),
+    (3, 'Ciència'),
+    (4, 'Naturalesa'),
+    (5, 'Entreteniment'),
+    (6, 'Esports'),
+    (7, 'Art'),
+    (8, 'General');
+
+-- ============================================
+-- DADES DE PROVA: PREGUNTES
+-- Les 5 primeres venen de backend/src/data/questions.json
+-- ============================================
+
+INSERT IGNORE INTO PREGUNTA
+    (id_pregunta, enunciat, resposta_correcta, unitat, minimo, maximo, id_categoria)
+VALUES
+    -- 1-5: backend/src/data/questions.json
+    (1, 'Quants quilòmetres mesura aproximadament l''equador terrestre?', 40075, 'km', 35000, 45000, 3),
+    (2, 'Quants ossos té aproximadament un ésser humà adult?', 206, 'ossos', 150, 300, 4),
+    (3, 'Quants metres mesura aproximadament l''Everest?', 8849, 'metres', 7000, 10000, 1),
+    (4, 'A quina velocitat aproximada viatja la llum en el buit?', 299792, 'km/s', 200000, 400000, 3),
+    (5, 'En quin any va arribar l''ésser humà a la Lluna?', 1969, 'any', 1900, 2025, 2),
+
+    -- 6-15: preguntes addicionals d'exemple
+    (6, 'Quants països formen part de la Unió Europea?', 27, 'països', 20, 40, 1),
+    (7, 'En quin any va caure el Mur de Berlín?', 1989, 'any', 1900, 2000, 2),
+    (8, 'Quants litres de sang té aproximadament un adult?', 5, 'litres', 3, 8, 3),
+    (9, 'Quantes potes té una aranya?', 8, 'potes', 4, 12, 4),
+    (10, 'Quants jugadors té un equip de futbol al camp?', 11, 'jugadors', 5, 15, 6),
+    (11, 'En quin any va pintar Picasso el Guernica?', 1937, 'any', 1900, 2000, 7),
+    (12, 'Quina és la superfície aproximada d''Austràlia en km²?', 7692024, 'km²', 5000000, 10000000, 1),
+    (13, 'Quants dies tarda la Terra a fer una òrbita completa al Sol?', 365, 'dies', 300, 400, 3),
+    (14, 'Quants llibres té la saga Harry Potter?', 7, 'llibres', 1, 10, 5),
+    (15, 'En quin any va començar la Primera Guerra Mundial?', 1914, 'any', 1900, 1920, 2);
+
+-- ============================================
+-- COMPROVACIÓ
+-- ============================================
+
+SHOW TABLES;
+SELECT COUNT(*) AS total_categories FROM CATEGORIA;
+SELECT COUNT(*) AS total_preguntes FROM PREGUNTA;

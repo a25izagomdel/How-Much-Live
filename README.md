@@ -1,10 +1,10 @@
-
 # GRUP 2
 
 ## 1. Informació del grup
 
 - **Nom del grup:** grup2
-- **Integrants del projecte:**
+- **Projecte:** how much
+- **Integrants:**
   - Izan Gomez
   - Erik Calvo
   - Jiashan Ye
@@ -13,11 +13,9 @@
 
 ## 2. Descripció del projecte
 
-[Nom del projecte] és una aplicació/joc desenvolupat com a part del projecte de [nom de l'assignatura o mòdul].
+**how much** és un joc de preguntes per a diversos jugadors, desenvolupat com a part del projecte de TR1-DAM.
 
-**Objectiu principal:**
-
-[Explicar breument què fa el projecte, quin problema resol i què es vol aconseguir amb el seu desenvolupament.]
+Cada ronda planteja una pregunta amb resposta numèrica (per exemple, quants quilòmetres mesura l'equador). Els jugadors envien la seva estimació i el servidor puntua segons la proximitat a la resposta correcta. L'objectiu és oferir partides ràpides en temps real dins de sales, amb classificació per ronda i resultat final.
 
 ## 3. Estat actual del desenvolupament
 
@@ -25,145 +23,140 @@
 
 | Component | Estat |
 |---|---|
-| Aplicació Unity | [Pendent / En desenvolupament / Finalitzada] |
-| Aplicació Electron | [Pendent / En desenvolupament / Finalitzada] |
-| Servidor | [Pendent / En desenvolupament / Finalitzat] |
-| Base de dades | [Pendent / En desenvolupament / Finalitzada] |
-| Desplegament Docker | [Pendent / En desenvolupament / Finalitzat] |
-| Documentació tècnica | [Pendent / En desenvolupament / Finalitzada] |
+| Aplicació Unity | Pendent (planificada, encara no al repositori) |
+| Aplicació Electron | Pendent (planificada; el client actual és web) |
+| Servidor | En desenvolupament |
+| Base de dades | En desenvolupament |
+| Desplegament Docker | En desenvolupament |
+| Documentació tècnica | En desenvolupament |
 
 ## 4. Instruccions d'execució
 
-### 4.1. Aplicació Unity
+### 4.1. Aplicació web (Vue 3 + Vite)
 
-**Requisits previs:**
-- Unity Hub instal·lat.
-- Versió de Unity utilitzada al projecte.
-- Projecte descarregat o clonat del repositori.
+**Requisits:** Node.js `^22.18.0` o `>=24.12.0` i npm.
 
-**Passos:**
+1. `cd frontend`
+2. `npm install`
+3. `npm run dev` → `http://localhost:5173`
 
-1. Obrir Unity Hub.
-2. Seleccionar l'opció `Add project from disk`.
-3. Seleccionar la carpeta de l'aplicació Unity.
-4. Obrir el projecte amb la versió corresponent.
-5. Executar el projecte des de l'editor mitjançant el botó `Play`.
+Build de producció: `npm run build` (sortida a `frontend/dist`).
 
-### 4.2. Aplicació Electron
+> El proxy de Vite apunta a `http://backend:3000`, un nom que només resol dins la xarxa de Docker Compose. Per executar el frontend fora de Docker, canvia el `target` de `/api` i `/ws` a `http://localhost:3000` i `ws://localhost:3000`.
 
-**Requisits previs:**
-- Node.js instal·lat.
-- npm instal·lat.
+### 4.2. Servidor (Node.js + Express + WebSocket)
 
-**Passos:**
+**Requisits:** Node.js 22+ i una instància MySQL accessible.
 
-1. Accedir a la carpeta de l'aplicació Electron:
+1. `cd backend`
+2. `npm install`
+3. Exporta les variables d'entorn (`DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASSWORD`, `PORT`). El projecte no fa servir dotenv.
+4. `npm run dev` (o `npm start`)
 
-   ```bash
-   cd electron
-   ```
+El servidor escolta a `PORT` (3000 per defecte) i exposa `/api/health`.
 
-2. Instal·lar les dependències:
+### 4.3. Aplicació Unity (planificada)
 
-   ```bash
-   npm install
-   ```
+Encara no hi ha cap carpeta `unity/` al repositori. Quan existeixi: obrir-la amb Unity Hub (`Add project from disk`), amb la versió de Unity indicada pel projecte, i executar amb `Play`.
 
-3. Executar l'aplicació:
+### 4.4. Aplicació Electron (planificada)
 
-   ```bash
-   npm start
-   ```
+Encara no hi ha cap carpeta `electron/`. Quan existeixi:
 
-*Nota: adaptar les ordres segons els scripts definits al `package.json`.*
+```bash
+cd electron
+npm install
+npm start
+```
 
 ## 5. Desplegament del servidor amb Docker Compose
 
-**Requisits previs:**
-- Docker instal·lat.
-- Docker Compose disponible.
-
-**Passos per desplegar el servidor:**
+**Requisits:** Docker i Docker Compose.
 
 1. Clonar el repositori:
 
    ```bash
-   git clone [URL_DEL_REPOSITORI]
+   git clone https://github.com/inspedralbes/tr1-dam-equip2.git
+   cd tr1-dam-equip2
    ```
 
-2. Accedir a la carpeta del projecte:
+2. Configurar les variables d'entorn:
 
    ```bash
-   cd [NOM_DEL_PROJECTE]
+   cp .env_example .env
    ```
 
-3. Configurar les variables d'entorn necessàries (`.env`).
+   Atenció: `.env_example` fa referència a `projecte`/`projecte_user`, mentre que `database/init.sql` crea la base de dades `HowMuch` i l'usuari `node_user`. Fes que `.env` coincideixi amb la BD que inicialitzis.
+
+3. Inicialitzar la base de dades. La imatge XAMPP no executa automàticament `/docker-entrypoint-initdb.d`:
+
+   ```bash
+   docker exec -i xampp_container2 /opt/lampp/bin/mysql -u root < database/init.sql
+   ```
 
 4. Iniciar els serveis:
 
    ```bash
    docker compose up -d --build
-   ```
-
-5. Comprovar que els contenidors estan funcionant:
-
-   ```bash
    docker compose ps
    ```
 
-**Per aturar els serveis:**
+**Adreces en producció:** frontend a `http://localhost:8080`, MySQL a `127.0.0.1:3306`, panell XAMPP a `http://localhost:8081`. El backend no publica el port 3000.
+
+**Desenvolupament amb hot reload:**
+
+```bash
+docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d --build
+```
+
+Frontend a `http://localhost:5173`.
+
+**Aturar els serveis:**
 
 ```bash
 docker compose down
 ```
 
+No usis `docker compose down -v` si vols conservar el volum `xampp_mysql`.
+
 ## 6. Adreces del projecte
 
 | Recurs | Adreça |
 |---|---|
-| Repositori Git | [URL DEL REPOSITORI] |
-| Servidor desplegat | [URL O IP DEL SERVIDOR] |
-| Documentació tècnica | [URL DE LA DOCUMENTACIÓ] |
-| Documentació API | [URL DE SWAGGER / API DOCS] |
+| Repositori Git | https://github.com/inspedralbes/tr1-dam-equip2 |
+| Servidor desplegat | Pendent |
+| Documentació tècnica | `doc/` |
+| Documentació API | Pendent |
 
 ## 7. Prototips i wireframes
 
-Els prototips i wireframes del projecte es poden consultar als següents enllaços:
-
-- **Prototip interactiu:** [ENLLAÇ AL PROTOTIP]
-- **Wireframes:** [ENLLAÇ ALS WIREFRAMES]
-- **PENPOT** [https://design.penpot.app/?screen=viewer&file-id=542abcb8-15f9-80f7-8008-e218ff318ec5&page-id=542abcb8-15f9-80f7-8008-e218ff318ec6&section=interactions&frame-id=3cf2c47a-ca39-80a0-8008-e21e23cfe49d&index=10]
-- **Exportació dels dissenys:** disponible a la carpeta `docs/prototips/` del repositori.
-
-Els fitxers exportats es conservaran dins del repositori per facilitar-ne la consulta i garantir que tots els integrants tinguin accés als dissenys originals.
+- **Prototip Penpot:** https://design.penpot.app/?screen=viewer&file-id=542abcb8-15f9-80f7-8008-e218ff318ec5&page-id=542abcb8-15f9-80f7-8008-e218ff318ec6&section=interactions&frame-id=3cf2c47a-ca39-80a0-8008-e21e23cfe49d&index=10
+- **Exportació dels dissenys:** `doc/WireFrame.penpot`
+- **Captures i esquema de BBDD:** `doc/`
 
 ## 8. Estructura del repositori
 
 ```text
-projecte/
-│
-├── unity/              # Aplicació desenvolupada amb Unity
-│
-├── frontend/           # Aplicació d'escriptori Electron
-│
-├── docker/             # Carpeta dels dockers
-│
-├── backend/            # Servidor i lògica backend
-│
-├── database/           # Servidor i lògica de la BBDD
-│
-├── docs/               # Documentació del projecte
-│   └── prototips/      # Exportacions dels prototips i wireframes
-│
-├── docker-compose.yml  # Configuració Docker Compose
-│
-├── .env.example        # Exemple de variables d'entorn
-│
-└── README.md           # Documentació principal
+tr1-dam-equip2/
+├── backend/              # API HTTP + WebSocket (Express, ws)
+│   ├── Dockerfile
+│   └── Dockerfile.dev
+├── frontend/             # Client web Vue 3 + Vite + Vuetify + Pinia
+│   ├── Dockerfile
+│   └── Dockerfile.dev
+├── database/             # Esquema i dades de prova (MySQL)
+├── doc/                  # Documentació, wireframes i esquema de BBDD
+├── prueba/               # Scripts de prova antics (fora de l'aplicació)
+├── docker-compose.yml
+├── docker-compose.dev.yml
+├── .env_example
+└── README.md
 ```
+
+**Components planificats (encara no presents):** `unity/` (client Unity) i `electron/` (client d'escriptori).
 
 ---
 
-**Projecte desenvolupat per:** grup1  
+**Projecte desenvolupat per:** grup2  
 **Curs acadèmic:** 2026-2027  
 **Última actualització:** Novembre de 2026

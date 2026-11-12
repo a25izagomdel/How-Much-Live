@@ -1,13 +1,14 @@
 import {ref, computed} from 'vue'
 import {defineStore} from 'pinia'
   const estadoInicial = () => ({
-    id: '',
-    name: '',
+    playerId: '',
+    id_participant: null,
+    nom: '',
     role: '',
-    puntos: 0,
+    punts: 0,
     listo: false,
     ronda: 0,
-    roomCode: '',
+    codi_partida: '',
     estat_connexio: false,
   })
 
@@ -17,32 +18,63 @@ export const useGameStore = defineStore('game', () => {
   const error = ref(null)
   
   const partida = ref(estadoInicial())
-  const jugadores = ref([])   // { id, name, puntos, avatar }
+  const jugadores = ref([])   // { playerId, id_participant, nom, punts, role, listo }
   const preguntas = ref([])
   const preguntaActual = ref(null)
+  const configuracio = ref({
+    tema: 'Història',
+    numQuestions: 5
+  })
+  const respuestaJugador = ref(null)
+  const guardarRespuesta = (valor) => {
+    respuestaJugador.value = Number(valor)
+  }
   
   const persones = computed(() => jugadores.value.length)
 
   const clasificacion = computed(() =>
-    [...jugadores.value].sort((a, b) => b.puntos - a.puntos)
+    [...jugadores.value].sort((a, b) => b.punts - a.punts)
   )
+  const progresoRespuestas = ref({
+    answered: 0,
+    total: 0
+  })
+
+  const resultadosRonda = ref(null)
+
+  const partidaFinalizada = ref(false)
+  const clasificacionFinal = ref([])
 
   const reset = () => {
     socket?.close()
     partida.value = estadoInicial()
     jugadores.value = []
     preguntas.value = []
+    preguntaActual.value = null
+    respuestaJugador.value = null
+    resultadosRonda.value = null
+    progresoRespuestas.value = {
+      answered: 0,
+      total: 0
+    }
+    partidaFinalizada.value = false
+    clasificacionFinal.value = []
   }
 
-  const crearSala = async () =>{
+  const crearSala = async (options = {}) =>{
     try{
-      const response = await fetch('/api/rooms', { method: 'POST' })
+      const response = await fetch('/api/rooms', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(options)
+      })
       if (!response.ok) {
         const data = await response.json().catch(() => ({}))
         throw new Error(data.error || 'Error al crear la sala')
       }
       const data = await response.json()
-      return data.roomCode
+      partida.value.id_participant = data.id_participant ?? null
+      return data
     }catch (err) {
       error.value = err.message
       throw err
@@ -55,26 +87,50 @@ export const useGameStore = defineStore('game', () => {
     preguntas.value = await response.json()
   }
 
-  const unirseSala = (roomCode, name) => new Promise((resolve, reject) => {
+  const unirseSala = (codi_partida, nom, id_participant = null) => new Promise((resolve, reject) => {
+    // Reinicia l'estat de la partida anterior (sense tancar el socket nou).
+    partidaFinalizada.value = false
+    clasificacionFinal.value = []
+    resultadosRonda.value = null
+    preguntaActual.value = null
+    jugadores.value = []
+    progresoRespuestas.value = { answered: 0, total: 0 }
+
     socket = new WebSocket(`ws://${location.host}/ws`)
     socket.onopen = () => {
       partida.value.estat_connexio = true
-      socket.send(JSON.stringify({ type: 'join', roomCode, name }))
+      socket.send(JSON.stringify({ type: 'JOIN_ROOM', codi_partida, nom, id_participant }))
     }
     socket.onmessage = (event) => {
       const msg = JSON.parse(event.data)
       if (msg.type === 'joined') {
-        partida.value.id = msg.payload.playerId
-        partida.value.name = name
-        partida.value.roomCode = msg.payload.roomCode
+        partida.value.playerId = msg.payload.playerId
+        partida.value.id_participant = msg.payload.id_participant ?? id_participant
+        partida.value.nom = nom
+        partida.value.codi_partida = msg.payload.codi_partida
         partida.value.role = msg.payload.role
         resolve()
       } else if (msg.type === 'ROOM_STATE') {
         console.log('Estado recibido:', msg.payload.jugadors);
         jugadores.value = msg.payload.jugadors
       } 
-      else if (msg.type === 'START_GAME') {
-        preguntaActual.value = msg.payload.pregunta
+      else if (msg.type === 'ROUND_STARTED') {
+        preguntaActual.value = msg.payload.question
+        partida.value.ronda = msg.payload.nombre_ronda
+        resultadosRonda.value = null
+        progresoRespuestas.value = {
+          answered: 0,
+          total: 0
+        }
+      }else if (msg.type === 'ANSWER_RECEIVED') {
+        console.log('Respuesta aceptada')
+      }else if (msg.type === 'VOTE_PROGRESS') {
+        progresoRespuestas.value = msg.payload
+      }else if (msg.type === 'ROUND_RESULTS') {
+        resultadosRonda.value = msg.payload
+      }else if(msg.type === 'GAME_FINISH'){
+        partidaFinalizada.value = true
+        clasificacionFinal.value = msg.payload.classificacio
       }
       else if (msg.type === 'ERROR') {
         error.value = msg.payload.message
@@ -102,8 +158,17 @@ const iniciarPartida = () => {
     if (!socket || socket.readyState !== WebSocket.OPEN) return;
 
     socket.send(JSON.stringify({
-        type: 'start_game'
+        type: 'START_ROUND'
     }));
+}
+const enviarRespuesta = (valor) => {
+  if (!socket || socket.readyState !== WebSocket.OPEN) return false
+
+  socket.send(JSON.stringify({
+    type: 'SUBMIT_ANSWER',
+    valor_estimat: Number(valor)
+  }))
+  return true
 }
 
   return { 
@@ -113,12 +178,20 @@ const iniciarPartida = () => {
     persones, 
     clasificacion, 
     error,
-    preguntaActual, 
+    preguntaActual,
+    configuracio,
+    respuestaJugador, 
+    resultadosRonda,
+    progresoRespuestas,
+    partidaFinalizada,
+    clasificacionFinal,
     crearSala, 
     carregarPreguntes, 
     unirseSala,
     cambiarListo, 
     iniciarPartida,
-    reset 
+    guardarRespuesta,
+    enviarRespuesta,
+    reset
   }
 })

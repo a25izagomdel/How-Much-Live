@@ -2,8 +2,8 @@
 services:
   backend:
     build:
-      context: .
-      dockerfile: docker/Back/Dockerfile.dev
+      context: ./backend
+      dockerfile: Dockerfile.dev
     command: npm run dev
     environment:
       NODE_ENV: development
@@ -12,8 +12,8 @@ services:
 
   frontend:
     build:
-      context: .
-      dockerfile: docker/Front/Dockerfile.dev
+      context: ./frontend
+      dockerfile: Dockerfile.dev
     command: npm run dev -- --host 0.0.0.0
     ports:
       - "5173:5173"

@@ -1,36 +1,54 @@
 <script setup>
-import { ref } from 'vue'
+import { ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { useGameStore } from '../stores/game'
 
 const router = useRouter()
 const game = useGameStore()
 
-// Dades de la pregunta de prova (text, imatge i unitat)
-const pregunta = ref({
-  text: 'Quants metres d’alçada té la Torre Eiffel?',
-  imatge: 'https://images.unsplash.com/photo-1511739001486-6bfe10ce785f?w=600&auto=format&fit=crop&q=80',
-  unitat: 'metres'
-})
-
 // Valor que escriu l'usuari
-const resposta = ref('')
+const respuesta = ref(0)
+const respuestaEnviada = ref(false)
+
+watch(
+  () => game.preguntaActual,
+  (pregunta) => {
+    if (pregunta) {
+      respuesta.value = pregunta.minimo
+      respuestaEnviada.value = false
+    }
+  },
+  { immediate: true }
+)
+
+// Quan arriben els resultats de la ronda, passa a la pantalla de resultats.
+watch(
+  () => game.resultadosRonda,
+  (resultat) => {
+    if (resultat) router.push('/results')
+  }
+)
 
 // Funció per respondre
 const respondre = () => {
-  if (!resposta.value) {
-    alert('Escriu una estimació abans de respondre!')
+  if (respuestaEnviada.value) return
+
+  if (respuesta.value === null || respuesta.value === '') {
+    alert('Escriu una respuesta')
     return
   }
 
-  // Guardem la resposta
-  if (game.submitAnswer) {
-    game.submitAnswer(resposta.value)
+  const enviada = game.enviarRespuesta(respuesta.value)
+
+  if (!enviada) {
+    alert('No s"ha pogut enviar la respuesta')
+    return
   }
 
-  // Més endavant, quan tinguis la pantalla de resultats, faràs:
-  router.push('/results')
-  alert(`Resposta enviada: ${resposta.value} ${pregunta.value.unitat}`)
+  game.guardarRespuesta(respuesta.value)
+  respuestaEnviada.value = true
+
+  console.log('Respuesta enviada:', game.respuestaJugador)
 }
 </script>
 
@@ -38,7 +56,7 @@ const respondre = () => {
   <div class="pantalla-question">
     <!-- Codi de sala a dalt a l'esquerra -->
     <div class="caixa-codi">
-      {{ game.partida.roomCode || 'XXXXX' }}
+      {{ game.partida.codi_partida || 'XXXXX' }}
     </div>
 
     <!-- Títol principal -->
@@ -49,7 +67,7 @@ const respondre = () => {
       
       <!-- 1. A DALT: El text de la pregunta -->
       <h2 class="text-pregunta">
-        {{ game.preguntaActual?.question }}
+        {{ game.preguntaActual?.enunciat }}
       </h2>
 
       <!-- 2. AL MIG: Imatge relacionada -->
@@ -62,18 +80,34 @@ const respondre = () => {
         />
       </div>
 
-      <!-- 3. A BAIX: Camp per respondre i botó -->
+      <!-- 3. Slider de resposta-->
       <div class="zona-resposta">
-        <input
-          v-model.number="resposta"
-          type="number"
-          placeholder="La teva estimació..."
-          class="camp-resposta"
-        />
-        
-        <button class="boto-respondre" @click="respondre">
-          Respondre
-        </button>
+
+      <div class="valors-slider">
+        <span>{{ game.preguntaActual?.minimo }}</span>
+
+        <strong>{{ respuesta }}{{ game.preguntaActual?.unitat }}</strong>
+
+        <span>{{ game.preguntaActual?.maximo }}</span>
+      </div>
+
+      <input
+        v-model.number="respuesta"
+        type="range"
+        :min="game.preguntaActual?.minimo ?? 0"
+        :max="game.preguntaActual?.maximo ?? 100"
+        step="1"
+        class="slider-resposta"
+      />
+
+      <button
+        class="boto-respondre"
+        :disabled="respuestaEnviada"
+        @click="respondre"
+      >
+        {{ respuestaEnviada ? 'Respuesta enviada' : 'Respondre' }}
+      </button>
+
       </div>
 
     </div>

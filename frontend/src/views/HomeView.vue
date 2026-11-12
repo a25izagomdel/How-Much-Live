@@ -1,5 +1,5 @@
 <script setup>
-import { ref } from 'vue'
+import { ref, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { useGameStore } from '../stores/game'
 
@@ -10,11 +10,35 @@ const name = ref('')
 const code = ref('')
 const mostrarUnirse = ref(false)
 
+const categories = ref([])
+const idCategoria = ref(8) // General
+const numRondas = ref(5)
+const rondesOptions = [5, 10, 15, 20]
+
+onMounted(async () => {
+  try {
+    const res = await fetch('/api/categoria')
+    if (res.ok) categories.value = await res.json()
+  } catch (e) {
+    console.error('No s\'han pogut carregar les categories', e)
+  }
+
+  // La categoria General sempre ha d'estar disponible.
+  if (!categories.value.some(c => c.id_categoria === 8)) {
+    categories.value.push({ id_categoria: 8, nom_categoria: 'General' })
+  }
+})
+
 const crear = async () => {
   if (!name.value.trim()) return alert('Escriu un nom!')
   try {
-    const roomCode = await game.crearSala()
-    await game.unirseSala(roomCode, name.value)
+    const data = await game.crearSala({
+      nom: name.value.trim(),
+      id_categoria: idCategoria.value,
+      num_rondas: numRondas.value,
+      num_participants: 5
+    })
+    await game.unirseSala(data.codi_partida, name.value.trim(), data.id_participant)
     router.push('/lobby')
   } catch (e) { alert(e.message) }
 }
@@ -22,7 +46,7 @@ const crear = async () => {
 const unirse = async () => {
   if (!name.value.trim() || !code.value.trim()) return alert('Omple el nom i el codi!')
   try {
-    await game.unirseSala(code.value, name.value)
+    await game.unirseSala(code.value.trim(), name.value.trim())
     router.push('/lobby')
   } catch (e) { alert(e.message) }
 }
@@ -42,13 +66,25 @@ const unirse = async () => {
       />
 
       <!-- Botons d'Inici -->
-      <div v-if="!mostrarUnirse" class="fila-botons">
-        <button class="boto-fosc" @click="crear">
-          Crear Sala
-        </button>
-        <button class="boto-fosc" @click="mostrarUnirse = true">
-          Unir-se a sala
-        </button>
+      <div v-if="!mostrarUnirse">
+        <label class="etiqueta">Categoria</label>
+        <select v-model.number="idCategoria" class="camp-select">
+          <option v-for="c in categories" :key="c.id_categoria" :value="c.id_categoria">{{ c.nom_categoria }}</option>
+        </select>
+
+        <label class="etiqueta">Nombre de rondes</label>
+        <select v-model.number="numRondas" class="camp-select">
+          <option v-for="n in rondesOptions" :key="n" :value="n">{{ n }}</option>
+        </select>
+
+        <div class="fila-botons">
+          <button class="boto-fosc" @click="crear">
+            Crear Sala
+          </button>
+          <button class="boto-fosc" @click="mostrarUnirse = true">
+            Unir-se a sala
+          </button>
+        </div>
       </div>
 
       <!-- Formulari d'Unir-se amb codi -->
