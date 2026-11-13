@@ -13,22 +13,49 @@
 
 ## 2. Descripció del projecte
 
-**how much** és un joc de preguntes per a diversos jugadors, desenvolupat com a part del projecte de TR1-DAM.
+**HOW MUCH?! LIVE** és un joc de preguntes per a diversos jugadors en temps real, desenvolupat com a part del projecte de TR1-DAM.
 
-Cada ronda planteja una pregunta amb resposta numèrica (per exemple, quants quilòmetres mesura l'equador). Els jugadors envien la seva estimació i el servidor puntua segons la proximitat a la resposta correcta. L'objectiu és oferir partides ràpides en temps real dins de sales, amb classificació per ronda i resultat final.
+Cada ronda planteja una pregunta amb resposta numèrica (per exemple, quants quilòmetres mesura l'equador). Tots els jugadors responen alhora amb la seva estimació i el servidor puntua segons la proximitat a la resposta correcta. L'objectiu és oferir partides ràpides dins de sales, amb progrés de votació en directe, classificació per ronda i resultat final.
+
+L'abast del projecte inclou **dues aplicacions client** (Unity amb UI Toolkit i Vue + Vuetify + Pinia empaquetada amb Electron) connectades al mateix servidor, un backend en microserveis desplegat amb Docker i Nginx, i una eina de gestió dels microserveis.
 
 ## 3. Estat actual del desenvolupament
 
-**Estat:** En desenvolupament.
+**Estat:** En desenvolupament. El joc web funciona de cap a cap; els clients d'escriptori i part de la capa de dades encara no existeixen.
 
 | Component | Estat |
 |---|---|
-| Aplicació Unity | Pendent (planificada, encara no al repositori) |
-| Aplicació Electron | Pendent (planificada; el client actual és web) |
-| Servidor | En desenvolupament |
-| Base de dades | En desenvolupament |
-| Desplegament Docker | En desenvolupament |
-| Documentació tècnica | En desenvolupament |
+| Aplicació web (Vue 3 + Vuetify + Pinia) | ✅ Funcional: crear/entrar a sala, lobby, rondes, votació en directe, resultats, classificació, reconnexió amb token |
+| Aplicació Electron | ❌ Pendent: encara no hi ha carpeta `electron/` |
+| Aplicació Unity + UI Toolkit | ❌ Pendent: encara no hi ha carpeta `unity/` |
+| Servidor (Express + `ws`) | 🟡 Funcional; falten tancament de ronda per l'amfitrió, temps límit i endpoint de classificació per SQL |
+| Gestor de microserveis | 🟡 Registre i salut; falten password, start/stop, logs i alertes |
+| Base de dades | 🟡 Esquema operatiu; falten restriccions `CHECK`, RAD-2 (Sequelize) i RAD-5 (importació/exportació) |
+| Desplegament Docker + Nginx | 🟡 Funciona en local; URL de producció pendent i el CI no executa proves |
+| Documentació tècnica | 🟡 En curs a [`docs/`](docs/) i [`doc/`](doc/) |
+| Proves | 🟡 29 proves d'integració superades (cal el stack en marxa); sense proves unitàries ni CI de tests |
+
+### 3.1. Compliment de l'enunciat
+
+| Bloc | Estat |
+|---|---|
+| DI — Vue + Vuetify + Pinia | 🟡 Falten animacions, diferència/gràfic als resultats i missatges d'error no bloquejants |
+| DI — Electron | ❌ |
+| Unity + UI Toolkit | ❌ |
+| M9 — API REST + WebSocket | 🟡 Falta `CLOSE_ROUND` i timeout |
+| M9 — Microserveis | 🟡 Només un servei de negoci |
+| M9 — Eina de gestió | ❌ |
+| RAD-1 — Model i scripts | 🟡 Sense `CHECK` i amb noms no canònics |
+| RAD-2 — Sequelize | ❌ |
+| RAD-3 — Joc amb mysql2 | 🟡 Classificació en memòria, sense consulta SQL |
+| RAD-4 — Transaccions | 🟡 Falta `FOR UPDATE` en respondre |
+| RAD-5 — Fitxers JSON/CSV | ❌ |
+| RAD-6 — Capa de dades | ✅ |
+| Docker + Nginx + desplegament | 🟡 |
+
+L'anàlisi detallada, els errors coneguts i el pla de treball per blocs són a
+[`docs/00-auditoria-i-pla.md`](docs/00-auditoria-i-pla.md). La resta d'entregables
+(visió, UX/UI, arquitectura i protocol, accés a dades i backlog) són a [`docs/`](docs/README.md).
 
 ## 4. Instruccions d'execució
 
@@ -55,14 +82,23 @@ Build de producció: `npm run build` (sortida a `frontend/dist`).
 
 El servidor escolta a `PORT` (3000 per defecte), exposa `/api/...` i `/health`, i accepta WebSockets a `/ws`.
 
-Proves d'integració (cal el stack en marxa):
+Proves d'integració (cal el stack en marxa i MySQL):
 
 ```bash
 cd game-service
-npm test    # 23 proves de gestor + API HTTP + WebSocket
+npm test    # 29 proves de gestor + API HTTP + WebSocket
 ```
 
-Per defecte apunten a `http://localhost:8080`. Es poden sobreescriure amb `API_BASE_TEST`, `MANAGER_VIA_NGINX` i `WS_URL_TEST` (per exemple, al stack de desenvolupament amb `http://localhost:5173`). Detalls a `doc/gestor_microservicios_cambios.md`.
+Per defecte apunten a `http://localhost:8080`. Si el stack de desenvolupament no publica el 8080, sobreescriu-los:
+
+```bash
+API_BASE_TEST=http://localhost:5173 \
+WS_URL_TEST=ws://localhost:5173/ws \
+MANAGER_VIA_NGINX=http://localhost:5173/manager \
+npm test
+```
+
+Detalls a `doc/gestor_microservicios_cambios.md`.
 
 Variables opcionals per al registre al gestor:
 
@@ -101,13 +137,18 @@ API del gestor:
 
 El gestor és un **registre**, no un proxy: no enruta el tràfic del joc. Nginx és l'únic proxy invers.
 
+Pendent per complir M9: autenticació per password, arrencada/aturada de serveis, consulta de logs i alertes d'error (vegeu [`docs/00-auditoria-i-pla.md`](docs/00-auditoria-i-pla.md), bloc C).
+
 ### 4.4. Aplicació Unity (planificada)
 
-Encara no hi ha cap carpeta `unity/` al repositori. Quan existeixi: obrir-la amb Unity Hub (`Add project from disk`), amb la versió de Unity indicada pel projecte, i executar amb `Play`.
+Encara no hi ha cap carpeta `unity/` al repositori. El disseny de pantalles, l'estructura
+UXML/USS i l'estratègia de comunicació (`UnityWebRequest` + WebSocket) són a
+[`docs/02-ux-ui.md`](docs/02-ux-ui.md). Quan existeixi: obrir-la amb Unity Hub
+(`Add project from disk`) i executar amb `Play`.
 
 ### 4.5. Aplicació Electron (planificada)
 
-Encara no hi ha cap carpeta `electron/`. Quan existeixi:
+Encara no hi ha cap carpeta `electron/`. Quan existeixi, embolcallarà el mateix frontend:
 
 ```bash
 cd electron
@@ -132,12 +173,19 @@ npm start
    cp .env_example .env
    ```
 
-   Atenció: `.env_example` fa referència a `projecte`/`projecte_user`, mentre que `database/init.sql` crea la base de dades `HowMuch` i l'usuari `node_user`. Fes que `.env` coincideixi amb la BD que inicialitzis.
+   `.env_example` ja porta els valors que crea `database/init.sql` (`HowMuch` / `node_user` / `node_pass`). Si canvies la BD o l'usuari, fes que `.env` coincideixi.
 
 3. Inicialitzar la base de dades. La imatge XAMPP no executa automàticament `/docker-entrypoint-initdb.d`:
 
    ```bash
    docker exec -i xampp_container2 /opt/lampp/bin/mysql -u root < database/init.sql
+   ```
+
+   Si ja tenies el volum `xampp_mysql` creat abans d'afegir el token de
+   reconnexió, aplica la migració una sola vegada:
+
+   ```bash
+   docker exec -i xampp_container2 /opt/lampp/bin/mysql -u root < database/migrations/2026-11-13_rejoin_token_cascade.sql
    ```
 
 4. Iniciar els serveis:
@@ -146,6 +194,14 @@ npm start
    docker compose up -d --build
    docker compose ps
    ```
+
+**Desplegament automàtic.** Un `push` a `main` dispara `.github/workflows/deploy.yml`, que
+entra per SSH, fa `git pull --ff-only`, construeix les imatges, atura `game-service`, aplica
+les migracions pendents (`scripts/db-migrate.sh`), arrenca el stack i verifica la salut
+(`scripts/healthcheck.sh`). Si la salut falla, el job queda en vermell i s'imprimeixen els logs.
+Qualsevol migració nova a `database/migrations/` s'ha d'escriure de manera **idempotent**.
+Detalls, rollback i recreació de la BD a
+[`docs/06-desplegament-i-operacions.md`](docs/06-desplegament-i-operacions.md).
 
 **Adreces en producció:** frontend i entrypoint únic a `http://localhost:8080`, gestor de microserveis a `http://127.0.0.1:4000`, MySQL a `127.0.0.1:3306`, panell XAMPP a `http://localhost:8081`. El servei de joc no publica el port 3000: només hi arriba nginx.
 
@@ -182,13 +238,15 @@ No usis `docker compose down -v` si vols conservar el volum `xampp_mysql`.
 |---|---|
 | Repositori Git | https://github.com/inspedralbes/tr1-dam-equip2 |
 | Servidor desplegat | Pendent |
-| Documentació tècnica | `doc/` |
-| Documentació API | Pendent |
+| Documentació tècnica | [`docs/`](docs/README.md) i [`doc/`](doc/) |
+| Documentació API | [`docs/03-arquitectura-i-protocol.md`](docs/03-arquitectura-i-protocol.md) |
+| Backlog | [`docs/05-product-backlog.md`](docs/05-product-backlog.md) |
 
 ## 7. Prototips i wireframes
 
 - **Prototip Penpot:** https://design.penpot.app/?screen=viewer&file-id=542abcb8-15f9-80f7-8008-e218ff318ec5&page-id=542abcb8-15f9-80f7-8008-e218ff318ec6&section=interactions&frame-id=3cf2c47a-ca39-80a0-8008-e21e23cfe49d&index=10
 - **Exportació dels dissenys:** `doc/WireFrame.penpot`
+- **Wireframes i flux d'usuari:** [`docs/02-ux-ui.md`](docs/02-ux-ui.md)
 - **Captures i esquema de BBDD:** `doc/`
 
 ## 8. Estructura del repositori
@@ -198,14 +256,15 @@ tr1-dam-equip2/
 ├── game-service/         # API HTTP + WebSocket (Express, ws)
 │   ├── Dockerfile
 │   ├── Dockerfile.dev
-│   └── tests/            # Proves d'integració (npm test)
+│   └── tests/            # 29 proves d'integració (npm test)
 ├── service-manager/      # Registre de microserveis (Express)
 │   └── dockerfile
 ├── frontend/             # Client web Vue 3 + Vite + Vuetify + Pinia
 │   ├── Dockerfile
 │   └── Dockerfile.dev
-├── database/             # Esquema i dades de prova (MySQL)
-├── doc/                  # Documentació, wireframes i esquema de BBDD
+├── database/             # Esquema, migracions i dades de prova (MySQL)
+├── docs/                 # Entregables del projecte i auditoria
+├── doc/                  # Guies operatives, wireframes i esquema de BBDD
 ├── prueba/               # Scripts de prova antics (fora de l'aplicació)
 ├── docker-compose.yml
 ├── docker-compose.dev.yml
@@ -213,7 +272,9 @@ tr1-dam-equip2/
 └── README.md
 ```
 
-**Components planificats (encara no presents):** `unity/` (client Unity) i `electron/` (client d'escriptori).
+**Components planificats (encara no presents):** `unity/` (client Unity + UI Toolkit) i `electron/`
+(client d'escriptori). Tots dos consumeixen el mateix protocol WebSocket documentat a
+[`docs/03-arquitectura-i-protocol.md`](docs/03-arquitectura-i-protocol.md).
 
 ---
 

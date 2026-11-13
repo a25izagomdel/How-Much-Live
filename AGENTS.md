@@ -1,28 +1,44 @@
 # AGENTS.md
 
-Multiplayer numeric-estimation quiz ("How Much Live"): Vue 3 SPA, an Express + WebSocket game service, MySQL, and a small service registry. UI text, comments, and many identifiers are Catalan/Spanish — keep the language of the file you edit.
+Multiplayer numeric-estimation quiz ("HOW MUCH?! LIVE"). Mandatory scope is wider than what
+currently exists: two desktop clients (Vue 3 + Vuetify + Pinia packaged with **Electron**, and
+**Unity + UI Toolkit**), a Node.js/Express game service with native `ws`, a microservice manager,
+MariaDB, Docker Compose + Nginx, and a persistence layer split between raw `mysql2` and
+**Sequelize**. UI text, comments, and many identifiers are Catalan/Spanish — keep the language of
+the file you edit.
 
 ## Read the tree, not the README
 
-The working tree is mid-refactor on branch `feat_gestor-microservicios`:
-
-- `backend/` is deleted; its replacement is `game-service/`, and `service-manager/` is new. Both are currently untracked — check `git status` before assuming they exist in history.
-- `README.md`, `doc/guia_docker_desarrollo_produccion.md`, and both compose files still reference `./backend`.
-- `docker-compose.yml` cannot build right now (`context: ./backend` does not exist). When fixing it, point the build context at `./game-service` but **keep the Compose service name `backend`**: Vite and nginx proxy to `http://backend:3000`.
-- `service-manager/` is not in Compose yet.
-- `.github/workflows/deploy.yml` is the only CI: on push to `main` it SSHes to the server and runs `git pull` + `docker-compose up -d --build`. There are no CI tests.
+- The microservices refactor is already applied on `develop`: `backend/` was replaced by
+  `game-service/`, and `service-manager/` adds the service registry.
+- Current work (reconnection/host-transfer/points fixes, hardened migration, 29-test suite) lives
+  **only in the working tree**, uncommitted, on `develop` at `71d0bb2`. The deploy workflow runs
+  from `main` only, so nothing of it is deployed.
+- `docs/` holds the project deliverables (vision, UX/UI, architecture and protocol, data access,
+  backlog) plus the audit and roadmap in `docs/00-auditoria-i-pla.md`. `doc/` holds older
+  operational docs (Docker guide, service-manager notes, Penpot wireframes, DB screenshots).
+- `.github/workflows/deploy.yml` is the only CI: on push to `main` it SSHes to the server, runs
+  `git pull --ff-only`, `docker compose build`, stops `game-service`, applies
+  `scripts/db-migrate.sh`, brings the stack up and runs `scripts/healthcheck.sh`. It does not run
+  the test suite.
 
 | Path | Role / entrypoint |
 |---|---|
 | `frontend/` | Vue 3 + Vite + Vuetify + Pinia SPA. Entrypoint `src/main.js`; routes in `src/router/index.js`; all server/WebSocket integration in `src/stores/game.js`. |
 | `game-service/` | Realtime game API + WS server. Entrypoint `src/server.js`, HTTP routes in `src/routes.js`, game flow in `src/websockets.js`. CommonJS. |
-| `service-manager/` | In-memory service registry. Entrypoint `src/index.js`, HTTP on port 4000. CommonJS. |
-| `database/` | MySQL schema and seed data. `init.sql` is the source of truth. |
+| `service-manager/` | In-memory service registry + health checks. Entrypoint `src/index.js`, HTTP on port 4000. CommonJS. **Registry only**: no auth, no start/stop, no logs, no error alerts. |
+| `database/` | MySQL schema, seed data and migrations. `init.sql` is the source of truth. |
+| `scripts/` | `db-migrate.sh` (applies `database/migrations/*.sql`) and `healthcheck.sh`; used by the deploy workflow. |
+| `docs/` | Kick-off deliverables and project audit/roadmap. |
+| `doc/` | Pre-existing operational docs, Penpot wireframes and DB diagrams. |
+| `unity/` | **Absent.** Unity + UI Toolkit client (UXML/USS, `UnityWebRequest`, WS). Mandatory. |
+| `electron/` | **Absent.** Electron wrapper for `frontend/` (window, title, icon, executable). Mandatory. |
 | `prueba/` | Legacy DB diagnostic scripts, outside the app; not runnable as-is. |
 
 ## Commands
 
-Each subproject is its own npm project — run `npm install` inside it, not at the repo root (the root `package.json` only has a stray `zod` dependency).
+Each subproject is its own npm project — run `npm install` inside it, not at the repo root (the
+root `package.json` only has a stray `zod` dependency).
 
 ```bash
 # Frontend dev server (http://localhost:5173)
@@ -36,9 +52,20 @@ DB_HOST=127.0.0.1 DB_PORT=3306 DB_NAME=HowMuch DB_USER=node_user DB_PASSWORD=nod
 
 # Service registry
 cd service-manager && npm start   # PORT defaults to 4000
+
+# Deploy helpers (run from the repo root, against the local Compose stack)
+./scripts/db-migrate.sh    # applies database/migrations/*.sql; must stay idempotent
+./scripts/healthcheck.sh   # waits up to 60 s for game-service /health
+
+# Integration tests (need MySQL + the running stack)
+cd game-service
+npm test    # 29 tests; defaults to API_BASE_TEST=http://localhost:8080
+# If :8080 is not serving, use the Vite proxy:
+API_BASE_TEST=http://localhost:5173 WS_URL_TEST=ws://localhost:5173/ws \
+MANAGER_VIA_NGINX=http://localhost:5173/manager npm test
 ```
 
-Docker (after the compose context is fixed):
+Docker:
 
 ```bash
 docker compose up -d --build                                                   # prod, frontend on :8080
@@ -49,45 +76,149 @@ Never run `docker compose down -v` unless you intend to delete the `xampp_mysql`
 
 ## Database and env
 
-Initialize MySQL manually — the `tomsik68/xampp` image ignores `/docker-entrypoint-initdb.d` even though Compose mounts `init.sql` there:
+Initialize MySQL manually — the `tomsik68/xampp` image ignores `/docker-entrypoint-initdb.d` even
+though Compose mounts `init.sql` there:
 
 ```bash
 docker compose up -d xampp
 docker exec -i xampp_container2 /opt/lampp/bin/mysql -u root < database/init.sql
 ```
 
-- `database/init.sql` creates DB `HowMuch`, users `node_user` / `node_pass`, six tables, categories, and seed questions.
-- `.env_example` does **not** match it: it uses `projecte` / `projecte_user` and has `NODE_ENV=productionsa`. Use `HowMuch` / `node_user` / `node_pass`; never commit `.env`.
-- `DB_HOST=xampp_container` inside Compose; `DB_HOST=127.0.0.1` when running `game-service` on the host (MySQL is published on `127.0.0.1:3306`).
-- Ignore `database/datos_prueba.sql`: it uses stale columns (`num_ronda_total`, `num_ronda`) that do not exist in the current schema.
-- Category `8` ("General") is a wildcard: any question is valid. Game states are Catalan enums: partida `esperant|en curs|acabada`, ronda `en espera|oberta|tancada`.
-- Rebuild images after changing `package.json` / lockfiles; dev mode only bind-mounts `frontend/` and `game-service/src`.
+- `database/init.sql` creates DB `HowMuch`, users `node_user` / `node_pass`, six tables (no `CHECK`
+  constraints), categories, and 15 seed questions.
+- `.env_example` matches `init.sql` (`HowMuch` / `node_user` / `node_pass`, `NODE_ENV=production`).
+  Never commit `.env`.
+- `database/init.sql` only runs on a fresh volume. For an existing `xampp_mysql`, apply
+  `database/migrations/2026-11-13_rejoin_token_cascade.sql` once to add `PARTICIPANTS.rejoin_token`
+  and the `RESPUESTA.id_participant ON DELETE CASCADE` FK. The migration is idempotent, aborts on
+  orphan answers before dropping the FK, and documents a backup step.
+- `DB_HOST=xampp_container` inside Compose; `DB_HOST=127.0.0.1` when running `game-service` on the
+  host (MySQL is published on `127.0.0.1:3306`).
+- Ignore `database/datos_prueba.sql` (stale columns `num_ronda_total`, `num_ronda`, no
+  `rejoin_token`) and `database/script_BBDD.sql` (older duplicate schema). Only `init.sql` +
+  `migrations/` are runnable.
+- Category `8` ("General") is a wildcard: any question is valid. Game states are Catalan enums:
+  partida `esperant|en curs|acabada`, ronda `en espera|oberta|tancada`.
+- Rebuild images after changing `package.json`; dev mode only bind-mounts `frontend/` and
+  `game-service/src`.
 
 ## Architecture notes
 
-- `game-service` layering: `routes/` → `controllers/` (zod DTO `safeParse`, errors via `enviarError`) → `services/` (transactions and rules) → `repositories/` (raw SQL through the single pool in `utils/pool.js`) → MySQL. Follow this shape for new endpoints.
-- The in-memory `rooms` Map is authoritative for live room state; important steps are persisted on create/join/round-open/answer/round-close. Rooms disappear when the last socket leaves, and all state is lost if the process restarts.
-- `POST /api/rooms` atomically creates `PARTIDA` + `RONDA` rows + host `PARTICIPANT`, returning a 4-character `codi_partida` and the host `id_participant`. The host reconnects with that id in `JOIN_ROOM`; other players are inserted on join. Max players and unique `(codi_partida, nom)` are enforced in the DB/service layer.
-- A round closes when every currently-connected player has answered; results automatically advance after 8 seconds (`TEMPS_RESULTATS` in `src/websockets.js`).
-- Scoring (`game-service/src/utils/puntuacio.js`): rank by absolute distance from `resposta_correcta`; 3/2/1 points for 1st/2nd/3rd; exact answer +2; ties share position and points.
-- `/api/preguntes` serves static `game-service/src/data/questions.json` (answer stripped), but actual rounds select random rows from the MySQL `PREGUNTA` table. To change playable questions, update `database/init.sql`, not that JSON.
-- WebSocket protocol: client sends `JOIN_ROOM`, `ready`/`READY`, `START_ROUND`, `SUBMIT_ANSWER`, `NEW_GAME`; server sends `joined`, `ROOM_STATE`, `ROUND_STARTED`, `ANSWER_RECEIVED`, `VOTE_PROGRESS`, `ROUND_RESULTS`, `GAME_FINISH`, `NEW_GAME`, `ERROR`. Payload fields are Catalan (`codi_partida`, `punts`, `valor_estimat`).
-- Frontend uses relative `/api/...` fetches and `ws://${location.host}/ws`. This requires the Vite/nginx proxy; outside Compose, change both proxy targets in `frontend/vite.config.js` from `backend:3000` to `localhost:3000`.
-- Navigation is event-driven: watchers in `LobbyView`, `QuestionView`, and `ResultsView` change routes when `preguntaActual` / `resultadosRonda` change. There are no route guards or persisted state; refreshing mid-game loses the socket and room.
-- `service-manager` exposes `POST /services/register`, `GET /services`, `GET /services/:name`, `DELETE /services/:name`, and `GET /health`. `game-service` registers on startup if `SERVICE_MANAGER_URL` is set and advertises `http://game-service:<port>`.
+- `game-service` layering: `routes/` → `controllers/` (zod DTO `safeParse`, errors via
+  `enviarError`) → `services/` (transactions and rules) → `repositories/` (raw SQL through the
+  single pool in `utils/pool.js`) → MySQL. Follow this shape for new endpoints.
+- The in-memory `rooms` Map is authoritative for live room state; important steps are persisted on
+  create/join/round-open/answer/round-close. Rooms disappear when the last socket leaves, and all
+  state is lost if the process restarts.
+- `POST /api/rooms` atomically creates `PARTIDA` + `RONDA` rows + host `PARTICIPANT`, returning a
+  4-character `codi_partida`, the host `id_participant`, and a private `token`. Rejoining requires
+  `id_participant` **and** `token`; joining by name only creates a new participant while the room is
+  `esperant`. Max players and unique `(codi_partida, nom)` / `rejoin_token` are enforced in the
+  DB/service layer.
+- If the host disconnects, the next connected player inherits the role (also mid-game). A host that
+  reconnects with its token gets `player`, not `host`, because the role already moved.
+- Each room selects questions without repetition: `partida.service.js` fetches the category's
+  question IDs, shuffles them, and fails with HTTP 400 if the category has fewer questions than
+  requested rounds.
+- A round closes only when every currently-connected player has answered; results automatically
+  advance after 8 seconds (`TEMPS_RESULTATS` in `src/websockets.js`). There is no host
+  `CLOSE_ROUND` and no voting timeout yet.
+- Scoring (`game-service/src/utils/puntuacio.js`): rank by absolute distance from
+  `resposta_correcta`; 3/2/1 points for 1st/2nd/3rd; exact answer +2; ties share position and points.
+- `/api/preguntes` serves static `game-service/src/data/questions.json` (answer stripped), but
+  actual rounds select random rows from the MySQL `PREGUNTA` table. To change playable questions,
+  update `database/init.sql` (or the RAD-5 importer once it exists), not that JSON.
+- WebSocket protocol: client sends `JOIN_ROOM`, `ready`/`READY`, `START_ROUND`, `SUBMIT_ANSWER`,
+  `NEW_GAME`; server sends `joined`, `ROOM_STATE`, `ROUND_STARTED`, `ANSWER_RECEIVED`,
+  `VOTE_PROGRESS`, `ROUND_RESULTS`, `GAME_FINISH`, `NEW_GAME`, `ERROR`. Payload fields are Catalan
+  (`codi_partida`, `punts`, `valor_estimat`). Full tables in `docs/03-arquitectura-i-protocol.md`.
+- Frontend uses relative `/api/...` fetches and a protocol-aware `WS_URL` (`ws:`/`wss:`) from
+  `src/config.js`. This requires the Vite/nginx proxy; outside Compose, change the proxy targets in
+  `frontend/vite.config.js` from `game-service:3000` to `localhost:3000` (and `service-manager:4000`
+  to `localhost:4000`).
+- Navigation is event-driven: watchers in `LobbyView`, `QuestionView`, and `ResultsView` change
+  routes when `preguntaActual` / `resultadosRonda` change. A `router.beforeEach` guard calls
+  `restaurarSession()` for non-home routes, so F5 mid-game reconnects using the stored token.
+  Refreshing still loses the socket if the process restarted, because rooms are in memory.
+- `service-manager` exposes `POST /services/register`, `GET /services`, `GET /services/:name`,
+  `DELETE /services/:name`, and `GET /health`. `game-service` registers on startup if
+  `SERVICE_MANAGER_URL` is set and advertises `http://game-service:<port>`.
+
+## Mandatory scope vs. current state
+
+Do not claim any of the ❌ rows exists. Source of truth: `docs/00-auditoria-i-pla.md`.
+
+| Requirement | State |
+|---|---|
+| DI — Vue + Vuetify + Pinia | 🟡 Works; mixed hand-written CSS/HTML, no transitions, `alert()` for errors |
+| DI — Electron | ❌ No `electron/` dir, no dependency |
+| Unity + UI Toolkit | ❌ No `unity/` dir |
+| M9 — REST + native WS | 🟡 Works; missing host round-close and voting timeout |
+| M9 — Microservices | 🟡 Only one business service (`game-service`) |
+| M9 — Manager tool (password, start/stop, logs, alerts) | ❌ Registry + health only |
+| RAD-1 — ER + `schema.sql` + `dades-inicials.sql` + `CHECK` | 🟡 Schema exists as `init.sql`; no `CHECK`, non-canonical filenames |
+| RAD-2 — Sequelize models/CRUD/validations/association | ❌ Zero Sequelize code |
+| RAD-3 — `mysql2` game + SQL ranking | 🟡 Pool and unique answer exist; ranking computed in memory, no `JOIN`/`SUM`/`GROUP BY` endpoint |
+| RAD-4 — Three transactional operations | 🟡 `FOR UPDATE` on join; **not** on answer (round is read without lock) |
+| RAD-5 — `fs.promises` JSON import + `validarPregunta()` + CSV export | ❌ Absent |
+| RAD-6 — Data layer separated, typed errors | ✅ With dead leftovers (`utils/db.js`, `utils/errors.js`, `diagnostic.js`) |
+| Docker Compose + Nginx + deploy | 🟡 Local only; production URL pending, no tests in CI |
+| Kick-off docs (vision, UX, architecture, data, backlog) | ✅ Now in `docs/` |
+
+## Known gaps and bugs
+
+1. **Round can stall forever.** Only `sala.respostes.size === sala.jugadors.size` closes it; no
+   `CLOSE_ROUND` for the host and no timeout.
+2. **Answer race (RAD-4).** `resposta.service.create` validates the round with `findById` (no
+   `FOR UPDATE`); a late answer can be stored while another transaction closes the round and end up
+   without points.
+3. **REST join bypasses the game state.** `POST /api/participants` locks `PARTIDA` but does not
+   check `estat === 'esperant'`; only `onJoin` blocks it.
+4. **Results lack distance and chart.** `ROUND_RESULTS` omits `distancia`; `ResultsView.vue` paints
+   a flat list.
+5. **No SQL ranking.** No `GET /api/partidas/:id/classificacio`; proved ranking lives only in
+   memory, so finished games cannot be queried without a live room.
+6. **No `CHECK` constraints** (`num_rondas > 0`, `minimo <= maximo`, `posicio >= 0`, …).
+7. **Manager is not the M9 tool** (no password, start/stop, logs, alerts).
+8. **The fixes are uncommitted.** The working tree on `develop` holds modified `game-service` and
+   `frontend` files plus new `database/migrations/`, `game-service/src/utils/validar-id.js` and
+   `docs/`; none of it is committed or deployed.
 
 ## Conventions
 
-- CommonJS in `game-service` / `service-manager`; ESM + Vue SFCs in `frontend`. Do not add `"type": "module"` to the services.
-- Database identifiers (`PARTICIPANTS`, `RESPUESTA`, `punts`, `enunciat`, `valor_estimat`, …) and enum strings are part of the API/SQL contract — do not "fix" or rename them.
-- Services throw `AppError(status, message)`; `utils/http-error.js` also maps MySQL error codes to HTTP statuses. Controllers are static classes.
-- There is no test runner, linter, formatter, or typecheck config. Do not claim tests pass. Verify with `npm run build` for the frontend and `node --check <file>` or `node -e "require('./src/routes.js')"` for service modules; full verification requires MySQL plus both servers and two browser tabs (host/player).
+- CommonJS in `game-service` / `service-manager`; ESM + Vue SFCs in `frontend`. Do not add
+  `"type": "module"` to the services.
+- Database identifiers (`PARTICIPANTS`, `RESPUESTA`, `punts`, `enunciat`, `valor_estimat`, …) and
+  enum strings are part of the API/SQL contract — do not "fix" or rename them.
+- Services throw `AppError(status, message)`; `utils/http-error.js` also maps MySQL error codes to
+  HTTP statuses. Controllers are static classes.
+- **Never log full WebSocket messages.** `JOIN_ROOM` carries the private `rejoin_token`; log only
+  `type`, `codi_partida`, and `id_participant` (see `websockets.js`).
+- Tests: `game-service/tests/microservices.test.js` (29 integration tests, `npm test`) is the only
+  suite; there is no linter, formatter, or typecheck config. Verify frontend changes with
+  `npm run build`, service modules with `node --check <file>` or
+  `node -e "require('./src/routes.js')"`. Full game verification needs MySQL, both services, and
+  two browser tabs (host/player). Unity and Electron cannot be built or tested here.
+- Keep `docs/` in sync when behaviour or scope changes; it is a graded deliverable.
 
-## Known breakages in the current tree
+## Current constraints
 
-- `game-service/src/server.js` calls `server.listen()` twice; `npm start` crashes immediately with `ERR_SERVER_ALREADY_LISTEN`.
-- `service-manager/src/routes/service.routes.js` requires `../controllers/service.controller`, but the directory is `controller/` (singular), so the service cannot start.
-- All Dockerfiles use `npm ci`, but lockfiles are gitignored/untracked (`frontend/package-lock.json` via root `.gitignore`, `game-service/package-lock.json` via its own `.gitignore`). Fresh clones and the deploy build fail until lockfiles are committed or `npm install` is used.
-- `game-service/src/register.js` advertises port 3001 when `PORT` is unset, while the server defaults to 3000; set `PORT` explicitly.
-- `frontend/src/stores/game.js` hardcodes `ws://`, so WebSockets break behind HTTPS.
-- `service-manager/dockerfile` is lowercase; Compose will not find it unless `dockerfile:` names it explicitly.
+- Rooms live in the in-memory `rooms` Map; a process restart loses every room even though `PARTIDA`
+  rows remain. There is no persistence of live room state.
+- Categories with fewer questions than requested rounds are rejected with HTTP 400. Art, Esports,
+  and Entertainment currently have only one question each; General has 15.
+- `/api/preguntes` is static `src/data/questions.json`; rounds still read `PREGUNTA` rows from
+  MySQL. Update `database/init.sql` for playable questions.
+- The `RESPUESTA.id_participant` FK is `ON DELETE CASCADE`, so deleting a participant removes their
+  answers. The frontend deletes the participant only when leaving the lobby, not when leaving the
+  final results screen.
+- Dockerfiles use `npm install` (not `npm ci`), so fresh clones build without committed lockfiles.
+- Deploying `main` applies every file in `database/migrations/` automatically, so **new migrations
+  must be idempotent**. `init.sql` only runs on a fresh volume; a running XAMPP container never
+  re-reads it. The deployment runbook (reset, rollback, demo stack) is `docs/06-desplegament-i-operacions.md`.
+- `service-manager/dockerfile` is lowercase; Compose names it explicitly via `dockerfile: dockerfile`.
+- Leftovers still tracked/present: empty `backend/`, `prueba/`, `game-service/src/utils/db.js`,
+  `game-service/src/utils/errors.js`, `game-service/src/diagnostic.js`, and unused Vue starter
+  components under `frontend/src/components/`.
+- The service-manager needs access to the Docker socket to start/stop containers; that mount is not
+  configured yet.
