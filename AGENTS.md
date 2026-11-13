@@ -11,9 +11,9 @@ the file you edit.
 
 - The microservices refactor is already applied on `develop`: `backend/` was replaced by
   `game-service/`, and `service-manager/` adds the service registry.
-- Current work (reconnection/host-transfer/points fixes, hardened migration, 29-test suite) lives
-  **only in the working tree**, uncommitted, on `develop` at `71d0bb2`. The deploy workflow runs
-  from `main` only, so nothing of it is deployed.
+- Current work (reconnection/host-transfer/points fixes, hardened migration, 29-test suite) is
+  committed on `develop` (`9f674c0`). Pushing `main` triggers the deploy workflow, which now applies
+  `database/migrations/*.sql` before restarting the stack.
 - `docs/` holds the project deliverables (vision, UX/UI, architecture and protocol, data access,
   backlog) plus the audit and roadmap in `docs/00-auditoria-i-pla.md`. `doc/` holds older
   operational docs (Docker guide, service-manager notes, Penpot wireframes, DB screenshots).
@@ -184,9 +184,9 @@ Do not claim any of the ❌ rows exists. Source of truth: `docs/00-auditoria-i-p
    memory, so finished games cannot be queried without a live room.
 6. **No `CHECK` constraints** (`num_rondas > 0`, `minimo <= maximo`, `posicio >= 0`, …).
 7. **Manager is not the M9 tool** (no password, start/stop, logs, alerts).
-8. **The fixes are uncommitted.** The working tree on `develop` holds modified `game-service` and
-   `frontend` files plus new `database/migrations/`, `game-service/src/utils/validar-id.js` and
-   `docs/`; none of it is committed or deployed.
+8. **The 29 tests do not run in CI.** They need MySQL and both services, so the deploy workflow
+   only verifies `/health` (which now includes a DB `SELECT 1`). A regression outside that surface
+   can reach production unnoticed.
 
 ## Conventions
 
