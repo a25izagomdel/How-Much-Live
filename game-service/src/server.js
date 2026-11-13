@@ -63,13 +63,3 @@ async function shutdown(signal) {
 
 process.on("SIGTERM", () => shutdown("SIGTERM"));
 process.on("SIGINT", () => shutdown("SIGINT"));
-=======
-const server = http.createServer(app);
-connect(server, rooms);
-
-const PORT = process.env.PORT || 3000;
-server.listen(PORT, () => {
-  console.log(`HTTP   → http://backend:${PORT}/api/health`);
-  console.log(`WS     → ws://backend:${PORT}`);
-});
->>>>>>> origin/develop
