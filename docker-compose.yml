@@ -1,3 +1,4 @@
+
 services:
   xampp:
     image: tomsik68/xampp:8
@@ -14,21 +15,51 @@ services:
         aliases:
           - xampp_container
 
-  backend:
+  # Gestor de microservicios
+  service-manager:
     build:
-      context: ./backend
+      context: ./service-manager
+      dockerfile: dockerfile
+    container_name: service_manager
+    restart: unless-stopped
+    environment:
+      NODE_ENV: production
+      PORT: 4000
+    expose:
+      - "4000"
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - "fetch('http://localhost:4000/health').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 5s
+    networks:
+      - backend_network
+
+  # Antes backend, ahora game-service
+  game-service:
+    build:
+      context: ./game-service
       dockerfile: Dockerfile
-    container_name: node_container
+    container_name: game_service
     restart: unless-stopped
     env_file:
       - .env
     environment:
       NODE_ENV: production
       PORT: 3000
+      SERVICE_MANAGER_URL: http://service-manager:4000
     expose:
       - "3000"
     depends_on:
-      - xampp
+      xampp:
+        condition: service_started
+      service-manager:
+        condition: service_healthy
     networks:
       - backend_network
 
@@ -43,7 +74,7 @@ services:
     ports:
       - "8080:80"
     depends_on:
-      - backend
+      - game-service
     networks:
       - backend_network
 

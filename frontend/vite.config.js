@@ -11,12 +11,12 @@ export default defineConfig({
 
     proxy: {
       '/api': {
-        target: 'http://backend:3000',
+        target: 'http://game-service:3000',
         changeOrigin: true
       },
 
       '/ws': {
-        target: 'ws://backend:3000',
+        target: 'ws://game-service:3000',
         ws: true
       }
     }

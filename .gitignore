@@ -1,8 +1,10 @@
-backend/node_modules
-backend/src/node_modules
-backend/package-lock.json
+game-service/node_modules
+game-service/src/node_modules
+game-service/package-lock.json
 frontend/node_modules
 frontend/package-lock.json
 .env
 backend/.env
 node_modules/zod
+service-manager/node_modules
+service-manager/package-lock.json
