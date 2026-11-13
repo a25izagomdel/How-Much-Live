@@ -26,7 +26,7 @@ Per què en aquest ordre:
 | `docker stop node_container` | Al primer desplegament el que hi ha és el backend vell (`container_name: node_container`); s'atura igualment perquè no escrigui durant la migració |
 | `db-migrate.sh` | Aplica `database/migrations/*.sql` en ordre; totes han de ser idempotents |
 | `up -d --remove-orphans` | Arrenca el stack i elimina el `node_container` del `backend` vell, que ja no és cap servei del compose |
-| `healthcheck.sh` | Verifica `/health`; si no respon en 60 s, el job queda en vermell i s'imprimeixen els logs |
+| `healthcheck.sh` | Verifica `/health`; l'endpoint fa un `SELECT 1`, així que també detecta un `.env` o un esquema equivocats. Si no respon en 60 s, el job queda en vermell i s'imprimeixen els logs |
 
 Caiguda visible: la migració més l'arrencada, normalment **5–15 segons**.
 El `git pull` i el `build` no aturen res.
@@ -181,5 +181,6 @@ docker compose -f docker-compose.demo.yml down
 | `Field 'rejoin_token' doesn't have a default value` | Codi vell amb esquema nou | Desplegar el codi nou (`main`) o recrear la BD |
 | `MIGRACIO_ABORTADA_HI_HA_RESPOSTES_ORFENES` | Respostes sense participant | Recrear la BD (entorn de prova) |
 | `/api/health` 502 | `game-service` no arrenca | `docker compose logs --tail=100 game-service` |
+| `/api/health` 503 amb `db: "error"` | La BD no respon: `.env` equivocat, xampp aturat o esquema absent | `docker compose ps xampp`, revisar `DB_*` a `.env` i `docker compose logs game-service` |
 | WebSocket no connecta darrere del proxy | Falten capçaleres `Upgrade`/`Connection` | Revisar `frontend/nginx.conf` |
 | Nginx apunta a una IP vella de `game-service` | Nginx resol el DNS en arrencar | `docker compose restart frontend` |

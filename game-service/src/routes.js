@@ -129,8 +129,27 @@ function createRouter(rooms) {
   router.use("/participants", participantRoutes);
   router.use("/respostes", respostaRoutes);
 
-  router.get("/health", (req, res) => {
-    res.json({ ok: true, rooms: rooms.size });
+  // Salut del servei. Comprova també la BD: un desplegament amb el .env
+  // o l'esquema equivocats ha de fer fallar el healthcheck del deploy.
+  router.get("/health", async (req, res) => {
+    let temporitzador;
+    try {
+      await Promise.race([
+        consulta("SELECT 1"),
+        new Promise((_, reject) => {
+          temporitzador = setTimeout(
+            () => reject(new Error("temps d'espera exhaurit")),
+            3000
+          );
+        }),
+      ]);
+      res.json({ ok: true, db: "ok", rooms: rooms.size });
+    } catch (e) {
+      console.error("[health] la BD no respon:", e.message);
+      res.status(503).json({ ok: false, db: "error", rooms: rooms.size });
+    } finally {
+      clearTimeout(temporitzador);
+    }
   });
 
   router.get("/preguntes", (req, res) => {

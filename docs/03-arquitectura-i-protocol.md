@@ -127,7 +127,7 @@ necessita el proxy de Vite o Nginx.
 
 | Mètode | Ruta | Funció |
 |---|---|---|
-| `GET` | `/api/health` | Salut del servei i nombre de sales en memòria |
+| `GET` | `/api/health` | Salut del servei, estat de la BD (`SELECT 1`) i nombre de sales en memòria; retorna 503 si la BD no respon |
 | `GET` | `/api/categoria` | Categories amb `num_preguntes` |
 | `GET` | `/api/preguntes` | Preguntes estàtiques sense resposta (JSON de `src/data/questions.json`) |
 | `POST` | `/api/rooms` | Crea sala + partida + rondes + amfitrió; retorna codi, `id_participant` i `token` |
