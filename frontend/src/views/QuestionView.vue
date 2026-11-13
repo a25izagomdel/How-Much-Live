@@ -79,37 +79,46 @@ const respondre = () => {
           class="imatge-pregunta"
         />
       </div>
-
-      <!-- 3. Slider de resposta-->
+      <!-- 3. Slider de respuesta -->
       <div class="zona-resposta">
 
-      <div class="valors-slider">
-        <span>{{ game.preguntaActual?.minimo }}</span>
+        <!-- Respuesta actual arriba -->
+        <strong class="valor-respuesta">
+          {{ respuesta }}  {{ game.preguntaActual?.unitat }}
+        </strong>
 
-        <strong>{{ respuesta }}{{ game.preguntaActual?.unitat }}</strong>
+        <!-- Mínimo, barra y máximo -->
+        <div class="contenidor-slider">
 
-        <span>{{ game.preguntaActual?.maximo }}</span>
+          <span class="valor-minim">
+            {{ game.preguntaActual?.minimo }} {{ game.preguntaActual?.unitat }}
+          </span>
+
+          <input
+            v-model.number="respuesta"
+            type="range"
+            :min="game.preguntaActual?.minimo ?? 0"
+            :max="game.preguntaActual?.maximo ?? 100"
+            step="1"
+            class="slider-resposta"
+            :disabled="respuestaEnviada"
+          />
+
+          <span class="valor-maxim">
+            {{ game.preguntaActual?.maximo }} {{ game.preguntaActual?.unitat }}
+          </span>
+
+        </div>
+
+        <button
+          class="boto-respondre"
+          :disabled="respuestaEnviada"
+          @click="respondre"
+        >
+          {{ respuestaEnviada ? 'Respuesta enviada' : 'Respondre' }}
+        </button>
+
       </div>
-
-      <input
-        v-model.number="respuesta"
-        type="range"
-        :min="game.preguntaActual?.minimo ?? 0"
-        :max="game.preguntaActual?.maximo ?? 100"
-        step="1"
-        class="slider-resposta"
-      />
-
-      <button
-        class="boto-respondre"
-        :disabled="respuestaEnviada"
-        @click="respondre"
-      >
-        {{ respuestaEnviada ? 'Respuesta enviada' : 'Respondre' }}
-      </button>
-
-      </div>
-
     </div>
   </div>
 </template>

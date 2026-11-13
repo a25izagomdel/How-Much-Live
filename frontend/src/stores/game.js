@@ -46,8 +46,27 @@ export const useGameStore = defineStore('game', () => {
   const partidaFinalizada = ref(false)
   const clasificacionFinal = ref([])
 
+const salirSala = async () => {
+  const idParticipant = partida.value.id_participant
+  if (idParticipant) {
+    try {
+      const response = await fetch(`/api/participants/${idParticipant}`, {
+        method: 'DELETE'
+      })
+      if (!response.ok) {
+        console.error('Error HTTP al eliminar participant:', response.status)
+      }
+    } catch (error) {
+      console.error('Error al salir de la sala:', error)
+    }
+  }
+  reset()
+}
+
+
   const reset = () => {
     socket?.close()
+    socket = null
     partida.value = estadoInicial()
     jugadores.value = []
     preguntas.value = []
@@ -219,6 +238,7 @@ const enviarRespuesta = (valor) => {
     guardarRespuesta,
     enviarRespuesta,
     notificarNuevaPartida,
+    salirSala,
     reset
   }
 })
