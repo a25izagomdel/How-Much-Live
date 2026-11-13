@@ -1,5 +1,5 @@
 <script setup>
-import { ref, computed, watch } from 'vue'
+import { ref, computed, watch, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { useGameStore } from '../stores/game'
 
@@ -7,9 +7,6 @@ const router = useRouter()
 const game = useGameStore()
 
 // Configuració de la partida (Columna Esquerra)
-const themes = ['Història', 'Ciència', 'Cultura General', 'Geografia']
-const questionOptions = [5, 10, 15, 20]
-
 // Llista de participants amb el seu estat "Listo" (Columna Dreta)
 // Afegim l'usuari actual + jugadors simulats de prova com a la teva imatge:
 // Canviar l'estat listo d'un jugador
@@ -36,6 +33,27 @@ watch(
         }
     }
 );
+
+const categories = ref([])
+const idCategoria = ref(8) // General
+const numRondas = ref(5)
+const rondesOptions = [5, 10, 15, 20]
+
+onMounted(async () => {
+  try {
+    const res = await fetch('/api/categoria')
+    if (res.ok) categories.value = await res.json()
+  } catch (e) {
+    console.error('No s\'han pogut carregar les categories', e)
+  }
+
+  // La categoria General sempre ha d'estar disponible.
+  if (!categories.value.some(c => c.id_categoria === 8)) {
+    categories.value.push({ id_categoria: 8, nom_categoria: 'General' })
+  }
+})
+
+
 </script>
 
 <template>
@@ -53,14 +71,14 @@ watch(
       
       <!-- COLUMNA ESQUERRA: Opcions de configuració -->
       <div v-if="game.partida.role === 'host'" class="columna-esquerra">
-        <label class="etiqueta">Tema</label>
-        <select v-model="game.configuracio.tema" class="camp-select">
-          <option v-for="t in themes" :key="t" :value="t">{{ t }}</option>
+        <label class="etiqueta">Categoria</label>
+        <select v-model.number="idCategoria" class="camp-select">
+          <option v-for="c in categories" :key="c.id_categoria" :value="c.id_categoria">{{ c.nom_categoria }}</option>
         </select>
 
-        <label class="etiqueta">Numero Preguntas</label>
-        <select v-model="game.configuracio.numQuestions" class="camp-select">
-          <option v-for="n in questionOptions" :key="n" :value="n">{{ n }}</option>
+        <label class="etiqueta">Nombre de rondes</label>
+        <select v-model.number="numRondas" class="camp-select">
+          <option v-for="n in rondesOptions" :key="n" :value="n">{{ n }}</option>
         </select>
       </div>
 
