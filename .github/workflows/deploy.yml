@@ -30,7 +30,32 @@ jobs:
           printf '%s\n' "$SSH_KNOWN_HOSTS" > ~/.ssh/known_hosts
           chmod 600 ~/.ssh/known_hosts
 
+          # Ordre del desplegament:
+          #   1. Actualitza el codi (falla si el directori té canvis locals).
+          #   2. Construeix les imatges amb el codi vell encara servint.
+          #   3. Atura el servei de joc: a partir d'aquí no s'escriu a la BD.
+          #   4. Aplica les migracions pendents (idempotents).
+          #   5. Aixeca els contenidors, elimina els orfes i comprova la salut.
+          #
+          # La caiguda visible queda en la migració + arrencada (segons),
+          # no en els minuts que triga la construcció.
           ssh -i ~/.ssh/deploy_key \
             -p "$SSH_PORT" \
             "$SSH_USER@$SSH_HOST" \
-            "cd '$DEPLOY_PATH' && git pull origin main && docker-compose up -d --build"
+            "set -eu
+             cd '$DEPLOY_PATH'
+             echo '==> HEAD abans del pull'; git rev-parse --short HEAD
+             git pull --ff-only origin main
+             echo '==> HEAD després del pull'; git rev-parse --short HEAD
+             echo '==> Construeixo imatges (el codi vell continua servint)'
+             docker compose build
+             echo '==> Aturo el servei de joc abans de tocar la BD'
+             docker compose stop game-service 2>/dev/null || true
+             docker stop node_container >/dev/null 2>&1 || true
+             echo '==> Aplico migracions'
+             ./scripts/db-migrate.sh
+             echo '==> Arrenco el stack i elimino serveis orfes'
+             docker compose up -d --remove-orphans
+             echo '==> Comprovo la salut'
+             ./scripts/healthcheck.sh
+             docker compose ps"

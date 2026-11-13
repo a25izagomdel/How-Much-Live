@@ -1,14 +1,14 @@
 
 services:
-  backend:
+  game-service:
     build:
-      context: ./backend
+      context: ./game-service
       dockerfile: Dockerfile.dev
     command: npm run dev
     environment:
       NODE_ENV: development
     volumes:
-      - ./backend/src:/app/src
+      - ./game-service/src:/app/src
 
   frontend:
     build:
