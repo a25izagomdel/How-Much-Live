@@ -30,7 +30,25 @@ jobs:
           printf '%s\n' "$SSH_KNOWN_HOSTS" > ~/.ssh/known_hosts
           chmod 600 ~/.ssh/known_hosts
 
+          # Ordre del desplegament:
+          #   1. Actualitza el codi (falla si el directori té canvis locals).
+          #   2. Construeix les imatges amb el codi vell encara servint.
+          #   3. Atura game-service: a partir d'aquí no s'escriu a la BD.
+          #   4. Aplica les migracions pendents (idempotents).
+          #   5. Aixeca els contenidors i comprova la salut.
+          #
+          # La caiguda visible queda en la migració + arrencada (segons),
+          # no en els minuts que triga la construcció.
           ssh -i ~/.ssh/deploy_key \
             -p "$SSH_PORT" \
             "$SSH_USER@$SSH_HOST" \
-            "cd '$DEPLOY_PATH' && git pull origin main && docker-compose up -d --build"
+            "set -eu
+             cd '$DEPLOY_PATH'
+             git rev-parse --short HEAD
+             git pull --ff-only origin main
+             git rev-parse --short HEAD
+             docker compose build
+             docker compose stop game-service
+             ./scripts/db-migrate.sh
+             docker compose up -d
+             ./scripts/healthcheck.sh"
