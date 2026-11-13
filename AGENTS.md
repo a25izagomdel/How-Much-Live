@@ -18,9 +18,10 @@ the file you edit.
   backlog) plus the audit and roadmap in `docs/00-auditoria-i-pla.md`. `doc/` holds older
   operational docs (Docker guide, service-manager notes, Penpot wireframes, DB screenshots).
 - `.github/workflows/deploy.yml` is the only CI: on push to `main` it SSHes to the server, runs
-  `git pull --ff-only`, `docker compose build`, stops `game-service`, applies
-  `scripts/db-migrate.sh`, brings the stack up and runs `scripts/healthcheck.sh`. It does not run
-  the test suite.
+  `git pull --ff-only`, `docker compose build`, stops the game service (plus the legacy
+  `node_container` on the first microservices deploy), applies `scripts/db-migrate.sh`, brings
+  the stack up with `--remove-orphans` and runs `scripts/healthcheck.sh`. It does not run the
+  test suite.
 
 | Path | Role / entrypoint |
 |---|---|
@@ -97,6 +98,9 @@ docker exec -i xampp_container2 /opt/lampp/bin/mysql -u root < database/init.sql
 - Ignore `database/datos_prueba.sql` (stale columns `num_ronda_total`, `num_ronda`, no
   `rejoin_token`) and `database/script_BBDD.sql` (older duplicate schema). Only `init.sql` +
   `migrations/` are runnable.
+- `database/preguntas.sql` (main-only commit `e149c1d`) is an **optional** seed of 70 extra
+  questions (IDs 16–85, no General category). It uses `INSERT IGNORE` and is not applied by the
+  deploy; run it by hand only if you want those questions.
 - Category `8` ("General") is a wildcard: any question is valid. Game states are Catalan enums:
   partida `esperant|en curs|acabada`, ronda `en espera|oberta|tancada`.
 - Rebuild images after changing `package.json`; dev mode only bind-mounts `frontend/` and

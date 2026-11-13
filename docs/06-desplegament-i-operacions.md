@@ -9,9 +9,10 @@ El desplegament és automàtic: qualsevol `push` a `main` dispara
 cd "$DEPLOY_PATH"
 git pull --ff-only origin main
 docker compose build
-docker compose stop game-service
+docker compose stop game-service        # || true al primer desplegament
+docker stop node_container              # només si encara hi ha el backend vell
 ./scripts/db-migrate.sh
-docker compose up -d
+docker compose up -d --remove-orphans
 ./scripts/healthcheck.sh
 ```
 
@@ -21,12 +22,19 @@ Per què en aquest ordre:
 |---|---|
 | `--ff-only` | Si el directori de producció té canvis locals o commits divergents, el deploy falla en comptes de deixar un estat híbrid |
 | `build` abans de parar | El codi vell continua servint mentre es construeixen les imatges (1–3 min en una VM petita) |
-| `stop game-service` | Garanteix que ningú no escriu a la BD mentre s'aplica el DDL |
+| `stop game-service` | Garanteix que ningú no escriu a la BD mentre s'aplica el DDL. Al **primer** desplegament el servei encara no existeix: l'ordre porta `\|\| true` |
+| `docker stop node_container` | Al primer desplegament el que hi ha és el backend vell (`container_name: node_container`); s'atura igualment perquè no escrigui durant la migració |
 | `db-migrate.sh` | Aplica `database/migrations/*.sql` en ordre; totes han de ser idempotents |
-| `up -d` + `healthcheck.sh` | Arrenca i verifica `/health`; si no respon en 60 s, el job queda en vermell i s'imprimeixen els logs |
+| `up -d --remove-orphans` | Arrenca el stack i elimina el `node_container` del `backend` vell, que ja no és cap servei del compose |
+| `healthcheck.sh` | Verifica `/health`; si no respon en 60 s, el job queda en vermell i s'imprimeixen els logs |
 
 Caiguda visible: la migració més l'arrencada, normalment **5–15 segons**.
 El `git pull` i el `build` no aturen res.
+
+> **Primer desplegament d'aquest `main`.** El servidor encara corre el monopòlit
+> (`backend` + `node_container`). El compose nou no declara aquest servei, i per això el
+> workflow l'atura pel nom del contenidor i després el retira amb `--remove-orphans`.
+> No cal fer res a mà.
 
 ## 2. Requisits previs del servidor
 
