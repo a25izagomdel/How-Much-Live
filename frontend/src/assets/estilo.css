@@ -1,3 +1,28 @@
+/* Desactivar detección automática de tema */
+:root {
+  color-scheme: light;
+  forced-color-adjust: none;
+}
+
+html,
+body,
+#app {
+  color-scheme: light;
+  background: #0d1622;
+  color: #f7f3eb;
+}
+
+input,
+select,
+textarea,
+button {
+  color-scheme: light;
+}
+
+
+
+
+
 * {
   margin: 0;
   padding: 0;
@@ -228,6 +253,55 @@
   height: 100%;
   object-fit: cover;
 }
+/* Zona de respuesta */
+.zona-resposta {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 20px;
+  width: 100%;
+}
+
+/* Respuesta actual encima del slider */
+.valor-respuesta {
+  color: #c5a059;
+  font-size: 2rem;
+  font-weight: bold;
+  text-align: center;
+}
+
+/* Fila de mínimo, barra y máximo */
+.contenidor-slider {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  width: 100%;
+}
+
+/* Valores mínimo y máximo */
+.valor-minim,
+.valor-maxim {
+  color: #8e653c;
+  font-weight: bold;
+  font-size: 0.9rem;
+  white-space: nowrap;
+}
+
+/* Barra deslizante */
+.slider-resposta {
+  flex: 1;
+  min-width: 0;
+  height: 8px;
+  cursor: pointer;
+  accent-color: #c5a059;
+}
+
+/* Botón responder */
+.boto-respondre {
+  width: 100%;
+  max-width: 250px;
+}
 
 /* Leaderboard */
 .fila { display: flex; align-items: center; gap: 12px; }
@@ -235,3 +309,35 @@
 .tarjeta:hover { transform: translateY(-3px); }
 .tarjeta--yo { background-color: #f1ebd8 !important; }
 .posicion, .vacio { color: #c5a059; font-weight: bold; }
+
+/* =================================
+   COLORES DE LA TARJETA DE PREGUNTA
+================================= */
+
+.targeta-pregunta {
+  color: #111e2b !important;
+}
+
+/* Enunciado de la pregunta */
+.text-pregunta {
+  color: #111e2b !important;
+  font-size: 1.5rem;
+  font-weight: bold;
+  text-align: center;
+}
+
+/* Valores del slider */
+.valors-slider {
+  color: #111e2b !important;
+}
+
+.valors-slider span,
+.valors-slider strong {
+  color: #111e2b !important;
+}
+
+/* Slider */
+.slider-resposta {
+  color-scheme: light;
+  accent-color: #c5a059;
+}

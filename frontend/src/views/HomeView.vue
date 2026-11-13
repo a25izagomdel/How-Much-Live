@@ -2,6 +2,7 @@
 import { ref, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { useGameStore } from '../stores/game'
+import { API_BASE } from '../config'
 
 const router = useRouter()
 const game = useGameStore()
@@ -9,6 +10,7 @@ const game = useGameStore()
 const name = ref('')
 const code = ref('')
 const mostrarUnirse = ref(false)
+const mostrarCrear = ref(false)
 
 const categories = ref([])
 const idCategoria = ref(8) // General
@@ -17,7 +19,7 @@ const rondesOptions = [5, 10, 15, 20]
 
 onMounted(async () => {
   try {
-    const res = await fetch('/api/categoria')
+    const res = await fetch(`${API_BASE}/categoria`)
     if (res.ok) categories.value = await res.json()
   } catch (e) {
     console.error('No s\'han pogut carregar les categories', e)
@@ -65,8 +67,9 @@ const unirse = async () => {
         class="camp-text"
       />
 
+
       <!-- Botons d'Inici -->
-      <div v-if="!mostrarUnirse">
+      <div v-if="mostrarCrear">
         <label class="etiqueta">Categoria</label>
         <select v-model.number="idCategoria" class="camp-select">
           <option v-for="c in categories" :key="c.id_categoria" :value="c.id_categoria">{{ c.nom_categoria }}</option>
@@ -76,19 +79,16 @@ const unirse = async () => {
         <select v-model.number="numRondas" class="camp-select">
           <option v-for="n in rondesOptions" :key="n" :value="n">{{ n }}</option>
         </select>
-
-        <div class="fila-botons">
           <button class="boto-fosc" @click="crear">
             Crear Sala
           </button>
-          <button class="boto-fosc" @click="mostrarUnirse = true">
-            Unir-se a sala
+          <button class="boto-enrere" @click="mostrarCrear = false">
+            Enrere
           </button>
-        </div>
       </div>
 
       <!-- Formulari d'Unir-se amb codi -->
-      <div v-else class="zona-codi">
+      <div v-if="mostrarUnirse" class="zona-codi">
         <label class="etiqueta">Codi de la Sala</label>
         <input
           v-model="code"
@@ -105,6 +105,14 @@ const unirse = async () => {
             Enrere
           </button>
         </div>
+      </div>
+        <div v-if="!mostrarCrear && !mostrarUnirse" class="fila-botons">
+          <button class="boto-fosc" @click="mostrarCrear = true">
+            Crear Sala
+          </button>
+          <button class="boto-fosc" @click="mostrarUnirse = true">
+            Unir-se a Sala
+          </button>
       </div>
     </div>
   </div>

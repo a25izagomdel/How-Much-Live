@@ -11,13 +11,19 @@ export default defineConfig({
 
     proxy: {
       '/api': {
-        target: 'http://backend:3000',
+        target: 'http://game-service:3000',
         changeOrigin: true
       },
 
       '/ws': {
-        target: 'ws://backend:3000',
+        target: 'ws://game-service:3000',
         ws: true
+      },
+
+      '/manager': {
+        target: 'http://service-manager:4000',
+        changeOrigin: true,
+        rewrite: (path) => path.replace(/^\/manager/, '')
       }
     }
   }

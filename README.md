@@ -42,24 +42,70 @@ Cada ronda planteja una pregunta amb resposta numèrica (per exemple, quants qui
 
 Build de producció: `npm run build` (sortida a `frontend/dist`).
 
-> El proxy de Vite apunta a `http://backend:3000`, un nom que només resol dins la xarxa de Docker Compose. Per executar el frontend fora de Docker, canvia el `target` de `/api` i `/ws` a `http://localhost:3000` i `ws://localhost:3000`.
+> El proxy de Vite apunta a `http://game-service:3000`, un nom que només resol dins la xarxa de Docker Compose. Per executar el frontend fora de Docker, canvia els `target` de `/api`, `/ws` i `/manager` a `http://localhost:3000`, `ws://localhost:3000` i `http://localhost:4000`.
 
-### 4.2. Servidor (Node.js + Express + WebSocket)
+### 4.2. Servei de joc (Node.js + Express + WebSocket)
 
 **Requisits:** Node.js 22+ i una instància MySQL accessible.
 
-1. `cd backend`
+1. `cd game-service`
 2. `npm install`
 3. Exporta les variables d'entorn (`DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASSWORD`, `PORT`). El projecte no fa servir dotenv.
 4. `npm run dev` (o `npm start`)
 
-El servidor escolta a `PORT` (3000 per defecte) i exposa `/api/health`.
+El servidor escolta a `PORT` (3000 per defecte), exposa `/api/...` i `/health`, i accepta WebSockets a `/ws`.
 
-### 4.3. Aplicació Unity (planificada)
+Proves d'integració (cal el stack en marxa):
+
+```bash
+cd game-service
+npm test    # 23 proves de gestor + API HTTP + WebSocket
+```
+
+Per defecte apunten a `http://localhost:8080`. Es poden sobreescriure amb `API_BASE_TEST`, `MANAGER_VIA_NGINX` i `WS_URL_TEST` (per exemple, al stack de desenvolupament amb `http://localhost:5173`). Detalls a `doc/gestor_microservicios_cambios.md`.
+
+Variables opcionals per al registre al gestor:
+
+| Variable | Per defecte | Funció |
+|---|---|---|
+| `SERVICE_MANAGER_URL` | — | URL del gestor; si no s'informa, el registre es desactiva |
+| `SERVICE_NAME` | `game` | Nom amb què es registra el servei |
+| `SERVICE_URL` | `http://game-service:${PORT}` | URL interna que anuncia el servei |
+| `SERVICE_HEALTH` | `/health` | Ruta de salut |
+| `HEARTBEAT_MS` | `15000` | Interval de re-registre |
+
+### 4.3. Gestor de microserveis
+
+1. `cd service-manager`
+2. `npm install`
+3. `npm start` → `http://localhost:4000`
+
+Variables opcionals:
+
+| Variable | Per defecte | Funció |
+|---|---|---|
+| `PORT` | `4000` | Port del gestor |
+| `HEALTH_INTERVAL_MS` | `15000` | Interval de comprovació de salut |
+| `HEALTH_TIMEOUT_MS` | `2000` | Timeout de cada comprovació |
+| `CORS_ORIGIN` | — | Activa CORS per a un origen concret |
+
+API del gestor:
+
+| Mètode | Ruta | Funció |
+|---|---|---|
+| `POST` | `/services/register` | Registra o refresca un servei (`name`, `url`, `health`) |
+| `GET` | `/services` | Llista tots els serveis amb `status` i `lastSeen` |
+| `GET` | `/services/:name` | Consulta un servei |
+| `DELETE` | `/services/:name` | Elimina un servei |
+| `GET` | `/health` | Salut del propi gestor |
+
+El gestor és un **registre**, no un proxy: no enruta el tràfic del joc. Nginx és l'únic proxy invers.
+
+### 4.4. Aplicació Unity (planificada)
 
 Encara no hi ha cap carpeta `unity/` al repositori. Quan existeixi: obrir-la amb Unity Hub (`Add project from disk`), amb la versió de Unity indicada pel projecte, i executar amb `Play`.
 
-### 4.4. Aplicació Electron (planificada)
+### 4.5. Aplicació Electron (planificada)
 
 Encara no hi ha cap carpeta `electron/`. Quan existeixi:
 
@@ -101,7 +147,18 @@ npm start
    docker compose ps
    ```
 
-**Adreces en producció:** frontend a `http://localhost:8080`, MySQL a `127.0.0.1:3306`, panell XAMPP a `http://localhost:8081`. El backend no publica el port 3000.
+**Adreces en producció:** frontend i entrypoint únic a `http://localhost:8080`, gestor de microserveis a `http://127.0.0.1:4000`, MySQL a `127.0.0.1:3306`, panell XAMPP a `http://localhost:8081`. El servei de joc no publica el port 3000: només hi arriba nginx.
+
+Nginx enruta:
+
+| Ruta pública | Destí |
+|---|---|
+| `/api/...` | `http://game-service:3000/api/...` |
+| `/ws` | `ws://game-service:3000/ws` |
+| `/manager/...` | `http://service-manager:4000/...` |
+| `/` | build estàtic del frontend |
+
+`game-service` s'auto-registra al gestor en arrencar i reenvia el registre cada 15 s. El gestor comprova la salut de cada servei registrat i actualitza `status` (`online`/`offline`) i `lastSeen`. En aturar-se netament, `game-service` elimina la seva entrada del gestor.
 
 **Desenvolupament amb hot reload:**
 
@@ -138,9 +195,12 @@ No usis `docker compose down -v` si vols conservar el volum `xampp_mysql`.
 
 ```text
 tr1-dam-equip2/
-├── backend/              # API HTTP + WebSocket (Express, ws)
+├── game-service/         # API HTTP + WebSocket (Express, ws)
 │   ├── Dockerfile
-│   └── Dockerfile.dev
+│   ├── Dockerfile.dev
+│   └── tests/            # Proves d'integració (npm test)
+├── service-manager/      # Registre de microserveis (Express)
+│   └── dockerfile
 ├── frontend/             # Client web Vue 3 + Vite + Vuetify + Pinia
 │   ├── Dockerfile
 │   └── Dockerfile.dev
