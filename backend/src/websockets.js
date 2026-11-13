@@ -119,16 +119,17 @@ function connect(server, rooms) {
       );
     }
 
-    if (sala.estat !== "esperant") {
-      return error(ws, "GAME_STARTED", "La partida ja ha començat");
+    if (sala.estat === "acabada") {
+      return error(ws, "GAME_FINISHED", "La partida ja ha acabat");
     }
 
     const nom = msg.nom ? String(msg.nom).trim() : "";
-    if (!nom) {
+    if (!nom && !msg.id_participant) {
       return error(ws, "NAME_REQUIRED", "Cal indicar un nom");
     }
 
     let participant;
+    let esRejoin = false;
 
     try {
       if (msg.id_participant) {
@@ -144,20 +145,35 @@ function connect(server, rooms) {
             "El participant no pertany a aquesta sala"
           );
         }
+        esRejoin = true;
       } else {
-        participant = await participantService.create({
-          nom,
-          codi_partida: sala.codi_partida,
-        });
+        const existeix = await participantService.getByNom(sala.codi_partida, nom)
+
+        if (existeix) {
+          participant = existeix
+          esRejoin = true
+        } else {
+          if (sala.estat !== "esperant") {
+            return error(ws, "GAME_STARTED", "La partida ja ha començat")
+          }
+          participant = await participantService.create({
+            nom,
+            codi_partida: sala.codi_partida,
+          });
+        }
       }
     } catch (e) {
       return error(ws, "JOIN_ERROR", e.message);
     }
 
+    let anterior = null
+
     // Si el participant ja tenia una connexió oberta, la substituïm.
     for (const [id, j] of sala.jugadors) {
       if (j.id_participant === participant.id_participant) {
+        anterior = j
         sala.jugadors.delete(id);
+        break;
       }
     }
 
@@ -165,13 +181,13 @@ function connect(server, rooms) {
       participant.id_participant === sala.hostParticipantId ? "host" : "player";
 
     const jugador = {
-      id: `p${++contador}`,
+      id: anterior?.id ?? `p${++contador}`,
       id_participant: participant.id_participant,
       nom: participant.nom,
       role,
-      listo: false,
-      punts: 0,
-      resposta: null,
+      listo: anterior?.listo ?? false,
+      punts: anterior?.punts ?? 0,
+      resposta: anterior?.resposta ?? null,
       ws,
     };
 
@@ -181,8 +197,18 @@ function connect(server, rooms) {
     ws.jugador = jugador;
     ws.sala = sala;
 
+    // Tanquem la connexió anterior i el canviem pel nou
+    if (anterior?.ws && anterior.ws !== ws) {
+      anterior.ws.jugador = null
+      anterior.ws.sala = null
+
+      try {
+        anterior.ws.close()
+      } catch {}
+    }
+
     console.log(
-      `[${sala.codi_partida}] entra ${jugador.nom} (${jugador.id}) → ${sala.jugadors.size} connectats`
+      `[${sala.codi_partida}] ${esRejoin ? "reentra" : "entra"} ${jugador.nom} (${jugador.id}) → ${sala.jugadors.size} connectats`
     );
 
     enviar(ws, {
@@ -192,6 +218,8 @@ function connect(server, rooms) {
         id_participant: jugador.id_participant,
         codi_partida: sala.codi_partida,
         role: jugador.role,
+        punts: jugador.punts,
+        listo: jugador.listo,
       },
     });
     avisar(sala, estat(sala));
@@ -440,6 +468,10 @@ function connect(server, rooms) {
   async function onClose(ws) {
     const { sala, jugador } = ws;
     if (!sala || !jugador) return;
+
+    // Verifiquem si el jugador a fet una reconnexió, si es així no fem res
+    const actual = sala.jugadors.get(jugador.id)
+    if (!actual || actual.ws !== ws) return
 
     sala.jugadors.delete(jugador.id);
 
