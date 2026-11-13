@@ -72,20 +72,6 @@ const salir = async () => {
 
     <!-- Contenidor de 2 columnes -->
     <div class="contingut-lobby">
-      
-      <!-- COLUMNA ESQUERRA: Opcions de configuració -->
-      <div v-if="game.partida.role === 'host'" class="columna-esquerra">
-        <label class="etiqueta">Categoria</label>
-        <select v-model.number="idCategoria" class="camp-select">
-          <option v-for="c in categories" :key="c.id_categoria" :value="c.id_categoria">{{ c.nom_categoria }}</option>
-        </select>
-
-        <label class="etiqueta">Nombre de rondes</label>
-        <select v-model.number="numRondas" class="camp-select">
-          <option v-for="n in rondesOptions" :key="n" :value="n">{{ n }}</option>
-        </select>
-      </div>
-
       <!-- COLUMNA DRETA: Llista de jugadors -->
       <div class="columna-dreta">
         <div 
