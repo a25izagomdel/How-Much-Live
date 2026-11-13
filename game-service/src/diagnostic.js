@@ -1,6 +1,6 @@
 const dbConfig = require('./config/database');
-const { crearConnexio, tancarConnexio, verificarConexio } = require('./utils/db');
-const { consulta, obtenirConnexio, tancarPool } = require('./utils/pool.js')
+const { verificarConexio } = require('./utils/db');
+const { obtenirConnexio, alliberarConnexio, tancarPool } = require('./utils/pool.js')
 const explicarError = require('./utils/errors');
 
 
@@ -12,7 +12,7 @@ async function main() {
         console.log('Diagnòstic de la connexió a MySQL\n');
         connection = await obtenirConnexio();
 
-        if(verificarConexio(connection)){
+        if(await verificarConexio(connection)){
             console.log('✓ El servidor respon al ping() \n');  
         }else {
             throw new Error("El ping a la conexion no ha funcionado.");   
@@ -55,7 +55,8 @@ async function main() {
         process.exitCode = 1;
     } finally{
 
-        await tancarPool(connection);
+        if (connection) alliberarConnexio(connection);
+        await tancarPool();
         console.log('\nFinalitzat');
     }
     

@@ -5,6 +5,7 @@ const {
     RespostaResponseDTO
 } = require("../dtos/resposta.dto.js");
 const { enviarError } = require("../utils/http-error.js");
+const { validarId } = require("../utils/validar-id.js");
 
 const service = new RespostaService();
 
@@ -33,7 +34,7 @@ class RespostaController {
     static async getById(req, res) {
         try {
             const resposta = await service.getById(
-                Number(req.params.id)
+                validarId(req.params.id)
             );
 
             res.json(RespostaResponseDTO(resposta));
@@ -73,7 +74,7 @@ class RespostaController {
             }
 
             const resposta = await service.update(
-                Number(req.params.id),
+                validarId(req.params.id),
                 validation.data
             );
 
@@ -86,7 +87,7 @@ class RespostaController {
 
     static async delete(req, res) {
         try {
-            await service.delete(Number(req.params.id));
+            await service.delete(validarId(req.params.id));
 
             res.json({ message: "Resposta eliminada correctament" });
 

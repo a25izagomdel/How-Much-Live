@@ -5,6 +5,7 @@ const {
     RondaResponseDTO
 } = require("../dtos/ronda.dto.js");
 const { enviarError } = require("../utils/http-error.js");
+const { validarId } = require("../utils/validar-id.js");
 
 const service = new RondaService();
 
@@ -26,7 +27,7 @@ class RondaController {
     static async getById(req, res) {
         try {
             const ronda = await service.getById(
-                Number(req.params.id)
+                validarId(req.params.id)
             );
 
             res.json(RondaResponseDTO(ronda));
@@ -66,7 +67,7 @@ class RondaController {
             }
 
             const ronda = await service.actualitzarEstat(
-                Number(req.params.id),
+                validarId(req.params.id),
                 validation.data.estat
             );
 
@@ -80,7 +81,7 @@ class RondaController {
     static async calcular(req, res) {
         try {
             const ronda = await service.calcular(
-                Number(req.params.id)
+                validarId(req.params.id)
             );
 
             res.json(RondaResponseDTO(ronda));
@@ -92,7 +93,7 @@ class RondaController {
 
     static async delete(req, res) {
         try {
-            await service.delete(Number(req.params.id));
+            await service.delete(validarId(req.params.id));
 
             res.json({ message: "Ronda eliminada correctament" });
 

@@ -2,6 +2,7 @@ const PartidaService = require("../services/partida.service.js");
 const { CrearPartidaDTO, PartidaResponseDTO } = require("../dtos/partida.dto.js");
 const { RondaResponseDTO } = require("../dtos/ronda.dto.js");
 const { enviarError } = require("../utils/http-error.js");
+const { validarId } = require("../utils/validar-id.js");
 
 const service = new PartidaService();
 
@@ -21,7 +22,7 @@ class PartidaController {
     static async getById(req, res) {
         try {
             const partida = await service.getById(
-                Number(req.params.id)
+                validarId(req.params.id)
             );
 
             res.json(PartidaResponseDTO(partida));
@@ -67,7 +68,7 @@ class PartidaController {
             }
 
             const partida = await service.actualitzarEstat(
-                Number(req.params.id),
+                validarId(req.params.id),
                 estat
             );
 
@@ -80,7 +81,7 @@ class PartidaController {
 
     static async delete(req, res) {
         try {
-            await service.delete(Number(req.params.id));
+            await service.delete(validarId(req.params.id));
 
             res.json({ message: "Partida eliminada correctament" });
 

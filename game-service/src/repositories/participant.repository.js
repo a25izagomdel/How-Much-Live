@@ -1,3 +1,4 @@
+const { randomUUID } = require('node:crypto');
 const { consulta } = require('../utils/pool.js');
 
 
@@ -33,6 +34,15 @@ class ParticipantRepository {
         return rows[0] || null;
     }
 
+    async findByToken(rejoin_token, conn = null) {
+        const rows = await consulta(
+            "SELECT * FROM PARTICIPANTS WHERE rejoin_token = ?",
+            [rejoin_token],
+            conn
+        );
+        return rows[0] || null;
+    }
+
     async countByPartida(codi_partida, conn = null) {
         const rows = await consulta(
             "SELECT COUNT(*) AS total FROM PARTICIPANTS WHERE codi_partida = ?",
@@ -43,10 +53,13 @@ class ParticipantRepository {
     }
 
     async create(data, conn = null) {
+        // El token es genera sempre al servidor, mai s'accepta des del client.
+        const rejoin_token = data.rejoin_token || randomUUID();
+
         const result = await consulta(
-            `INSERT INTO PARTICIPANTS (nom, codi_partida)
-             VALUES (?, ?)`,
-            [data.nom, data.codi_partida],
+            `INSERT INTO PARTICIPANTS (nom, codi_partida, rejoin_token)
+             VALUES (?, ?, ?)`,
+            [data.nom, data.codi_partida, rejoin_token],
             conn
         );
 

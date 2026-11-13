@@ -1,5 +1,5 @@
 <script setup>
-import { ref, onMounted } from 'vue'
+import { ref, computed, watch, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { useGameStore } from '../stores/game'
 import { API_BASE } from '../config'
@@ -15,7 +15,25 @@ const mostrarCrear = ref(false)
 const categories = ref([])
 const idCategoria = ref(8) // General
 const numRondas = ref(5)
-const rondesOptions = [5, 10, 15, 20]
+
+// Les preguntes d'una partida no es repeteixen, així que no oferim més
+// rondes de les que té la categoria seleccionada.
+const rondesBase = [1, 2, 3, 5, 10, 15, 20]
+
+const maxPreguntes = computed(() => {
+  const categoria = categories.value.find(c => c.id_categoria === idCategoria.value)
+  return categoria?.num_preguntes ?? 15
+})
+
+const rondesOptions = computed(() =>
+  rondesBase.filter(n => n <= maxPreguntes.value)
+)
+
+watch([idCategoria, maxPreguntes], () => {
+  if (!rondesOptions.value.includes(numRondas.value)) {
+    numRondas.value = rondesOptions.value.at(-1) ?? 1
+  }
+})
 
 onMounted(async () => {
   try {
@@ -40,7 +58,17 @@ const crear = async () => {
       num_rondas: numRondas.value,
       num_participants: 5
     })
-    await game.unirseSala(data.codi_partida, name.value.trim(), data.id_participant)
+
+    // Guardem la configuració per poder repetir la partida des de Results.
+    game.configuracio.idCategoria = idCategoria.value
+    game.configuracio.numQuestions = numRondas.value
+
+    await game.unirseSala(
+      data.codi_partida,
+      name.value.trim(),
+      data.id_participant,
+      data.token
+    )
     router.push('/lobby')
   } catch (e) { alert(e.message) }
 }
@@ -93,9 +121,9 @@ const unirse = async () => {
         <input
           v-model="code"
           type="text"
-          placeholder="Ex: 12345"
+          placeholder="Ex: 1234"
           class="camp-text"
-          maxlength="5"
+          maxlength="4"
         />
         <div class="fila-botons mt-2">
           <button class="boto-fosc" @click="unirse">

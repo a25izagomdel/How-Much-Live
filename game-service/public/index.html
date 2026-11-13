@@ -33,7 +33,7 @@
       }
 
       const proto = location.protocol === "https:" ? "wss" : "ws";
-      socket = new WebSocket(`${proto}://${location.host}`);
+      socket = new WebSocket(`${proto}://${location.host}/ws`);
 
       socket.addEventListener("open", () => {
         const msg = { type: "JOIN_ROOM", codi_partida: codi, nom, id_participant };

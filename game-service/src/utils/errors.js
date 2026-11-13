@@ -11,21 +11,21 @@ const database = require('../config/database.js')
                 solucio: `Comproba si el docker esta en funcionament. `
             }
 
-        case 'ENOTFOUND ':
+        case 'ENOTFOUND':
             return {
                 titol: `El host ${database.host} no es correcte.`,
                 solucio: `Comproba si el host es correcte. `
             }
         
 
-        case 'ER_ACCESS_DENIED_ERROR ':
+        case 'ER_ACCESS_DENIED_ERROR':
             return {
                 titol: `Usuari o contrasenya incorrectes`,
                 solucio: `Torna a probar o utilitza un altre usuari.`
             }
 
 
-        case 'ER_HOST_NOT_PRIVILEGED ':
+        case 'ER_HOST_NOT_PRIVILEGED':
             return {
                 titol: ` ${database.user } no pot accedirde desde fora del contenidor`,
                 solucio: `Utilitza un usuari amb permisos.`
@@ -33,7 +33,7 @@ const database = require('../config/database.js')
     
         
             
-        case 'ER_BAD_DB_ERROR ':
+        case 'ER_BAD_DB_ERROR':
             return {
                 titol: `La base de dades ${database.database} no existe.`,
                 solucio: `Comproba si la BBDD existeix o si esta el nom ben escrit.`

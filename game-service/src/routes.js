@@ -24,10 +24,20 @@ const CATEGORIA_GENERAL = 8;
 const partidaService = new PartidaService();
 const rondaRepository = new RondaRepository();
 
+const ALFABET_CODI = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
+
+function generarCodiPartida() {
+  let codi = "";
+  for (let i = 0; i < 4; i++) {
+    codi += ALFABET_CODI[Math.floor(Math.random() * ALFABET_CODI.length)];
+  }
+  return codi;
+}
+
 function crearSala(rooms) {
   let codi_partida;
   do {
-    codi_partida = Math.random().toString(36).slice(2, 6).toUpperCase();
+    codi_partida = generarCodiPartida();
   } while (rooms.has(codi_partida));
 
   const sala = {
@@ -41,6 +51,8 @@ function crearSala(rooms) {
     config: { category: null },
     hostId: null,
     hostParticipantId: null,
+    // Token privat del host per poder-lo reconnectar a la sala nova.
+    hostToken: null,
     hostName: null,
     id_partida: null,
     timer: null,
@@ -87,6 +99,7 @@ async function crearPartida(body = {}, sala) {
 
   sala.id_partida = partida.id_partida;
   sala.hostParticipantId = partida.host?.id_participant ?? null;
+  sala.hostToken = partida.host?.rejoin_token ?? null;
   sala.hostName = nom;
   sala.num_rondas = partida.num_rondas;
 
@@ -126,8 +139,21 @@ function createRouter(rooms) {
 
   router.get("/categoria", async (req, res) => {
     try {
+      // num_preguntes permet al frontend oferir només rondes jugables
+      // (les preguntes d'una partida no es repeteixen). La categoria
+      // General (8) és un comodí: compta totes les preguntes.
       const categories = await consulta(
-        "SELECT id_categoria, nom_categoria FROM CATEGORIA ORDER BY id_categoria"
+        `SELECT c.id_categoria,
+                c.nom_categoria,
+                CASE WHEN c.id_categoria = ?
+                     THEN (SELECT COUNT(*) FROM PREGUNTA)
+                     ELSE COUNT(p.id_pregunta)
+                END AS num_preguntes
+         FROM CATEGORIA c
+         LEFT JOIN PREGUNTA p ON p.id_categoria = c.id_categoria
+         GROUP BY c.id_categoria, c.nom_categoria
+         ORDER BY c.id_categoria`,
+        [CATEGORIA_GENERAL]
       );
       res.json(categories);
     } catch (error) {
@@ -145,6 +171,8 @@ function createRouter(rooms) {
       res.status(201).json({
         codi_partida: sala.codi_partida,
         id_participant: host?.id_participant ?? null,
+        // Token privat per reconnectar-se com a host.
+        token: host?.rejoin_token ?? null,
         partida,
       });
     } catch (error) {

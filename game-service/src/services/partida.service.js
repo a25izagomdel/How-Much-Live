@@ -45,22 +45,33 @@ class PartidaService {
 
             const partida = await this.repository.create(data, conn);
 
-            const rondes = [];
-            for (let i = 1; i <= data.num_rondas; i++) {
-                const id_pregunta = await this.rondaRepository.findRandomPreguntaId(
-                    data.id_categoria,
-                    conn
+            const preguntaIds = await this.rondaRepository.findPreguntaIds(
+                data.id_categoria,
+                conn
+            );
+
+            if (preguntaIds.length < data.num_rondas) {
+                throw new AppError(
+                    400,
+                    `Només hi ha ${preguntaIds.length} preguntes disponibles per aquesta categoria i se n'han demanat ${data.num_rondas}`
                 );
+            }
 
-                if (!id_pregunta) {
-                    throw new AppError(400, "No hi ha preguntes disponibles");
-                }
+            // Barreja (Fisher-Yates) i agafa una pregunta diferent per ronda.
+            for (let i = preguntaIds.length - 1; i > 0; i--) {
+                const j = Math.floor(Math.random() * (i + 1));
+                [preguntaIds[i], preguntaIds[j]] = [preguntaIds[j], preguntaIds[i]];
+            }
 
+            const seleccionades = preguntaIds.slice(0, data.num_rondas);
+
+            const rondes = [];
+            for (let i = 0; i < seleccionades.length; i++) {
                 const ronda = await this.rondaRepository.create({
-                    nombre_ronda: i,
+                    nombre_ronda: i + 1,
                     estat: "en espera",
                     codi_partida: data.codi_partida,
-                    id_pregunta
+                    id_pregunta: seleccionades[i]
                 }, conn);
 
                 rondes.push(ronda);
