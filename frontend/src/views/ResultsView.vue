@@ -49,10 +49,11 @@ const tornarASala = async () => {
   }
 }
 
-const salir = () => {
-  game.reset()
+const salir = async () => {
+  await game.salirSala()
   router.push('/')
 }
+
 
 onMounted(() => {
   if (!game.partida.estat_connexio) router.push('/')

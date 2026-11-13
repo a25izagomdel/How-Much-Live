@@ -53,6 +53,10 @@ onMounted(async () => {
   }
 })
 
+const salir = async () => {
+  await game.salirSala()
+  router.push('/')
+}
 
 </script>
 
@@ -121,6 +125,8 @@ onMounted(async () => {
       <button v-if="game.partida.role === 'host'" class="boto-iniciar" :disabled="!todosListos" @click="startGame">
         Iniciar
       </button>
+        <v-btn color="#2c3e50" @click="salir" class="boto-enrere">Salir</v-btn>
+
     </div>
   </div>
 </template>
