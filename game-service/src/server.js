@@ -22,17 +22,43 @@ app.get("/health", (req, res) => {
 });
 
 const server = http.createServer(app);
-connect(server, rooms);
+const wss = connect(server, rooms);
 
 const PORT = process.env.PORT || 3000;
 
 //Se registra en el gestor de microservicios
-const { registerService } = require("./register");
+const {
+  startHeartbeat,
+  stopHeartbeat,
+  deregisterService
+} = require("./register");
 
 server.listen(PORT, "0.0.0.0", () => {
   console.log(`Game Service iniciado en puerto ${PORT}`);
   console.log(`HTTP   → http://game-service:${PORT}/api/health`);
   console.log(`WS     → ws://game-service:${PORT}`);
 
-  registerService();
+  startHeartbeat();
 });
+
+let cerrando = false;
+
+async function shutdown(signal) {
+  if (cerrando) return;
+  cerrando = true;
+  console.log(`Recibido ${signal}; cerrando Game Service...`);
+
+  stopHeartbeat();
+
+  for (const cliente of wss.clients) {
+    cliente.close(1001, "servidor cerrando");
+  }
+
+  await deregisterService();
+
+  server.close(() => process.exit(0));
+  setTimeout(() => process.exit(1), 5000).unref();
+}
+
+process.on("SIGTERM", () => shutdown("SIGTERM"));
+process.on("SIGINT", () => shutdown("SIGINT"));

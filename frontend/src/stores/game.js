@@ -1,5 +1,6 @@
 import {ref, computed} from 'vue'
 import {defineStore} from 'pinia'
+import { API_BASE, WS_URL } from '../config'
   const estadoInicial = () => ({
     playerId: '',
     id_participant: null,
@@ -63,7 +64,7 @@ export const useGameStore = defineStore('game', () => {
 
   const crearSala = async (options = {}) =>{
     try{
-      const response = await fetch('/api/rooms', {
+      const response = await fetch(`${API_BASE}/rooms`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(options)
@@ -83,7 +84,7 @@ export const useGameStore = defineStore('game', () => {
   }
 
   const carregarPreguntes = async () => {
-    const response = await fetch('/api/preguntes')
+    const response = await fetch(`${API_BASE}/preguntes`)
     preguntas.value = await response.json()
   }
 
@@ -96,7 +97,7 @@ export const useGameStore = defineStore('game', () => {
     jugadores.value = []
     progresoRespuestas.value = { answered: 0, total: 0 }
 
-    socket = new WebSocket(`ws://${location.host}/ws`)
+    socket = new WebSocket(WS_URL)
     socket.onopen = () => {
       partida.value.estat_connexio = true
       socket.send(JSON.stringify({ type: 'JOIN_ROOM', codi_partida, nom, id_participant }))

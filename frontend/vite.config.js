@@ -18,6 +18,12 @@ export default defineConfig({
       '/ws': {
         target: 'ws://game-service:3000',
         ws: true
+      },
+
+      '/manager': {
+        target: 'http://service-manager:4000',
+        changeOrigin: true,
+        rewrite: (path) => path.replace(/^\/manager/, '')
       }
     }
   }

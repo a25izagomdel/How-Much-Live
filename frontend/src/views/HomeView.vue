@@ -2,6 +2,7 @@
 import { ref, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { useGameStore } from '../stores/game'
+import { API_BASE } from '../config'
 
 const router = useRouter()
 const game = useGameStore()
@@ -17,7 +18,7 @@ const rondesOptions = [5, 10, 15, 20]
 
 onMounted(async () => {
   try {
-    const res = await fetch('/api/categoria')
+    const res = await fetch(`${API_BASE}/categoria`)
     if (res.ok) categories.value = await res.json()
   } catch (e) {
     console.error('No s\'han pogut carregar les categories', e)
