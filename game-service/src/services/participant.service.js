@@ -28,6 +28,10 @@ class ParticipantService {
         return participant;
     }
 
+    async getByNom(codi_partida, nom) {
+        return this.repository.findByPartidaINom(codi_partida, nom)   
+    }
+
     async create(data) {
         const conn = await obtenirConnexio();
 

@@ -14,7 +14,6 @@ app.use(express.json());
 app.use(express.static("public"));
 app.use("/api", createRouter(rooms));
 
-<<<<<<< HEAD
 app.get("/health", (req, res) => {
   res.json({
     status: "ok",
