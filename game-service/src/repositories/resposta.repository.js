@@ -32,28 +32,6 @@ class RespostaRepository {
         );
     }
 
-    // Suma els punts d'un participant. Si s'indica una ronda, l'exclou:
-    // serveix per recuperar els punts en reconnectar-se a mig ronda, ja
-    // que els punts de la ronda oberta encara es tornaran a sumar en tancar-la.
-    async sumPuntsByParticipant(id_participant, id_ronda_exclosa = null, conn = null) {
-        const filtres = ["id_participant = ?"];
-        const valors = [id_participant];
-
-        if (id_ronda_exclosa !== null && id_ronda_exclosa !== undefined) {
-            filtres.push("id_ronda <> ?");
-            valors.push(id_ronda_exclosa);
-        }
-
-        const rows = await consulta(
-            `SELECT COALESCE(SUM(punts), 0) AS total
-             FROM RESPUESTA
-             WHERE ${filtres.join(" AND ")}`,
-            valors,
-            conn
-        );
-        return Number(rows[0]?.total ?? 0);
-    }
-
     async findByParticipantIRonda(id_participant, id_ronda, conn = null) {
         const rows = await consulta(
             `SELECT * FROM RESPUESTA

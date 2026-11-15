@@ -35,7 +35,7 @@ const tornarASala = async () => {
 
     const nuevaPartida = await game.crearSala({
       nom: game.partida.nom,
-      id_categoria: game.configuracio.idCategoria ?? 8,
+      id_categoria: 8,
       num_rondas: game.configuracio.numQuestions,
       num_participants: 5
     })
@@ -49,10 +49,8 @@ const tornarASala = async () => {
   }
 }
 
-const salir = () => {
-  // Al final de la partida no esborrem el participant: només netegem
-  // l'estat local. Així evitem el 409 de la FK de RESPUESTA.
-  game.reset()
+const salir = async () => {
+  await game.salirSala()
   router.push('/')
 }
 
@@ -84,7 +82,7 @@ watch(
 <template>
   <div class="pantalla">
     <div class="caixa-codi">
-      {{ game.partida.codi_partida || 'XXXX' }}
+      {{ game.partida.codi_partida || 'XXXXX' }}
     </div>
 
     <h1>HOW MUCH LIVE</h1>

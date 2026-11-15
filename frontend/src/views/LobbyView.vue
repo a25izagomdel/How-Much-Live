@@ -1,5 +1,5 @@
 <script setup>
-import { computed, watch } from 'vue'
+import { ref, computed, watch, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { useGameStore } from '../stores/game'
 
@@ -34,6 +34,25 @@ watch(
     }
 );
 
+const categories = ref([])
+const idCategoria = ref(8) // General
+const numRondas = ref(5)
+const rondesOptions = [5, 10, 15, 20]
+
+onMounted(async () => {
+  try {
+    const res = await fetch('/api/categoria')
+    if (res.ok) categories.value = await res.json()
+  } catch (e) {
+    console.error('No s\'han pogut carregar les categories', e)
+  }
+
+  // La categoria General sempre ha d'estar disponible.
+  if (!categories.value.some(c => c.id_categoria === 8)) {
+    categories.value.push({ id_categoria: 8, nom_categoria: 'General' })
+  }
+})
+
 const salir = async () => {
   await game.salirSala()
   router.push('/')
@@ -45,7 +64,7 @@ const salir = async () => {
   <div class="pantalla-lobby">
     <!-- Codi de la sala a dalt a l'esquerra -->
     <div class="caixa-codi">
-      {{ game.partida.codi_partida || 'XXXX' }}
+      {{ game.partida.codi_partida || 'XXXXX' }}
     </div>
 
     <!-- Títol principal -->

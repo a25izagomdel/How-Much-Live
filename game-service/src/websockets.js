@@ -81,13 +81,7 @@ function connect(server, rooms) {
         });
       }
 
-      // No imprimim el missatge sencer: les reconnexions inclouen el token
-      // privat i no ha d'acabar als logs.
-      console.log(`[WS] ${ws.jugador?.id ?? "?"} diu:`, {
-        type: msg.type,
-        codi_partida: msg.codi_partida,
-        id_participant: msg.id_participant,
-      });
+      console.log(`[WS] ${ws.jugador?.id ?? "?"} diu:`, msg);
 
       try {
         if (msg.type === "JOIN_ROOM") return await onJoin(ws, msg);
@@ -131,8 +125,6 @@ function connect(server, rooms) {
     }
 
     const nom = msg.nom ? String(msg.nom).trim() : "";
-    const token = msg.token ? String(msg.token) : "";
-
     if (!nom && !msg.id_participant) {
       return error(ws, "NAME_REQUIRED", "Cal indicar un nom");
     }
@@ -142,7 +134,7 @@ function connect(server, rooms) {
 
     try {
       if (msg.id_participant) {
-        // Reconeixement: cal el id I el token privat del participant.
+        // El host ja es va crear a POST /api/rooms.
         participant = await participantService.getById(
           Number(msg.id_participant)
         );
@@ -154,66 +146,33 @@ function connect(server, rooms) {
             "El participant no pertany a aquesta sala"
           );
         }
-
-        if (!token) {
-          return error(ws, "TOKEN_REQUIRED", "Cal el token de reconnexió");
-        }
-
-        if (
-          !participant.rejoin_token ||
-          participant.rejoin_token !== token
-        ) {
-          return error(
-            ws,
-            "INVALID_TOKEN",
-            "Token de reconnexió incorrecte"
-          );
-        }
-
         esRejoin = true;
       } else {
-        // Un nom nou només pot entrar mentre la partida no ha començat.
-        if (sala.estat !== "esperant") {
-          return error(ws, "GAME_STARTED", "La partida ja ha començat");
-        }
-
-        const existeix = await participantService.getByNom(
-          sala.codi_partida,
-          nom
-        );
+        const existeix = await participantService.getByNom(sala.codi_partida, nom)
 
         if (existeix) {
-          return error(
-            ws,
-            "NAME_IN_USE",
-            "Aquest nom ja està en ús en aquesta sala; usa'n un altre"
-          );
+          participant = existeix
+          esRejoin = true
+        } else {
+          if (sala.estat !== "esperant") {
+            return error(ws, "GAME_STARTED", "La partida ja ha començat")
+          }
+          participant = await participantService.create({
+            nom,
+            codi_partida: sala.codi_partida,
+          });
         }
-
-        participant = await participantService.create({
-          nom,
-          codi_partida: sala.codi_partida,
-        });
       }
     } catch (e) {
-      // El participant pot haver estat esborrat (o el token és d'una BD antiga).
-      if (e.status === 404) {
-        return error(
-          ws,
-          "PARTICIPANT_NOT_FOUND",
-          "El participant ja no existeix; torna a entrar amb un nom"
-        );
-      }
-
       return error(ws, "JOIN_ERROR", e.message);
     }
 
-    let anterior = null;
+    let anterior = null
 
     // Si el participant ja tenia una connexió oberta, la substituïm.
     for (const [id, j] of sala.jugadors) {
       if (j.id_participant === participant.id_participant) {
-        anterior = j;
+        anterior = j
         sala.jugadors.delete(id);
         break;
       }
@@ -222,73 +181,30 @@ function connect(server, rooms) {
     const role =
       participant.id_participant === sala.hostParticipantId ? "host" : "player";
 
-    // En reconnexió cal recuperar els punts i la resposta de la ronda actual.
-    let punts = anterior?.punts ?? 0;
-    let resposta = anterior?.resposta ?? null;
-    let respostaActual = null;
-
-    if (!anterior && esRejoin) {
-      try {
-        const rondaActual = sala.preguntes?.[sala.ronda];
-
-        // Si la ronda actual encara és oberta, els seus punts es tornaran
-        // a sumar en tancar-la: els exclouem per no comptar-los dos cops.
-        const rondaExclosa =
-          sala.estat === "en curs" && !sala.rondaTancada && rondaActual
-            ? rondaActual.id_ronda
-            : null;
-
-        punts = await respostaRepository.sumPuntsByParticipant(
-          participant.id_participant,
-          rondaExclosa
-        );
-
-        if (sala.estat === "en curs" && rondaActual) {
-          respostaActual = await respostaRepository.findByParticipantIRonda(
-            participant.id_participant,
-            rondaActual.id_ronda
-          );
-          if (respostaActual) resposta = respostaActual.valor_estimat;
-        }
-      } catch (e) {
-        console.error(
-          "[DB] no s'han pogut recuperar les dades del participant:",
-          e.message
-        );
-      }
-    }
-
     const jugador = {
       id: anterior?.id ?? `p${++contador}`,
       id_participant: participant.id_participant,
       nom: participant.nom,
       role,
       listo: anterior?.listo ?? false,
-      punts,
-      resposta,
+      punts: anterior?.punts ?? 0,
+      resposta: anterior?.resposta ?? null,
       ws,
     };
 
     sala.jugadors.set(jugador.id, jugador);
     if (role === "host") sala.hostId = jugador.id;
 
-    if (respostaActual) {
-      sala.respostes.set(jugador.id, {
-        valor_estimat: respostaActual.valor_estimat,
-        at: Date.now(),
-      });
-    }
-
     ws.jugador = jugador;
     ws.sala = sala;
 
     // Tanquem la connexió anterior i el canviem pel nou
     if (anterior?.ws && anterior.ws !== ws) {
-      anterior.ws.jugador = null;
-      anterior.ws.sala = null;
+      anterior.ws.jugador = null
+      anterior.ws.sala = null
 
       try {
-        anterior.ws.close();
+        anterior.ws.close()
       } catch {}
     }
 
@@ -301,26 +217,13 @@ function connect(server, rooms) {
       payload: {
         playerId: jugador.id,
         id_participant: jugador.id_participant,
-        nom: jugador.nom,
         codi_partida: sala.codi_partida,
         role: jugador.role,
         punts: jugador.punts,
         listo: jugador.listo,
-        // El token només s'envia al propi participant.
-        token: participant.rejoin_token,
       },
     });
     avisar(sala, estat(sala));
-
-    // Si la reconnexió completa la ronda, la tanquem.
-    if (
-      sala.estat === "en curs" &&
-      !sala.rondaTancada &&
-      sala.jugadors.size > 0 &&
-      sala.respostes.size === sala.jugadors.size
-    ) {
-      await finalitzarRonda(sala);
-    }
   }
 
   function onNewGame(ws, msg) {
@@ -342,20 +245,13 @@ function connect(server, rooms) {
     return error(ws, "NEW_ROOM_NOT_FOUND", "La nova sala no existeix");
   }
 
-  // Cada jugador rep el codi de la sala nova. L'id i el token del host
-  // només s'envien al host: la resta no els necessita ni els ha de veure.
-  for (const j of salaAnterior.jugadors.values()) {
-    const esHost = j.role === "host";
-
-    enviar(j.ws, {
-      type: "NEW_GAME",
-      payload: {
-        codi_partida: nuevoCodigo,
-        id_participant_host: esHost ? nuevaSala.hostParticipantId : null,
-        token: esHost ? nuevaSala.hostToken : null
-      }
-    });
-  }
+  avisar(salaAnterior, {
+    type: "NEW_GAME",
+    payload: {
+      codi_partida: nuevoCodigo,
+      id_participant_host: nuevaSala.hostParticipantId
+    }
+  });
 
   console.log(
     `[${salaAnterior.codi_partida}] nova partida creada: ${nuevoCodigo}`
@@ -423,9 +319,6 @@ function connect(server, rooms) {
   }
 
   async function seguentRonda(sala) {
-    // La sala pot haver desaparegut mentre el timer de resultats esperava.
-    if (sala.estat === "acabada" || !rooms.has(sala.codi_partida)) return;
-
     sala.ronda++;
 
     if (sala.ronda >= sala.preguntes.length) {
@@ -497,11 +390,6 @@ function connect(server, rooms) {
     } catch (e) {
       return error(ws, "ANSWER_ERROR", e.message);
     }
-
-    // El jugador pot haver-se desconnectat mentre es desava la resposta.
-    // En aquest cas no la tornem a comptar a la sala: queda a la BD i es
-    // recuperarà si es reconnecta.
-    if (sala.jugadors.get(jugador.id) !== jugador) return;
 
     sala.respostes.set(jugador.id, { valor_estimat, at: Date.now() });
     jugador.resposta = valor_estimat;
@@ -592,8 +480,6 @@ function connect(server, rooms) {
   }
 
   async function acabarPartida(sala) {
-    if (sala.estat === "acabada") return;
-
     sala.estat = "acabada";
     clearTimeout(sala.timer);
     sala.timer = null;
@@ -622,11 +508,6 @@ function connect(server, rooms) {
 
     sala.jugadors.delete(jugador.id);
 
-    // La resposta queda a la BD, però traiem l'entrada en memòria perquè
-    // el comptador només reflecteixi jugadors connectats. Si torna, es
-    // recupera de la BD a onJoin.
-    sala.respostes.delete(jugador.id);
-
     ws.sala = null;
     ws.jugador = null;
 
@@ -635,15 +516,9 @@ function connect(server, rooms) {
     );
 
     if (sala.jugadors.size === 0) {
-      // No deixem cap timer apuntant a una sala que ja no existeix.
-      clearTimeout(sala.timer);
-      sala.timer = null;
-
-      const jaAcabada = sala.estat === "acabada";
-      sala.estat = "acabada";
       rooms.delete(sala.codi_partida);
 
-      if (!jaAcabada && sala.id_partida) {
+      if (sala.estat !== "acabada" && sala.id_partida) {
         try {
           await partidaService.actualitzarEstat(sala.id_partida, "acabada");
         } catch (e) {
@@ -652,21 +527,6 @@ function connect(server, rooms) {
       }
 
       return console.log(`[${sala.codi_partida}] sala eliminada (buida)`);
-    }
-
-    // Si marxa el host i queda algú, hereta el rol el següent connectat.
-    // Passa també a mig partida perquè, en acabar, algú pugui crear-ne una
-    // de nova des dels resultats.
-    if (jugador.role === "host") {
-      const nouHost = sala.jugadors.values().next().value;
-      if (nouHost) {
-        nouHost.role = "host";
-        sala.hostId = nouHost.id;
-        sala.hostParticipantId = nouHost.id_participant;
-        console.log(
-          `[${sala.codi_partida}] nou host: ${nouHost.nom} (${nouHost.id})`
-        );
-      }
     }
 
     if (sala.estat === "en curs" && !sala.rondaTancada) {

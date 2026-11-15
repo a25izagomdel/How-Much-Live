@@ -29,14 +29,6 @@ watch(
   }
 )
 
-// Si el servidor rebutja la resposta (fora de rang, etc.), permet reintentar.
-watch(
-  () => game.errorSeq,
-  () => {
-    respuestaEnviada.value = false
-  }
-)
-
 // Funció per respondre
 const respondre = () => {
   if (respuestaEnviada.value) return
@@ -64,7 +56,7 @@ const respondre = () => {
   <div class="pantalla-question">
     <!-- Codi de sala a dalt a l'esquerra -->
     <div class="caixa-codi">
-      {{ game.partida.codi_partida || 'XXXX' }}
+      {{ game.partida.codi_partida || 'XXXXX' }}
     </div>
 
     <!-- Títol principal -->

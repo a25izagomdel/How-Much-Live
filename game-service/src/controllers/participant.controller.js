@@ -5,7 +5,6 @@ const {
     ParticipantResponseDTO
 } = require("../dtos/participant.dto.js");
 const { enviarError } = require("../utils/http-error.js");
-const { validarId } = require("../utils/validar-id.js");
 
 const service = new ParticipantService();
 
@@ -27,7 +26,7 @@ class ParticipantController {
     static async getById(req, res) {
         try {
             const participant = await service.getById(
-                validarId(req.params.id)
+                Number(req.params.id)
             );
 
             res.json(ParticipantResponseDTO(participant));
@@ -67,7 +66,7 @@ class ParticipantController {
             }
 
             const participant = await service.update(
-                validarId(req.params.id),
+                Number(req.params.id),
                 validation.data.nom
             );
 
@@ -80,7 +79,7 @@ class ParticipantController {
 
     static async delete(req, res) {
         try {
-            await service.delete(validarId(req.params.id));
+            await service.delete(Number(req.params.id));
 
             res.json({ message: "Participant eliminat correctament" });
 
