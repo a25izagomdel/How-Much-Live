@@ -25,7 +25,7 @@ L'abast del projecte inclou **dues aplicacions client** (Unity amb UI Toolkit i 
 
 | Component | Estat |
 |---|---|
-| Aplicació web (Vue 3 + Vuetify + Pinia) | ✅ Funcional: crear/entrar a sala, lobby, rondes, votació en directe, resultats, classificació, reconnexió amb token |
+| Aplicació web (Vue 3 + Vuetify + Pinia) | ✅ Funcional: crear/entrar a sala, lobby, rondes, votació en directe, resultats i classificació. Reconeixió amb token: pendent (revertida) |
 | Aplicació Electron | ❌ Pendent: encara no hi ha carpeta `electron/` |
 | Aplicació Unity + UI Toolkit | ❌ Pendent: encara no hi ha carpeta `unity/` |
 | Servidor (Express + `ws`) | 🟡 Funcional; falten tancament de ronda per l'amfitrió, temps límit i endpoint de classificació per SQL |
@@ -33,7 +33,7 @@ L'abast del projecte inclou **dues aplicacions client** (Unity amb UI Toolkit i 
 | Base de dades | 🟡 Esquema operatiu; falten restriccions `CHECK`, RAD-2 (Sequelize) i RAD-5 (importació/exportació) |
 | Desplegament Docker + Nginx | 🟡 Funciona en local; URL de producció pendent i el CI no executa proves |
 | Documentació tècnica | 🟡 En curs a [`docs/`](docs/) i [`doc/`](doc/) |
-| Proves | 🟡 29 proves d'integració superades (cal el stack en marxa); sense proves unitàries ni CI de tests |
+| Proves | 🟡 23 proves d'integració superades (cal el stack en marxa); sense proves unitàries ni CI de tests |
 
 ### 3.1. Compliment de l'enunciat
 
@@ -86,7 +86,7 @@ Proves d'integració (cal el stack en marxa i MySQL):
 
 ```bash
 cd game-service
-npm test    # 29 proves de gestor + API HTTP + WebSocket
+npm test    # 23 proves de gestor + API HTTP + WebSocket
 ```
 
 Per defecte apunten a `http://localhost:8080`. Si el stack de desenvolupament no publica el 8080, sobreescriu-los:
@@ -181,11 +181,11 @@ npm start
    docker exec -i xampp_container2 /opt/lampp/bin/mysql -u root < database/init.sql
    ```
 
-   Si ja tenies el volum `xampp_mysql` creat abans d'afegir el token de
-   reconnexió, aplica la migració una sola vegada:
+   Si el volum `xampp_mysql` es va migrar el 13/11 amb el token de reconnexió i ara desplegues el
+   codi revertit, aplica una sola vegada el rollback:
 
    ```bash
-   docker exec -i xampp_container2 /opt/lampp/bin/mysql -u root < database/migrations/2026-11-13_rejoin_token_cascade.sql
+   docker exec -i xampp_container2 /opt/lampp/bin/mysql -u root < database/migrations/2026-11-15_rollback_rejoin_token.sql
    ```
 
 4. Iniciar els serveis:
@@ -196,11 +196,9 @@ npm start
    ```
 
 **Desplegament automàtic.** Un `push` a `main` dispara `.github/workflows/deploy.yml`, que
-entra per SSH, fa `git pull --ff-only`, construeix les imatges, atura `game-service`, aplica
-les migracions pendents (`scripts/db-migrate.sh`), arrenca el stack i verifica la salut
-(`scripts/healthcheck.sh`). Si la salut falla, el job queda en vermell i s'imprimeixen els logs.
-Qualsevol migració nova a `database/migrations/` s'ha d'escriure de manera **idempotent**.
-Detalls, rollback i recreació de la BD a
+entra per SSH i executa `git pull origin main && docker-compose up -d --build`. El workflow **no**
+aplica migracions ni comprova la salut: les migracions de `database/migrations/` es llancen a mà i,
+si en afegeixes, han de ser **idempotents**. Detalls, rollback i recreació de la BD a
 [`docs/06-desplegament-i-operacions.md`](docs/06-desplegament-i-operacions.md).
 
 **Adreces en producció:** frontend i entrypoint únic a `http://localhost:8080`, gestor de microserveis a `http://127.0.0.1:4000`, MySQL a `127.0.0.1:3306`, panell XAMPP a `http://localhost:8081`. El servei de joc no publica el port 3000: només hi arriba nginx.
@@ -256,7 +254,7 @@ tr1-dam-equip2/
 ├── game-service/         # API HTTP + WebSocket (Express, ws)
 │   ├── Dockerfile
 │   ├── Dockerfile.dev
-│   └── tests/            # 29 proves d'integració (npm test)
+│   └── tests/            # 23 proves d'integració (npm test)
 ├── service-manager/      # Registre de microserveis (Express)
 │   └── dockerfile
 ├── frontend/             # Client web Vue 3 + Vite + Vuetify + Pinia

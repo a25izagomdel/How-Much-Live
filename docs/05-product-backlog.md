@@ -22,7 +22,7 @@ Prioritat: **P0** imprescindible per a l'MVP · **P1** ampliació o millora · *
 | US-13 | Com a jugador, vull veure la classificació actualitzada després de cada ronda. | Servidor, DI, Unity | P0 | US-11 | ✅ |
 | US-14 | Com a jugador, vull veure la classificació final en acabar la partida. | Servidor, DI, Unity | P0 | US-13 | ✅ |
 | US-15 | Com a amfitrió, vull crear una partida nova des dels resultats per continuar jugant. | Servidor, DI | P0 | US-14 | ✅ |
-| US-16 | Com a jugador, vull recuperar la partida després d'un F5 sense perdre els punts. | Servidor, DI | P0 | US-07 | ✅ |
+| US-16 | Com a jugador, vull recuperar la partida després d'un F5 sense perdre els punts. | Servidor, DI | P0 | US-07 | ❌ (la reversió va retirar el token i el `beforeEach`) |
 | US-17 | Com a jugador, vull que les respostes no es revelin abans de tancar la ronda. | Servidor | P0 | US-07 | ✅ |
 | US-18 | Com a administrador, vull consultar la classificació d'una partida acabada per SQL. | Accés a dades | P0 | US-13 | ❌ |
 | US-19 | Com a administrador, vull importar preguntes des d'un JSON validat per ampliar el banc. | Accés a dades | P0 | RAD-2 | ❌ |
@@ -37,6 +37,7 @@ Prioritat: **P0** imprescindible per a l'MVP · **P1** ampliació o millora · *
 | US-28 | Com a jugador, vull comodins (pista, interval, doblar punts) per tenir avantatges limitats. | Servidor, DI, Unity | P1 | US-07 | ❌ |
 | US-29 | Com a jugador, vull un mode espectador per projectar la partida en una pantalla gran. | DI | P1 | US-02 | ❌ |
 | US-30 | Com a jugador, vull consultar el meu historial i estadístiques entre partides. | Servidor, Accés a dades | P1 | US-14 | ❌ |
+| US-31 | Com a jugador, vull que la sala continuï si l'amfitrió es desconnecta (traspàs d'amfitrió). | Servidor, DI | P0 | US-03 | ❌ |
 
 Llegenda: ✅ fet · 🟡 parcial · ❌ pendent.
 
@@ -55,6 +56,8 @@ US-01..US-15 ─> US-25, US-26
 
 - **US-09/10** és la dependència més urgent: sense tancament manual ni temps límit, una partida
   real es pot quedar encallada i arruïna la demostració.
+- **US-16 i US-31** són regressions conegudes: la reconnexió i el traspàs d'amfitrió es van
+  implementar i es van revertir el 15/11 perquè el conjunt no acabava de funcionar.
 - **US-21 (Sequelize)** bloqueja l'eina d'administració de preguntes que necessita la vista Vue.
 - **US-25/26** no poden començar fins que el contracte WS estigui congelat (ja ho està) i el
   backend estable.
@@ -63,8 +66,8 @@ US-01..US-15 ─> US-25, US-26
 
 | Àmbit | Històries |
 |---|---|
-| DI (Vue/Electron) | US-01, US-02, US-04, US-05, US-08, US-11, US-12, US-13, US-15, US-25, US-27, US-29 |
-| Servidor | US-02, US-06, US-07, US-09, US-10, US-13, US-15, US-17, US-22, US-23, US-24 |
+| DI (Vue/Electron) | US-01, US-02, US-04, US-05, US-08, US-11, US-12, US-13, US-15, US-16, US-25, US-27, US-29, US-31 |
+| Servidor | US-02, US-06, US-07, US-09, US-10, US-13, US-15, US-16, US-17, US-22, US-23, US-24, US-31 |
 | Unity | US-01, US-03, US-07, US-08, US-09, US-10, US-11, US-12, US-13, US-14, US-26 |
 | Accés a dades | US-04, US-18, US-19, US-20, US-21 |
 
@@ -75,7 +78,7 @@ format de les dades s'han de tancar abans d'implementar-les.
 
 | Sprint | Contingut | Resultat esperat |
 |---|---|---|
-| **Sprint 1** | US-09, US-10, US-18, US-21, US-19, US-20 + `CHECK` i neteja (RAD-1) | Backend compleix RAD-1..6; cap ronda es penja |
+| **Sprint 1** | US-09, US-10, US-16, US-31, US-18, US-21, US-19, US-20 + `CHECK` i neteja (RAD-1) | Backend compleix RAD-1..6; cap ronda es penja |
 | **Sprint 2** | US-11, US-12, US-22, US-23, US-24 + vista d'administració | Resultats complets i gestor operable |
 | **Sprint 3** | US-25, US-26 | Dues aplicacions d'escriptori connectades |
 | **Sprint 4** | US-27..US-30, documentació final, proves i desplegament | Ampliacions i entrega |

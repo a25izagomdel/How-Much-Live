@@ -33,7 +33,7 @@ les dues aplicacions.
 | 11 | Representació gràfica comparativa de les respostes | Sí |
 | 12 | Classificació acumulada per ronda i final | Sí |
 | 13 | Nova partida des dels resultats | Sí |
-| 14 | Reconeixió després de perdre la connexió (token) | Sí (ja implementat) |
+| 14 | Reconeixió després de perdre la connexió (token) | Parcial: el servidor accepta `id_participant`, però la reversió va retirar el token i el client no restaura la sessió |
 | 15 | Desplegament amb Docker Compose + Nginx | Sí |
 | 16 | Gestor de microserveis amb password, start/stop, logs i alertes | Sí |
 
@@ -43,11 +43,11 @@ mode espectador.
 ## 3. Decisions de mecànica
 
 - **Crear sala.** `POST /api/rooms` genera un codi de 4 caràcters, crea `PARTIDA` + files `RONDA`
-  + `PARTICIPANT` amfitrió en una transacció i retorna el codi, l'`id_participant` i un `token`
-  privat. El token no es mostra mai a la resta de jugadors.
-- **Entrar.** El client envia `JOIN_ROOM` amb `codi_partida` i `nom`. Si porta `id_participant`
-  + `token` vàlids, és una reconnexió; si no, és un jugador nou i només s'accepta mentre la
-  partida és `esperant`.
+  + `PARTICIPANT` amfitrió en una transacció i retorna el codi i l'`id_participant` del amfitrió.
+- **Entrar.** El client envia `JOIN_ROOM` amb `codi_partida` i `nom`. Si porta un `id_participant`
+  que pertany a la sala, reprèn aquell participant; si no, reaprofita la fila amb el mateix nom o
+  crea un jugador nou, i només s'accepta mentre la partida és `esperant`. **No hi ha token
+  privat**: conèixer l'`id_participant` permet suplantar el jugador.
 - **Categoria.** Es tria en crear la sala (`id_categoria`). La categoria 8 (*General*) és un
   comodí: qualsevol pregunta és vàlida. Si la categoria té menys preguntes que rondes
   demanades, la creació falla amb HTTP 400.
@@ -76,8 +76,12 @@ Motius:
   `RESPUESTA.created_at`. El temps límit es desa perquè sobreviu a la ronda i una transacció
   l'ha de poder llegir; el moment de la resposta només cal si intervé en la puntuació.
 
-**Reconnexió** també està implementada, tot i que a l'enunciat figura com a ampliació: es va
-considerar imprescindible perquè un F5 no expulsés ningú de la partida.
+**Reconnexió** també figura a l'enunciat com a ampliació i es va considerar imprescindible perquè
+un F5 no expulsés ningú de la partida. L'estat actual és **parcial**: el servidor accepta
+`id_participant` per reprendre un participant, però no hi ha token privat i el client no crida
+`restaurarSession()`, així que un F5 enmig de partida encara expulsa el jugador. La reversió del
+15/11 va retirar la implementació completa; es torna a planificar al bloc A de
+`00-auditoria-i-pla.md`.
 
 ## 5. Criteris d'acceptació de l'MVP
 

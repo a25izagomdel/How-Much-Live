@@ -52,7 +52,7 @@ camps són en català quan formen part del contracte de dades (`codi_partida`, `
 
 | Tipus | Payload | Qui pot | Notes |
 |---|---|---|---|
-| `JOIN_ROOM` | `codi_partida`, `nom`, `id_participant?`, `token?` | Tothom | Amb `id_participant` + `token` és reconnexió; sense, alta nova només si la partida és `esperant` |
+| `JOIN_ROOM` | `codi_partida`, `nom`, `id_participant?` | Tothom | Amb `id_participant` reprèn aquell participant; sense, alta o reapaprofitament pel nom, només si la partida és `esperant` |
 | `ready` / `READY` | `ready: boolean` | Jugadors | Marca *listo* al lobby |
 | `START_ROUND` | — | Amfitrió | Inicia la partida si és `esperant` |
 | `SUBMIT_ANSWER` | `valor_estimat: number` | Jugadors | Enter dins de `[minimo, maximo]`; una sola vegada per ronda |
@@ -63,14 +63,14 @@ camps són en català quan formen part del contracte de dades (`codi_partida`, `
 
 | Tipus | Payload | Destinatari |
 |---|---|---|
-| `joined` | `playerId`, `id_participant`, `nom`, `codi_partida`, `role`, `punts`, `listo`, `token` | Només al participant que entra (el token és privat) |
+| `joined` | `playerId`, `id_participant`, `nom`, `codi_partida`, `role`, `punts`, `listo` | Només al participant que entra |
 | `ROOM_STATE` | `codi_partida`, `count`, `jugadors[{playerId, id_participant, nom, role, listo, punts}]` | Tota la sala |
 | `ROUND_STARTED` | `nombre_ronda`, `num_rondas`, `question{id_pregunta, enunciat, minimo, maximo, unitat}` | Tota la sala |
 | `ANSWER_RECEIVED` | `accepted: true` | Només a qui respon |
 | `VOTE_PROGRESS` | `answered`, `total` | Tota la sala (sense valors) |
 | `ROUND_RESULTS` | `id_ronda`, `nombre_ronda`, `enunciat`, `resposta_correcta`, `unitat`, `results[{playerId, id_participant, nom, valor_estimat, punts, posicio, total}]`, `classificacio[{posicio, playerId, id_participant, nom, punts}]` | Tota la sala |
 | `GAME_FINISH` | `classificacio[...]` | Tota la sala |
-| `NEW_GAME` | `codi_partida`, `id_participant_host`, `token` | Tota la sala; `id_participant_host` i `token` només amb valor per a l'amfitrió |
+| `NEW_GAME` | `codi_partida`, `id_participant_host` | Tota la sala; `id_participant_host` només amb valor per a l'amfitrió |
 | `ERROR` | `code`, `message` | Només a qui ha provocat l'error |
 
 `ROUND_RESULTS` encara **no** inclou la distància; el frontend l'ha de rebre com a `distancia`
@@ -82,14 +82,18 @@ per poder mostrar-la i dibuixar el gràfic (vegeu `00-auditoria-i-pla.md` §3.4)
 |---|---|
 | `ERROR_JSON` / `MESSAGE_TYPE_ERROR` | Missatge mal format o tipus desconegut |
 | `ROOM_NOT_FOUND` / `GAME_FINISHED` | La sala no existeix o ja ha acabat |
+| `ROOM_ALREADY_JOIN` | El socket ja és dins una sala |
 | `NAME_REQUIRED` / `NAME_IN_USE` | Cal nom / el nom ja és a la sala |
-| `TOKEN_REQUIRED` / `INVALID_TOKEN` / `PARTICIPANT_MISMATCH` | Reconeixió no autoritzada |
+| `PARTICIPANT_MISMATCH` | L'`id_participant` no pertany a aquesta sala |
 | `PARTICIPANT_NOT_FOUND` / `JOIN_ERROR` | El participant ja no existeix / error en alta |
 | `GAME_STARTED` / `GAME_INIT` | La partida ja ha començat |
 | `MUST_ROOM` / `NOT_IN_ROOM` / `NOT_HOST` | Cal ser en una sala / ser l'amfitrió |
 | `ROUND_NOT_ACTIVE` / `ALREADY_ANSWERED` | No hi ha ronda oberta / ja s'ha respost |
 | `TYPE_NUM` / `MIN_MAX` / `ANSWER_ERROR` | Valor no numèric / fora de rang / error en desar |
 | `EMPTY_QUESTION` / `NEW_ROOM_NOT_FOUND` | Categoria sense preguntes / sala nova inexistent |
+| `SERVER_ERROR` | Error inesperat al servidor |
+
+No hi ha codis de token (`TOKEN_REQUIRED`, `INVALID_TOKEN`): es van retirar amb la reversió.
 
 ## 3. Màquina d'estats
 
@@ -107,7 +111,7 @@ per poder mostrar-la i dibuixar el gràfic (vegeu `00-auditoria-i-pla.md` §3.4)
 | Estat | Es pot unir algú nou? | Es poden respondre preguntes? | Es pot iniciar ronda? |
 |---|---|---|---|
 | `esperant` | Sí | No | Sí (només l'amfitrió) |
-| `en curs` | Només reconnexió amb token | Sí, si la ronda és `oberta` | No |
+| `en curs` | Només reprenent un `id_participant` existent | Sí, si la ronda és `oberta` | No |
 | `acabada` | No | No | No (cal crear sala nova) |
 
 ### 3.2 Ronda (`RONDA.estat`)
@@ -127,10 +131,10 @@ necessita el proxy de Vite o Nginx.
 
 | Mètode | Ruta | Funció |
 |---|---|---|
-| `GET` | `/api/health` | Salut del servei, estat de la BD (`SELECT 1`) i nombre de sales en memòria; retorna 503 si la BD no respon |
-| `GET` | `/api/categoria` | Categories amb `num_preguntes` |
+| `GET` | `/api/health` | Salut del servei i nombre de sales en memòria (`{ ok, rooms }`); **no** comprova la BD |
+| `GET` | `/api/categoria` | Categories (`id_categoria`, `nom_categoria`) |
 | `GET` | `/api/preguntes` | Preguntes estàtiques sense resposta (JSON de `src/data/questions.json`) |
-| `POST` | `/api/rooms` | Crea sala + partida + rondes + amfitrió; retorna codi, `id_participant` i `token` |
+| `POST` | `/api/rooms` | Crea sala + partida + rondes + amfitrió; retorna codi i `id_participant` |
 | `GET` | `/api/rooms/:codi` | Estat bàsic de la sala (`estat`, `count`, `hostId`) |
 | `GET/POST` | `/api/partidas` | Llistat / creació de partides |
 | `GET/DELETE` | `/api/partidas/:id` | Consulta / esborrat |
@@ -164,6 +168,7 @@ Pendent (bloc C): `POST /services/:name/start`, `POST /services/:name/stop`,
   partides, respostes i punts). Reiniciar `game-service` perd les sales vives.
 - **El servidor no envia mai `resposta_correcta` abans de tancar la ronda.** Ni el REST ni el
   WS l'exposen durant la votació.
-- **El token de reconnexió és privat.** S'envia només al participant afectat i no s'imprimeix
-  als logs (es registren només `type`, `codi_partida` i `id_participant`).
+- **No hi ha token de reconnexió.** `JOIN_ROOM` amb un `id_participant` és suficient per reprendre
+  un participant, cosa que permet suplantar-lo. Els logs registren només `type`, `codi_partida` i
+  `id_participant` per no escampar aquest identificador.
 - **Nginx és l'únic proxy.** El gestor no enruta tràfic de joc; només registra i supervisa.

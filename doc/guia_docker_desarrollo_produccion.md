@@ -201,14 +201,17 @@ del proyecto:
 docker exec -i xampp_container2 /opt/lampp/bin/mysql -u root < database/init.sql
 ```
 
-`init.sql` solo se aplica en volúmenes nuevos. Si el volumen ya existía
-antes de añadir el token de reconexión y la FK `ON DELETE CASCADE`,
-aplica una sola vez el script de `database/migrations/`:
+`init.sql` solo se aplica en volúmenes nuevos. Si el volumen ya existía y se
+migró el 13/11 con el token de reconexión y la FK `ON DELETE CASCADE`, y
+ahora despliegas el código revertido, aplica una sola vez el rollback:
 
 ``` bash
 docker exec -i xampp_container2 /opt/lampp/bin/mysql -u root \
-  < database/migrations/2026-11-13_rejoin_token_cascade.sql
+  < database/migrations/2026-11-15_rollback_rejoin_token.sql
 ```
+
+Las migraciones **no** se aplican automáticamente en el despliegue: se lanzan
+a mano y deben ser idempotentes.
 
 ## 8. Comprobaciones y solución de problemas
 

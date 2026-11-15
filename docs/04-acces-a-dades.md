@@ -30,7 +30,7 @@
 |-----------------|----------+
 | id              |    +-----------+
 | nom             |    | RESPUESTA |
-| rejoin_token    |----|-----------|
+|                 |----|-----------|
 +-----------------+  1 | valor     |
                         | posicio   |
                         | punts     |
@@ -50,14 +50,18 @@ Cardinalitats:
 |---|---|---|
 | `CATEGORIA` | `id_categoria`, `nom_categoria` | PK `id_categoria`; `nom` NOT NULL |
 | `PARTIDA` | `id_partida`, `estat`, `codi_partida`, `data_inici`, `id_categoria`, `num_rondas`, `num_participants` | PK; `codi_partida` UNIQUE; FK `id_categoria`; `estat` ENUM(`esperant`,`en curs`,`acabada`) |
-| `PARTICIPANTS` | `id_participant`, `nom`, `codi_partida`, `rejoin_token` | PK; `UNIQUE (codi_partida, nom)`; `UNIQUE (rejoin_token)`; FK `codi_partida` |
+| `PARTICIPANTS` | `id_participant`, `nom`, `codi_partida` | PK; `UNIQUE (codi_partida, nom)`; FK `codi_partida` |
 | `PREGUNTA` | `id_pregunta`, `enunciat`, `resposta_correcta`, `unitat`, `minimo`, `maximo`, `id_categoria` | PK; FK `id_categoria` |
 | `RONDA` | `id_ronda`, `nombre_ronda`, `estat`, `codi_partida`, `id_pregunta` | PK; FK `codi_partida`; FK `id_pregunta`; `estat` ENUM(`en espera`,`oberta`,`tancada`) |
-| `RESPUESTA` | `id_resposta`, `id_participant`, `id_ronda`, `valor_estimat`, `posicio`, `punts` | PK; `UNIQUE (id_participant, id_ronda)`; FK participant `ON DELETE CASCADE`; FK ronda |
+| `RESPUESTA` | `id_resposta`, `id_participant`, `id_ronda`, `valor_estimat`, `posicio`, `punts` | PK; `UNIQUE (id_participant, id_ronda)`; FK participant `RESTRICT`; FK ronda |
 
 Pendent (RAD-1): afegir `CHECK` (`num_rondas > 0`, `num_participants > 0`,
 `minimo <= maximo`, `posicio >= 0`, `punts >= 0`, `nombre_ronda > 0`) i separar l'esquema
 (`schema.sql`) de les dades inicials (`dades-inicials.sql`).
+
+El 13/11 es va afegir `PARTICIPANTS.rejoin_token` i `ON DELETE CASCADE` a la FK de `RESPUESTA`;
+la reversió del 15/11 ho va desfer amb `database/migrations/2026-11-15_rollback_rejoin_token.sql`.
+Aquest script és manual i idempotent: només cal en volums que ja s'haguessin migrat.
 
 ## 3. Què es desa i què viu en memòria
 
@@ -68,7 +72,7 @@ calculi o (c) una transacció l'ha de bloquejar i comprovar.
 |---|---|---|
 | Categories i preguntes | BD | Han de durar entre partides; el banc de preguntes és el producte |
 | Partida (codi, estat, categoria, núm. rondes) | BD | El codi ha de ser únic i l'estat ha de sobreviure al procés |
-| Participants (nom, token) | BD | Cal reconèixer el jugador en una reconnexió (UNIQUE + token) |
+| Participants (nom) | BD | `UNIQUE (codi_partida, nom)` identifica el jugador en tornar a entrar |
 | Rondes (número, pregunta, estat) | BD | Cal bloquejar-les amb `FOR UPDATE` en respondre i tancar |
 | Respostes (valor, posició, punts) | BD | La classificació es calcula amb SQL a partir d'ells |
 | Connexions obertes | Memòria | Ningú no les consulta a la BD; canvien a cada segon |
