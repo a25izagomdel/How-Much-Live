@@ -4,7 +4,6 @@ import { API_BASE, WS_URL } from '../config'
   const estadoInicial = () => ({
     playerId: '',
     id_participant: null,
-    rejoin_token: null,
     nom: '',
     role: '',
     punts: 0,
@@ -18,30 +17,16 @@ export const useGameStore = defineStore('game', () => {
   
   let socket = null
   const error = ref(null)
-  // S'incrementa amb cada ERROR perquè els watchers reaccionin encara
-  // que el missatge sigui exactament el mateix que l'anterior.
-  const errorSeq = ref(0)
 
   const SESSION_KEY = "howmuch:session"
-  const TOKEN_KEY = "howmuch:token"
 
-  const clauToken = (codi_partida, nom) =>
-    `${TOKEN_KEY}:${String(codi_partida || '').toUpperCase()}:${nom || ''}`
-
-  // Guardem el token al sessionStorage (per F5) i al localStorage
-  // (per si es tanca la pestanya i es torna a entrar amb el mateix nom).
   const guardarSession = () =>{
     if(!partida.value.codi_partida || !partida.value.id_participant) return
-
-    const session = {
+    sessionStorage.setItem(SESSION_KEY, JSON.stringify({
       codi_partida: partida.value.codi_partida,
       nom: partida.value.nom,
-      id_participant: partida.value.id_participant,
-      rejoin_token: partida.value.rejoin_token
-    }
-
-    sessionStorage.setItem(SESSION_KEY, JSON.stringify(session))
-    localStorage.setItem(clauToken(session.codi_partida, session.nom), JSON.stringify(session))
+      id_participant: partida.value.id_participant
+    }))
   }
 
   const leerSession = () => {
@@ -52,22 +37,8 @@ export const useGameStore = defineStore('game', () => {
     }
   }
 
-  const llegirSessionLocal = (codi_partida, nom) => {
-    try {
-      return JSON.parse(localStorage.getItem(clauToken(codi_partida, nom)) || null)
-    } catch {
-      return null
-    }
-  }
-
-  const eliminarSessionLocal = (codi_partida, nom) => {
-    if (!codi_partida || !nom) return
-    localStorage.removeItem(clauToken(codi_partida, nom))
-  }
-
   const eliminarSession = () => {
     sessionStorage.removeItem(SESSION_KEY)
-    eliminarSessionLocal(partida.value.codi_partida, partida.value.nom)
   }
   
   const partida = ref(estadoInicial())
@@ -76,7 +47,6 @@ export const useGameStore = defineStore('game', () => {
   const preguntaActual = ref(null)
   const configuracio = ref({
     tema: 'Història',
-    idCategoria: 8,
     numQuestions: 5
   })
   const respuestaJugador = ref(null)
@@ -103,7 +73,7 @@ const salirSala = async () => {
   const idParticipant = partida.value.id_participant
   if (idParticipant) {
     try {
-      const response = await fetch(`${API_BASE}/participants/${idParticipant}`, {
+      const response = await fetch(`/api/participants/${idParticipant}`, {
         method: 'DELETE'
       })
       if (!response.ok) {
@@ -117,26 +87,9 @@ const salirSala = async () => {
 }
 
 
-  // Tanca el socket actual anul·lant abans tots els handlers.
-  // Així un tancament manual no dispara onclose/onerror del socket vell.
-  const tancarSocket = () => {
-    if (!socket) return
-
-    const socketAnterior = socket
-    socket = null
-
-    socketAnterior.onopen = null
-    socketAnterior.onmessage = null
-    socketAnterior.onerror = null
-    socketAnterior.onclose = null
-
-    try {
-      socketAnterior.close()
-    } catch {}
-  }
-
   const reset = () => {
-    tancarSocket()
+    socket?.close()
+    socket = null
     eliminarSession()
     partida.value = estadoInicial()
     jugadores.value = []
@@ -165,7 +118,6 @@ const salirSala = async () => {
       }
       const data = await response.json()
       partida.value.id_participant = data.id_participant ?? null
-      partida.value.rejoin_token = data.token ?? null
       return data
     }catch (err) {
       error.value = err.message
@@ -179,28 +131,16 @@ const salirSala = async () => {
     preguntas.value = await response.json()
   }
 
-  const unirseSala = (
-    codi_partida,
-    nom,
-    id_participant = null,
-    rejoin_token = null
-  ) => new Promise((resolve, reject) => {
-    const codi = String(codi_partida || '').toUpperCase()
-    const sessioLocal = llegirSessionLocal(codi, nom)
-
-    // Si no ens passen id/token, recuperem la sessió que aquest navegador
-    // hagués guardat per a aquesta sala i aquest nom.
-    const idFinal = id_participant ?? sessioLocal?.id_participant ?? null
-    const tokenFinal = rejoin_token ?? sessioLocal?.rejoin_token ?? null
-    const teSessioLocal = !id_participant && Boolean(sessioLocal?.id_participant)
-
-    tancarSocket()
+  const unirseSala = (codi_partida, nom, id_participant = null) => new Promise((resolve, reject) => {
+    if (socket && socket.readyState <= WebSocket.OPEN) {
+      socket.onclose = null
+      socket.close()
+    }
 
     let resolt = false;
-    let dinsSala = false;
     const resoldre = () => {if(!resolt) {resolt = true; resolve()}}
     const fallar = (misatge) => {if(!resolt) {resolt = true; reject(new Error(misatge))}}
-
+    
     // Reinicia l'estat de la partida anterior (sense tancar el socket nou).
     partidaFinalizada.value = false
     clasificacionFinal.value = []
@@ -212,25 +152,14 @@ const salirSala = async () => {
     socket = new WebSocket(WS_URL)
     socket.onopen = () => {
       partida.value.estat_connexio = true
-      socket.send(JSON.stringify({
-        type: 'JOIN_ROOM',
-        codi_partida: codi,
-        nom,
-        id_participant: idFinal,
-        token: tokenFinal
-      }))
+      socket.send(JSON.stringify({ type: 'JOIN_ROOM', codi_partida, nom, id_participant }))
     }
     socket.onmessage = (event) => {
       const msg = JSON.parse(event.data)
       if (msg.type === 'joined') {
-        dinsSala = true
         partida.value.playerId = msg.payload.playerId
-        partida.value.id_participant = msg.payload.id_participant ?? idFinal
-        partida.value.rejoin_token = msg.payload.token ?? tokenFinal
-        partida.value.punts = msg.payload.punts ?? 0
-        // El servidor mana el nom real del participant (pot diferir del
-        // que s'ha enviat si s'ha reconectat amb un token).
-        partida.value.nom = msg.payload.nom ?? nom
+        partida.value.id_participant = msg.payload.id_participant ?? id_participant
+        partida.value.nom = nom
         partida.value.codi_partida = msg.payload.codi_partida
         partida.value.role = msg.payload.role
         guardarSession()
@@ -238,15 +167,6 @@ const salirSala = async () => {
       } else if (msg.type === 'ROOM_STATE') {
         console.log('Estado recibido:', msg.payload.jugadors);
         jugadores.value = msg.payload.jugadors
-
-        // El host pot canviar si l'amfitrió surt de la sala: reflectim
-        // el rol i els punts que el servidor assigna al jugador local.
-        const jo = jugadores.value.find(j => j.playerId === partida.value.playerId)
-        if (jo) {
-          partida.value.role = jo.role
-          partida.value.punts = jo.punts ?? partida.value.punts
-          partida.value.listo = jo.listo ?? partida.value.listo
-        }
       } 
       else if (msg.type === 'ROUND_STARTED') {
         preguntaActual.value = msg.payload.question
@@ -271,45 +191,20 @@ const salirSala = async () => {
         const nuevoIdParticipant = partida.value.role === 'host'
           ? msg.payload.id_participant_host
           : null
-        // El host de la sala nova té un token nou, que arriba al payload.
-        const nuevoToken = partida.value.role === 'host'
-          ? msg.payload.token
-          : null
+
+        socket.close()
 
         unirseSala(
           nuevoCodigo,
           nombreActual,
-          nuevoIdParticipant,
-          nuevoToken
+          nuevoIdParticipant
         ).catch(err => {
           error.value = err.message
         })
       }else if (msg.type === 'ERROR') {
         error.value = msg.payload.message
-        errorSeq.value++
-
-        // Només tanquem el socket si encara no hem entrat a la sala.
-        // Un error de joc (MIN_MAX, ALREADY_ANSWERED, etc.) no ha
-        // d'expulsar el jugador.
-        if (!dinsSala) {
-          const codiError = msg.payload.code
-
-          // Si el token guardat al navegador ja no val (participant
-          // esborrat o BD reiniciada), l'esborrem i reintentem entrar
-          // com a participant nou.
-          if (
-            teSessioLocal &&
-            (codiError === 'INVALID_TOKEN' || codiError === 'PARTICIPANT_NOT_FOUND')
-          ) {
-            eliminarSessionLocal(codi, nom)
-            tancarSocket()
-            unirseSala(codi, nom).then(resoldre).catch(fallar)
-            return
-          }
-
-          fallar(msg.payload.message)
-          tancarSocket()
-        }
+        fallar(msg.payload.message)
+        socket?.close()
       }
     }
     socket.onerror = () => {partida.value.estat_connexio = false; fallar('No s\'ha pogut conectar al servidor') }
@@ -362,16 +257,9 @@ const restaurarSession = async () => {
   if (!session?.codi_partida || !session?.id_participant) return false
 
   try {
-    await unirseSala(
-      session.codi_partida,
-      session.nom,
-      session.id_participant,
-      session.rejoin_token
-    )
+    await unirseSala(session.codi_partida, session.nom, session.id_participant)
     return true
   } catch (e) {
-    // La sessió ja no és vàlida: netegem també el token del localStorage.
-    eliminarSessionLocal(session.codi_partida, session.nom)
     eliminarSession()
     return false
   }
@@ -384,7 +272,6 @@ const restaurarSession = async () => {
     persones, 
     clasificacion, 
     error,
-    errorSeq,
     preguntaActual,
     configuracio,
     respuestaJugador, 

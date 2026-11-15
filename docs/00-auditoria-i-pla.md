@@ -1,6 +1,6 @@
 # Auditoria de l'estat real i pla de treball
 
-Data: 13 de novembre de 2026 · Branca: `develop` (`71d0bb2`)
+Data: 15 de novembre de 2026 · Branca: `develop` (codi i esquema de `71d0bb2` després del revert)
 
 Aquest document compara l'enunciat complet amb el codi del repositori. No descriu el que
 agradaria tenir, sinó el que hi ha. Les afirmacions es poden contrastar amb l'arxiu indicat.
@@ -8,10 +8,15 @@ agradaria tenir, sinó el que hi ha. Les afirmacions es poden contrastar amb l'a
 ## 1. Veredicte
 
 El **MVP web està sòlid**: crear sala, entrar-hi, lobby, rondes, votació en temps real,
-resultats, classificació, reconnexió amb token, Docker + Nginx i una suite d'integració de
-29 proves. Però respecte a l'abast obligatori falta **aproximadament la meitat**, i no és
-cosmètica: Unity, Electron, RAD-2 (Sequelize), RAD-5 (fitxers) i l'eina de gestió de
-microserveis (M9) no existeixen; a més hi ha buits funcionals al flux de joc.
+resultats, classificació, Docker + Nginx i una suite d'integració de 23 proves. Però respecte a
+l'abast obligatori falta **aproximadament la meitat**, i no és cosmètica: Unity, Electron, RAD-2
+(Sequelize), RAD-5 (fitxers) i l'eina de gestió de microserveis (M9) no existeixen; a més hi ha
+buits funcionals al flux de joc.
+
+> **Nota de reversió (15/11/2026).** Els canvis funcionals i d'infra del 13 de novembre es van
+> revertir perquè el joc no acabava de funcionar: reconnexió amb token privat, traspàs d'amfitrió,
+> comprovació de BD a `/health`, migracions automàtiques i la suite de proves ampliada. Aquest
+> document descriu el codi **posterior** a la reversió.
 
 ## 2. Matriu de compliment
 
@@ -31,8 +36,8 @@ microserveis (M9) no existeixen; a més hi ha buits funcionals al flux de joc.
 | **RAD-5 — Fitxers** | ❌ | No hi ha `fs.promises`, `validarPregunta()`, importació JSON ni `csv-stringify`/exportació CSV. |
 | **RAD-6 — Capa de dades** | ✅ | `routes → controllers → services → repositories`, `AppError`, errors MySQL traduïts. Restes mortes: `utils/db.js`, `utils/errors.js`, `diagnostic.js`, `backend/`. |
 | **Docker + Nginx + desplegament** | 🟡 | `docker-compose.yml`, `frontend/nginx.conf`, healthchecks i `.github/workflows/deploy.yml`. Sense tests al CI i URL de producció pendent al README. |
-| **Documentació kick-off** | ❌ | Aquest `docs/` la crea. `doc/README.md` continua sent la plantilla. |
-| **Proves** | 🟡 | 29 proves d'integració a `game-service/tests/microservices.test.js`. No n'hi ha d'unitàries ni al CI. |
+| **Documentació kick-off** | ✅ | Aquest `docs/` conté visió, UX/UI, arquitectura i protocol, accés a dades, backlog i auditoria; `doc/` té les guies operatives. |
+| **Proves** | 🟡 | 23 proves d'integració a `game-service/tests/microservices.test.js`. No n'hi ha d'unitàries ni al CI. |
 
 Llegenda: ✅ complert · 🟡 parcial · ❌ absent.
 
@@ -54,18 +59,20 @@ Llegenda: ✅ complert · 🟡 parcial · ❌ absent.
 6. **Sense `CHECK` a l'esquema.** Falten `num_rondas > 0`, `num_participants > 0`,
    `minimo <= maximo`, `posicio >= 0`, `punts >= 0`, coherència de `valor_estimat`.
 7. **Gestor M9 incomplet.** Sense password, sense start/stop/restart, sense logs ni alertes.
-8. **Git descuidat.** 31 fitxers modificats o sense seguiment a `develop` (incloent-hi les
-   correccions de reconnexió) i el desplegament només s'activa des de `main`: res d'això no
-   està desplegat.
+8. **Reconnexió precària.** `JOIN_ROOM` accepta un `id_participant` i prou: no hi ha token privat,
+   així que qui conegui l'id pot suplantar el jugador. A més, `restaurarSession()` no es crida des
+   de cap lloc (el `router.beforeEach` es va revertir): un F5 enmig de partida expulsa el jugador.
+9. **Sense traspàs d'amfitrió.** Si l'amfitrió es desconnecta, la sala conserva `hostParticipantId`
+   però ningú no pot obrir la ronda següent; la partida queda encallada.
+10. **Sense migracions automàtiques ni proves al CI.** El desplegament fa `git pull` +
+   `docker compose up -d --build` i prou. Les 23 proves s'han de llançar a mà.
 
 ## 4. El que ja està bé i no s'ha de refer
 
-- Rejoin amb token privat, transferència d'amfitrió en desconnectar, recuperació de punts i
-  resposta en curs, i `ON DELETE CASCADE` de `RESPUESTA` → `PARTICIPANTS`.
 - Preguntes sense repetició per partida i rebuig de categories amb menys preguntes que rondes.
 - Capes del backend, pool únic, `AppError`, `enviarError` i transaccions on ja hi són.
-- Docker Compose + Nginx + registre/salut de serveis + workflow de desplegament.
-- Les 29 proves d'integració.
+- Docker Compose + Nginx + registre/salut de serveis + workflow de desplegament bàsic.
+- Les 23 proves d'integració.
 
 ## 5. Pla per blocs
 
@@ -80,28 +87,31 @@ Ordre pensat per risc i per pes a la rúbrica.
 3. RAD-4: `FOR UPDATE` a la ronda en respondre i comprovació d'`estat` a l'alta per REST.
 4. Endpoint de classificació amb `JOIN`/`SUM`/`GROUP BY` i `distancia` a `ROUND_RESULTS`.
 5. Flux de joc: missatge `CLOSE_ROUND` per a l'amfitrió i temps límit configurable.
+6. Reprendre la reversió: token privat de reconnexió (o almenys `router.beforeEach` +
+   `restaurarSession()`), traspàs d'amfitrió en desconnectar i `ON DELETE CASCADE` de
+   `RESPUESTA` → `PARTICIPANTS` perquè baixar un participant no falli.
 
 ### Bloc B — RAD-1 i neteja
 
-6. `CHECK` a l'esquema, reanomenar a `schema.sql`/`dades-inicials.sql`, eliminar
+7. `CHECK` a l'esquema, reanomenar a `schema.sql`/`dades-inicials.sql`, eliminar
    `datos_prueba.sql`, `script_BBDD.sql`, `backend/`, `utils/db.js`, `utils/errors.js`,
    `diagnostic.js` i la plantilla Vue sobrera.
-7. Proves noves per als punts 1–5.
+8. Proves noves per als punts 1–6.
 
 ### Bloc C — Gestor de microserveis (M9)
 
-8. Password, start/stop/restart, endpoint de logs i alertes d'error; vista d'administració Vue.
-9. Si hi ha temps, extreure un segon servei semàntic (per exemple `questions-service`).
+9. Password, start/stop/restart, endpoint de logs i alertes d'error; vista d'administració Vue.
+10. Si hi ha temps, extreure un segon servei semàntic (per exemple `questions-service`).
 
 ### Bloc D — Clients
 
-10. Electron: wrapper, finestra, títol, icona i executable reutilitzant `frontend/`.
-11. Unity: projecte UI Toolkit (UXML/USS, `UnityWebRequest`, client WS, cinc pantalles).
+11. Electron: wrapper, finestra, títol, icona i executable reutilitzant `frontend/`.
+12. Unity: projecte UI Toolkit (UXML/USS, `UnityWebRequest`, client WS, cinc pantalles).
     No es pot compilar ni provar des d'aquest entorn: cal validar-ho a Unity Hub.
 
 ### Bloc E — Documentació i entrega
 
-12. Mantenir `docs/` i `doc/README.md`, actualitzar el README, afegir tests al CI i fer
+13. Mantenir `docs/` i `doc/README.md`, actualitzar el README, afegir tests al CI i fer
     commits per bloc.
 
 ## 6. Verificació
@@ -114,7 +124,7 @@ cd game-service
 API_BASE_TEST=http://localhost:5173 \
 WS_URL_TEST=ws://localhost:5173/ws \
 MANAGER_VIA_NGINX=http://localhost:5173/manager \
-npm test                                          # 29/29
+npm test                                          # 23/23
 
 git diff --check
 ```

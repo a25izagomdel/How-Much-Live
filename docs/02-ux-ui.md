@@ -13,7 +13,7 @@
       [Crear sala]                        [Unir-se]
              |                                  |
              v                                  v
-   POST /api/rooms  ---- codi + token ---->  JOIN_ROOM
+   POST /api/rooms  ---- codi + id_participant ---->  JOIN_ROOM
              |                                  |
              +----------------+-----------------+
                               v
@@ -78,14 +78,14 @@ directament. Estat actual:
 
 ```js
 // sessió i connexió
-playerId, id_participant, rejoin_token, nom, role
+playerId, id_participant, nom, role
 estat_connexio            // socket obert
-error, errorSeq            // errorSeq permet que dos errors iguals es vegin
+error                     // darrer error del servidor
 
 // partida i sala
 partida                    // { codi_partida, estat, role, ... }
 jugadores, persones        // llista del lobby
-configuracio               // categoria, nombre de rondes
+configuracio               // tema i nombre de rondes
 
 // ronda
 preguntaActual             // { enunciat, minimo, maximo, unitat }
@@ -105,10 +105,11 @@ Regles:
 
 - Les accions que necessiten el servidor (`crearSala`, `unirseSala`) fan HTTP; la resta viatgen
   pel WebSocket.
-- `restaurarSession()` es crida des del `router.beforeEach` de `router/index.js` perquè un F5
-  enmig de partida reconstrueixi la sessió amb `id_participant` + `token`.
-- El token es desa a `localStorage` amb clau per sala i nom; no s'inclou mai a l'estat que es
-  pinta.
+- La sessió es desa a `sessionStorage` (`codi_partida`, `nom`, `id_participant`).
+  `restaurarSession()` existeix, però **cap `router.beforeEach` la crida**: un F5 enmig de
+  partida no reconstrueix la sessió. Tornar-ho a connectar és al bloc A de
+  `00-auditoria-i-pla.md`.
+- No hi ha `rejoin_token`: el servidor identifica el jugador només per `id_participant`.
 
 ## 4. Unity + UI Toolkit
 

@@ -11,17 +11,17 @@ the file you edit.
 
 - The microservices refactor is already applied on `develop`: `backend/` was replaced by
   `game-service/`, and `service-manager/` adds the service registry.
-- Current work (reconnection/host-transfer/points fixes, hardened migration, 29-test suite) is
-  committed on `develop` (`9f674c0`). Pushing `main` triggers the deploy workflow, which now applies
-  `database/migrations/*.sql` before restarting the stack.
+- The functional and infrastructure work committed on 13 November was **reverted** on 15 November
+  (`86cce07`): `develop` is back to the code and schema of `71d0bb2` (Merge PR #3), plus the
+  documentation in `docs/`. Reconnection with a private token, host transfer, the DB check in
+  `/health`, automatic migrations and the enlarged test suite are gone. State of truth:
+  `docs/00-auditoria-i-pla.md`.
 - `docs/` holds the project deliverables (vision, UX/UI, architecture and protocol, data access,
   backlog) plus the audit and roadmap in `docs/00-auditoria-i-pla.md`. `doc/` holds older
   operational docs (Docker guide, service-manager notes, Penpot wireframes, DB screenshots).
-- `.github/workflows/deploy.yml` is the only CI: on push to `main` it SSHes to the server, runs
-  `git pull --ff-only`, `docker compose build`, stops the game service (plus the legacy
-  `node_container` on the first microservices deploy), applies `scripts/db-migrate.sh`, brings
-  the stack up with `--remove-orphans` and runs `scripts/healthcheck.sh`. It does not run the
-  test suite.
+- `.github/workflows/deploy.yml` is the only CI: on push to `main` it SSHes to the server and runs
+  `git pull origin main && docker-compose up -d --build`. It applies no migrations and does not run
+  the test suite.
 
 | Path | Role / entrypoint |
 |---|---|
@@ -29,7 +29,6 @@ the file you edit.
 | `game-service/` | Realtime game API + WS server. Entrypoint `src/server.js`, HTTP routes in `src/routes.js`, game flow in `src/websockets.js`. CommonJS. |
 | `service-manager/` | In-memory service registry + health checks. Entrypoint `src/index.js`, HTTP on port 4000. CommonJS. **Registry only**: no auth, no start/stop, no logs, no error alerts. |
 | `database/` | MySQL schema, seed data and migrations. `init.sql` is the source of truth. |
-| `scripts/` | `db-migrate.sh` (applies `database/migrations/*.sql`) and `healthcheck.sh`; used by the deploy workflow. |
 | `docs/` | Kick-off deliverables and project audit/roadmap. |
 | `doc/` | Pre-existing operational docs, Penpot wireframes and DB diagrams. |
 | `unity/` | **Absent.** Unity + UI Toolkit client (UXML/USS, `UnityWebRequest`, WS). Mandatory. |
@@ -54,13 +53,9 @@ DB_HOST=127.0.0.1 DB_PORT=3306 DB_NAME=HowMuch DB_USER=node_user DB_PASSWORD=nod
 # Service registry
 cd service-manager && npm start   # PORT defaults to 4000
 
-# Deploy helpers (run from the repo root, against the local Compose stack)
-./scripts/db-migrate.sh    # applies database/migrations/*.sql; must stay idempotent
-./scripts/healthcheck.sh   # waits up to 60 s for game-service /health
-
 # Integration tests (need MySQL + the running stack)
 cd game-service
-npm test    # 29 tests; defaults to API_BASE_TEST=http://localhost:8080
+npm test    # 23 tests; defaults to API_BASE_TEST=http://localhost:8080
 # If :8080 is not serving, use the Vite proxy:
 API_BASE_TEST=http://localhost:5173 WS_URL_TEST=ws://localhost:5173/ws \
 MANAGER_VIA_NGINX=http://localhost:5173/manager npm test
@@ -89,15 +84,16 @@ docker exec -i xampp_container2 /opt/lampp/bin/mysql -u root < database/init.sql
   constraints), categories, and 15 seed questions.
 - `.env_example` matches `init.sql` (`HowMuch` / `node_user` / `node_pass`, `NODE_ENV=production`).
   Never commit `.env`.
-- `database/init.sql` only runs on a fresh volume. For an existing `xampp_mysql`, apply
-  `database/migrations/2026-11-13_rejoin_token_cascade.sql` once to add `PARTICIPANTS.rejoin_token`
-  and the `RESPUESTA.id_participant ON DELETE CASCADE` FK. The migration is idempotent, aborts on
-  orphan answers before dropping the FK, and documents a backup step.
+- `database/init.sql` only runs on a fresh volume; a running `xampp_mysql` never re-reads it. No
+  migration is pending after the revert: a volume that was already migrated on 13 November needs
+  `database/migrations/2026-11-15_rollback_rejoin_token.sql` **once**, run by hand. It drops
+  `PARTICIPANTS.rejoin_token` and its unique index and restores `RESPUESTA.id_participant` to
+  `RESTRICT`; it is idempotent.
 - `DB_HOST=xampp_container` inside Compose; `DB_HOST=127.0.0.1` when running `game-service` on the
   host (MySQL is published on `127.0.0.1:3306`).
-- Ignore `database/datos_prueba.sql` (stale columns `num_ronda_total`, `num_ronda`, no
-  `rejoin_token`) and `database/script_BBDD.sql` (older duplicate schema). Only `init.sql` +
-  `migrations/` are runnable.
+- Ignore `database/datos_prueba.sql` (stale columns `num_ronda_total`, `num_ronda`) and
+  `database/script_BBDD.sql` (older duplicate schema). Only `init.sql` is runnable; `migrations/`
+  holds manual, historical scripts.
 - `database/preguntas.sql` (main-only commit `e149c1d`) is an **optional** seed of 70 extra
   questions (IDs 16–85, no General category). It uses `INSERT IGNORE` and is not applied by the
   deploy; run it by hand only if you want those questions.
@@ -115,12 +111,13 @@ docker exec -i xampp_container2 /opt/lampp/bin/mysql -u root < database/init.sql
   create/join/round-open/answer/round-close. Rooms disappear when the last socket leaves, and all
   state is lost if the process restarts.
 - `POST /api/rooms` atomically creates `PARTIDA` + `RONDA` rows + host `PARTICIPANT`, returning a
-  4-character `codi_partida`, the host `id_participant`, and a private `token`. Rejoining requires
-  `id_participant` **and** `token`; joining by name only creates a new participant while the room is
-  `esperant`. Max players and unique `(codi_partida, nom)` / `rejoin_token` are enforced in the
-  DB/service layer.
-- If the host disconnects, the next connected player inherits the role (also mid-game). A host that
-  reconnects with its token gets `player`, not `host`, because the role already moved.
+  4-character `codi_partida` and the host `id_participant`. `JOIN_ROOM` with an `id_participant`
+  reconnects that participant; joining with a name reuses the row with the same
+  `(codi_partida, nom)` or creates a new participant while the room is `esperant`. There is **no**
+  private token: knowing an `id_participant` is enough to impersonate a player.
+- If the host disconnects, the room keeps `hostParticipantId` but nobody holds the host role. The
+  remaining players can still answer, but no new round can be started and the room is stuck. There
+  is no host transfer (it was part of the reverted work).
 - Each room selects questions without repetition: `partida.service.js` fetches the category's
   question IDs, shuffles them, and fails with HTTP 400 if the category has fewer questions than
   requested rounds.
@@ -141,9 +138,10 @@ docker exec -i xampp_container2 /opt/lampp/bin/mysql -u root < database/init.sql
   `frontend/vite.config.js` from `game-service:3000` to `localhost:3000` (and `service-manager:4000`
   to `localhost:4000`).
 - Navigation is event-driven: watchers in `LobbyView`, `QuestionView`, and `ResultsView` change
-  routes when `preguntaActual` / `resultadosRonda` change. A `router.beforeEach` guard calls
-  `restaurarSession()` for non-home routes, so F5 mid-game reconnects using the stored token.
-  Refreshing still loses the socket if the process restarted, because rooms are in memory.
+  routes when `preguntaActual` / `resultadosRonda` change. `restaurarSession()` exists in the store
+  but **nothing calls it**: there is no `router.beforeEach`, so F5 mid-game loses the player even
+  though the server would accept a rejoin with the stored `id_participant`. Refreshing also loses
+  the socket if the process restarted, because rooms are in memory.
 - `service-manager` exposes `POST /services/register`, `GET /services`, `GET /services/:name`,
   `DELETE /services/:name`, and `GET /health`. `game-service` registers on startup if
   `SERVICE_MANAGER_URL` is set and advertises `http://game-service:<port>`.
@@ -184,9 +182,11 @@ Do not claim any of the ❌ rows exists. Source of truth: `docs/00-auditoria-i-p
    memory, so finished games cannot be queried without a live room.
 6. **No `CHECK` constraints** (`num_rondas > 0`, `minimo <= maximo`, `posicio >= 0`, …).
 7. **Manager is not the M9 tool** (no password, start/stop, logs, alerts).
-8. **The 29 tests do not run in CI.** They need MySQL and both services, so the deploy workflow
-   only verifies `/health` (which now includes a DB `SELECT 1`). A regression outside that surface
-   can reach production unnoticed.
+8. **The 23 tests do not run in CI.** They need MySQL and both services, and the deploy workflow
+   does not even hit `/health`; a regression can reach production unnoticed.
+9. **No reconnection token.** Any client that knows an `id_participant` can rejoin as that
+   participant, and the frontend never calls `restaurarSession()`, so F5 mid-game drops the player.
+10. **No host transfer.** If the host disconnects the room can no longer open rounds.
 
 ## Conventions
 
@@ -196,9 +196,10 @@ Do not claim any of the ❌ rows exists. Source of truth: `docs/00-auditoria-i-p
   enum strings are part of the API/SQL contract — do not "fix" or rename them.
 - Services throw `AppError(status, message)`; `utils/http-error.js` also maps MySQL error codes to
   HTTP statuses. Controllers are static classes.
-- **Never log full WebSocket messages.** `JOIN_ROOM` carries the private `rejoin_token`; log only
-  `type`, `codi_partida`, and `id_participant` (see `websockets.js`).
-- Tests: `game-service/tests/microservices.test.js` (29 integration tests, `npm test`) is the only
+- **Never log full WebSocket messages.** `JOIN_ROOM` carries `id_participant`, which is enough to
+  impersonate a player now that there is no token; log only `type`, `codi_partida`, and
+  `id_participant` (see `websockets.js`).
+- Tests: `game-service/tests/microservices.test.js` (23 integration tests, `npm test`) is the only
   suite; there is no linter, formatter, or typecheck config. Verify frontend changes with
   `npm run build`, service modules with `node --check <file>` or
   `node -e "require('./src/routes.js')"`. Full game verification needs MySQL, both services, and
@@ -213,13 +214,14 @@ Do not claim any of the ❌ rows exists. Source of truth: `docs/00-auditoria-i-p
   and Entertainment currently have only one question each; General has 15.
 - `/api/preguntes` is static `src/data/questions.json`; rounds still read `PREGUNTA` rows from
   MySQL. Update `database/init.sql` for playable questions.
-- The `RESPUESTA.id_participant` FK is `ON DELETE CASCADE`, so deleting a participant removes their
-  answers. The frontend deletes the participant only when leaving the lobby, not when leaving the
-  final results screen.
+- The `RESPUESTA.id_participant` FK is `RESTRICT` (no cascade), so `DELETE /api/participants/:id`
+  fails once that participant has answered something. The frontend calls that DELETE when leaving
+  the lobby, not on the final results screen.
 - Dockerfiles use `npm install` (not `npm ci`), so fresh clones build without committed lockfiles.
-- Deploying `main` applies every file in `database/migrations/` automatically, so **new migrations
-  must be idempotent**. `init.sql` only runs on a fresh volume; a running XAMPP container never
-  re-reads it. The deployment runbook (reset, rollback, demo stack) is `docs/06-desplegament-i-operacions.md`.
+- Migrations are **manual**: nothing in CI applies `database/migrations/`. Anything added there must
+  be idempotent and is run by hand (`docker exec -i xampp_container2 ...`). `init.sql` only runs on a
+  fresh volume; a running XAMPP container never re-reads it. The deployment runbook (reset,
+  rollback, demo stack) is `docs/06-desplegament-i-operacions.md`.
 - `service-manager/dockerfile` is lowercase; Compose names it explicitly via `dockerfile: dockerfile`.
 - Leftovers still tracked/present: empty `backend/`, `prueba/`, `game-service/src/utils/db.js`,
   `game-service/src/utils/errors.js`, `game-service/src/diagnostic.js`, and unused Vue starter

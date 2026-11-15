@@ -7,17 +7,12 @@ export default {
     strictPort: true,
     proxy: {
       '/api': {
-        target: 'http://game-service:3000',
+        target: 'http://backend:3000',
         changeOrigin: true
       },
       '/ws': {
-        target: 'ws://game-service:3000',
+        target: 'ws://backend:3000',
         ws: true
-      },
-      '/manager': {
-        target: 'http://service-manager:4000',
-        changeOrigin: true,
-        rewrite: (path) => path.replace(/^\/manager/, '')
       }
     }
   }
