@@ -196,9 +196,12 @@ npm start
    ```
 
 **Desplegament automàtic.** Un `push` a `main` dispara `.github/workflows/deploy.yml`, que
-entra per SSH i executa `git pull origin main && docker-compose up -d --build`. El workflow **no**
-aplica migracions ni comprova la salut: les migracions de `database/migrations/` es llancen a mà i,
-si en afegeixes, han de ser **idempotents**. Detalls, rollback i recreació de la BD a
+entra per SSH i executa
+`git pull origin main && sh scripts/db-compat.sh && docker-compose up -d --build`.
+`db-compat.sh` és l'única migració automàtica: fa nullable el `PARTICIPANTS.rejoin_token` residual
+(el codi actual no l'omple i, amb la columna `NOT NULL`, no es podria crear ni entrar a cap sala).
+La resta de migracions de `database/migrations/` es llancen a mà i han de ser **idempotents**.
+El workflow **no** comprova la salut ni executa proves. Detalls, rollback i recreació de la BD a
 [`docs/06-desplegament-i-operacions.md`](docs/06-desplegament-i-operacions.md).
 
 **Adreces en producció:** frontend i entrypoint únic a `http://localhost:8080`, gestor de microserveis a `http://127.0.0.1:4000`, MySQL a `127.0.0.1:3306`, panell XAMPP a `http://localhost:8081`. El servei de joc no publica el port 3000: només hi arriba nginx.

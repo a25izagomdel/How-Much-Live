@@ -60,8 +60,11 @@ Pendent (RAD-1): afegir `CHECK` (`num_rondas > 0`, `num_participants > 0`,
 (`schema.sql`) de les dades inicials (`dades-inicials.sql`).
 
 El 13/11 es va afegir `PARTICIPANTS.rejoin_token` i `ON DELETE CASCADE` a la FK de `RESPUESTA`;
-la reversió del 15/11 ho va desfer amb `database/migrations/2026-11-15_rollback_rejoin_token.sql`.
-Aquest script és manual i idempotent: només cal en volums que ja s'haguessin migrat.
+la reversió del 15/11 ho va desfer amb `database/migrations/2026-11-15_rollback_rejoin_token.sql`
+(manual i idempotent, només cal en volums que ja s'haguessin migrat). Com que el codi actual no omple
+`rejoin_token`, el desplegament aplica abans `2026-11-15_compat_rejoin_token_nullable.sql` (via
+`scripts/db-compat.sh`): així la columna residual no trenca les altes de participants encara que el
+rollback no s'hagi llançat.
 
 ## 3. Què es desa i què viu en memòria
 

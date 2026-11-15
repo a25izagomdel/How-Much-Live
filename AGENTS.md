@@ -20,8 +20,10 @@ the file you edit.
   backlog) plus the audit and roadmap in `docs/00-auditoria-i-pla.md`. `doc/` holds older
   operational docs (Docker guide, service-manager notes, Penpot wireframes, DB screenshots).
 - `.github/workflows/deploy.yml` is the only CI: on push to `main` it SSHes to the server and runs
-  `git pull origin main && docker-compose up -d --build`. It applies no migrations and does not run
-  the test suite.
+  `git pull origin main && sh scripts/db-compat.sh && docker-compose up -d --build`.
+  `db-compat.sh` is the single exception to "migrations are manual": it only makes
+  `PARTICIPANTS.rejoin_token` nullable, so the post-revert code can insert participants on a volume
+  migrated on 13 November. It applies nothing else and runs no tests.
 
 | Path | Role / entrypoint |
 |---|---|
@@ -29,6 +31,7 @@ the file you edit.
 | `game-service/` | Realtime game API + WS server. Entrypoint `src/server.js`, HTTP routes in `src/routes.js`, game flow in `src/websockets.js`. CommonJS. |
 | `service-manager/` | In-memory service registry + health checks. Entrypoint `src/index.js`, HTTP on port 4000. CommonJS. **Registry only**: no auth, no start/stop, no logs, no error alerts. |
 | `database/` | MySQL schema, seed data and migrations. `init.sql` is the source of truth. |
+| `scripts/` | `db-compat.sh`, run by the deploy workflow: makes the leftover `PARTICIPANTS.rejoin_token` nullable before rebuilding the stack. |
 | `docs/` | Kick-off deliverables and project audit/roadmap. |
 | `doc/` | Pre-existing operational docs, Penpot wireframes and DB diagrams. |
 | `unity/` | **Absent.** Unity + UI Toolkit client (UXML/USS, `UnityWebRequest`, WS). Mandatory. |
@@ -218,10 +221,11 @@ Do not claim any of the ❌ rows exists. Source of truth: `docs/00-auditoria-i-p
   fails once that participant has answered something. The frontend calls that DELETE when leaving
   the lobby, not on the final results screen.
 - Dockerfiles use `npm install` (not `npm ci`), so fresh clones build without committed lockfiles.
-- Migrations are **manual**: nothing in CI applies `database/migrations/`. Anything added there must
-  be idempotent and is run by hand (`docker exec -i xampp_container2 ...`). `init.sql` only runs on a
-  fresh volume; a running XAMPP container never re-reads it. The deployment runbook (reset,
-  rollback, demo stack) is `docs/06-desplegament-i-operacions.md`.
+- Migrations are **manual** (`docker exec -i xampp_container2 ...`), with one exception:
+  `scripts/db-compat.sh` runs on every deploy and makes `PARTICIPANTS.rejoin_token` nullable if the
+  volume still has it as `NOT NULL`. Anything added to `database/migrations/` must be idempotent
+  anyway. `init.sql` only runs on a fresh volume; a running XAMPP container never re-reads it. The
+  deployment runbook (reset, rollback, demo stack) is `docs/06-desplegament-i-operacions.md`.
 - `service-manager/dockerfile` is lowercase; Compose names it explicitly via `dockerfile: dockerfile`.
 - Leftovers still tracked/present: empty `backend/`, `prueba/`, `game-service/src/utils/db.js`,
   `game-service/src/utils/errors.js`, `game-service/src/diagnostic.js`, and unused Vue starter
