@@ -15,8 +15,9 @@ buits funcionals al flux de joc.
 
 > **Nota de reversió (15/11/2026).** Els canvis funcionals i d'infra del 13 de novembre es van
 > revertir perquè el joc no acabava de funcionar: reconnexió amb token privat, traspàs d'amfitrió,
-> comprovació de BD a `/health`, migracions automàtiques i la suite de proves ampliada. Aquest
-> document descriu el codi **posterior** a la reversió.
+> comprovació de BD a `/health`, migracions automàtiques (només se n'ha conservat el pas de
+> compatibilitat de `scripts/db-compat.sh`) i la suite de proves ampliada. Aquest document descriu
+> el codi **posterior** a la reversió.
 
 ## 2. Matriu de compliment
 
@@ -64,8 +65,9 @@ Llegenda: ✅ complert · 🟡 parcial · ❌ absent.
    de cap lloc (el `router.beforeEach` es va revertir): un F5 enmig de partida expulsa el jugador.
 9. **Sense traspàs d'amfitrió.** Si l'amfitrió es desconnecta, la sala conserva `hostParticipantId`
    però ningú no pot obrir la ronda següent; la partida queda encallada.
-10. **Sense migracions automàtiques ni proves al CI.** El desplegament fa `git pull` +
-   `docker compose up -d --build` i prou. Les 23 proves s'han de llançar a mà.
+10. **Sense migracions automàtiques ni proves al CI.** El desplegament fa `git pull`, aplica només
+   el pas de compatibilitat (`scripts/db-compat.sh`) i `docker compose up -d --build`. Les 23
+   proves s'han de llançar a mà.
 
 ## 4. El que ja està bé i no s'ha de refer
 
