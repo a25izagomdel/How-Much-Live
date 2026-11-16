@@ -1,5 +1,5 @@
 <script setup>
-import { ref, onMounted } from 'vue'
+import { ref, computed, watch, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { useGameStore } from '../stores/game'
 import { API_BASE } from '../config'
@@ -15,7 +15,30 @@ const mostrarCrear = ref(false)
 const categories = ref([])
 const idCategoria = ref(8) // General
 const numRondas = ref(5)
-const rondesOptions = [5, 10, 15, 20]
+const rondesDisponibles = [1, 3, 5, 10, 15, 20]
+
+// Només s'ofereixen combinacions que la categoria pot cobrir sense repetir preguntes.
+const numPreguntesCategoria = computed(() => {
+  const categoria = categories.value.find(c => c.id_categoria === idCategoria.value)
+  return categoria?.num_preguntas ?? null
+})
+
+const rondesOptions = computed(() => {
+  const maxim = numPreguntesCategoria.value
+  if (maxim === null || maxim <= 0) return rondesDisponibles
+
+  const opcions = rondesDisponibles.filter(n => n <= maxim)
+  // Si la categoria té un nombre de preguntes que no és a la llista,
+  // s'afegeix com a opció màxima per aprofitar-les totes.
+  if (maxim <= 20 && !opcions.includes(maxim)) opcions.push(maxim)
+  return opcions
+})
+
+watch([idCategoria, rondesOptions], () => {
+  if (!rondesOptions.value.includes(numRondas.value)) {
+    numRondas.value = rondesOptions.value[rondesOptions.value.length - 1]
+  }
+})
 
 onMounted(async () => {
   try {

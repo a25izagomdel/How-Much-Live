@@ -33,7 +33,7 @@ L'abast del projecte inclou **dues aplicacions client** (Unity amb UI Toolkit i 
 | Base de dades | 🟡 Esquema operatiu; falten restriccions `CHECK`, RAD-2 (Sequelize) i RAD-5 (importació/exportació) |
 | Desplegament Docker + Nginx | 🟡 Funciona en local; URL de producció pendent i el CI no executa proves |
 | Documentació tècnica | 🟡 En curs a [`docs/`](docs/) i [`doc/`](doc/) |
-| Proves | 🟡 23 proves d'integració superades (cal el stack en marxa); sense proves unitàries ni CI de tests |
+| Proves | 🟡 25 proves d'integració superades (cal el stack en marxa); sense proves unitàries ni CI de tests |
 
 ### 3.1. Compliment de l'enunciat
 
@@ -86,7 +86,7 @@ Proves d'integració (cal el stack en marxa i MySQL):
 
 ```bash
 cd game-service
-npm test    # 23 proves de gestor + API HTTP + WebSocket
+npm test    # 25 proves de gestor + API HTTP + WebSocket
 ```
 
 Per defecte apunten a `http://localhost:8080`. Si el stack de desenvolupament no publica el 8080, sobreescriu-los:
@@ -257,7 +257,7 @@ tr1-dam-equip2/
 ├── game-service/         # API HTTP + WebSocket (Express, ws)
 │   ├── Dockerfile
 │   ├── Dockerfile.dev
-│   └── tests/            # 23 proves d'integració (npm test)
+│   └── tests/            # 25 proves d'integració (npm test)
 ├── service-manager/      # Registre de microserveis (Express)
 │   └── dockerfile
 ├── frontend/             # Client web Vue 3 + Vite + Vuetify + Pinia

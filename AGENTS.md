@@ -58,7 +58,7 @@ cd service-manager && npm start   # PORT defaults to 4000
 
 # Integration tests (need MySQL + the running stack)
 cd game-service
-npm test    # 23 tests; defaults to API_BASE_TEST=http://localhost:8080
+npm test    # 25 tests; defaults to API_BASE_TEST=http://localhost:8080
 # If :8080 is not serving, use the Vite proxy:
 API_BASE_TEST=http://localhost:5173 WS_URL_TEST=ws://localhost:5173/ws \
 MANAGER_VIA_NGINX=http://localhost:5173/manager npm test
@@ -185,7 +185,7 @@ Do not claim any of the ❌ rows exists. Source of truth: `docs/00-auditoria-i-p
    memory, so finished games cannot be queried without a live room.
 6. **No `CHECK` constraints** (`num_rondas > 0`, `minimo <= maximo`, `posicio >= 0`, …).
 7. **Manager is not the M9 tool** (no password, start/stop, logs, alerts).
-8. **The 23 tests do not run in CI.** They need MySQL and both services, and the deploy workflow
+8. **The 25 tests do not run in CI.** They need MySQL and both services, and the deploy workflow
    does not even hit `/health`; a regression can reach production unnoticed.
 9. **No reconnection token.** Any client that knows an `id_participant` can rejoin as that
    participant, and the frontend never calls `restaurarSession()`, so F5 mid-game drops the player.
@@ -202,7 +202,7 @@ Do not claim any of the ❌ rows exists. Source of truth: `docs/00-auditoria-i-p
 - **Never log full WebSocket messages.** `JOIN_ROOM` carries `id_participant`, which is enough to
   impersonate a player now that there is no token; log only `type`, `codi_partida`, and
   `id_participant` (see `websockets.js`).
-- Tests: `game-service/tests/microservices.test.js` (23 integration tests, `npm test`) is the only
+- Tests: `game-service/tests/microservices.test.js` (25 integration tests, `npm test`) is the only
   suite; there is no linter, formatter, or typecheck config. Verify frontend changes with
   `npm run build`, service modules with `node --check <file>` or
   `node -e "require('./src/routes.js')"`. Full game verification needs MySQL, both services, and

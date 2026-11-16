@@ -8,7 +8,7 @@ agradaria tenir, sinó el que hi ha. Les afirmacions es poden contrastar amb l'a
 ## 1. Veredicte
 
 El **MVP web està sòlid**: crear sala, entrar-hi, lobby, rondes, votació en temps real,
-resultats, classificació, Docker + Nginx i una suite d'integració de 23 proves. Però respecte a
+resultats, classificació, Docker + Nginx i una suite d'integració de 25 proves. Però respecte a
 l'abast obligatori falta **aproximadament la meitat**, i no és cosmètica: Unity, Electron, RAD-2
 (Sequelize), RAD-5 (fitxers) i l'eina de gestió de microserveis (M9) no existeixen; a més hi ha
 buits funcionals al flux de joc.
@@ -38,7 +38,7 @@ buits funcionals al flux de joc.
 | **RAD-6 — Capa de dades** | ✅ | `routes → controllers → services → repositories`, `AppError`, errors MySQL traduïts. Restes mortes: `utils/db.js`, `utils/errors.js`, `diagnostic.js`, `backend/`. |
 | **Docker + Nginx + desplegament** | 🟡 | `docker-compose.yml`, `frontend/nginx.conf`, healthchecks i `.github/workflows/deploy.yml`. Sense tests al CI i URL de producció pendent al README. |
 | **Documentació kick-off** | ✅ | Aquest `docs/` conté visió, UX/UI, arquitectura i protocol, accés a dades, backlog i auditoria; `doc/` té les guies operatives. |
-| **Proves** | 🟡 | 23 proves d'integració a `game-service/tests/microservices.test.js`. No n'hi ha d'unitàries ni al CI. |
+| **Proves** | 🟡 | 25 proves d'integració a `game-service/tests/microservices.test.js`. No n'hi ha d'unitàries ni al CI. |
 
 Llegenda: ✅ complert · 🟡 parcial · ❌ absent.
 
@@ -66,7 +66,7 @@ Llegenda: ✅ complert · 🟡 parcial · ❌ absent.
 9. **Sense traspàs d'amfitrió.** Si l'amfitrió es desconnecta, la sala conserva `hostParticipantId`
    però ningú no pot obrir la ronda següent; la partida queda encallada.
 10. **Sense migracions automàtiques ni proves al CI.** El desplegament fa `git pull`, aplica només
-   el pas de compatibilitat (`scripts/db-compat.sh`) i `docker compose up -d --build`. Les 23
+   el pas de compatibilitat (`scripts/db-compat.sh`) i `docker compose up -d --build`. Les 25
    proves s'han de llançar a mà.
 
 ## 4. El que ja està bé i no s'ha de refer
@@ -74,7 +74,7 @@ Llegenda: ✅ complert · 🟡 parcial · ❌ absent.
 - Preguntes sense repetició per partida i rebuig de categories amb menys preguntes que rondes.
 - Capes del backend, pool únic, `AppError`, `enviarError` i transaccions on ja hi són.
 - Docker Compose + Nginx + registre/salut de serveis + workflow de desplegament bàsic.
-- Les 23 proves d'integració.
+- Les 25 proves d'integració.
 
 ## 5. Pla per blocs
 
@@ -126,7 +126,7 @@ cd game-service
 API_BASE_TEST=http://localhost:5173 \
 WS_URL_TEST=ws://localhost:5173/ws \
 MANAGER_VIA_NGINX=http://localhost:5173/manager \
-npm test                                          # 23/23
+npm test                                          # 25/25
 
 git diff --check
 ```
