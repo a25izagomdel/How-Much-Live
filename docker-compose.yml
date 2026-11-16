@@ -90,16 +90,36 @@ services:
     container_name: vue_frontend
     restart: unless-stopped
     ports:
-      - "80:80"
+      - "8080:80"
     depends_on:
       - game-service
       - service-manager
     networks:
       - backend_network
 
+  reverse-proxy:
+    image: caddy:2-alpine
+    container_name: howmuch_proxy
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      - frontend
+    networks:
+      - backend_network
+
 volumes:
   xampp_mysql:
     name: xampp_mysql
+  caddy_data:
+    name: howmuch_caddy_data
+  caddy_config:
+    name: howmuch_caddy_config
 
 networks:
   backend_network:
