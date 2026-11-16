@@ -303,6 +303,50 @@ button {
   max-width: 250px;
 }
 
+/* Contenedor del título y contador */
+.contenidor-titol {
+  position: relative;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  width: 100%;
+}
+
+/* Título principal */
+.titol {
+  text-align: center;
+}
+
+/* Contador de rondas */
+.contador-ronda {
+  position: absolute;
+  left: calc(50% + 250px);
+
+  color: #c9a04f;
+  font-family: Georgia, serif;
+  font-size: 17px;
+  font-weight: bold;
+  letter-spacing: 3px;
+
+  border: 1px solid #c9a04f;
+  border-radius: 20px;
+  padding: 9px 16px;
+
+  white-space: nowrap;
+}
+
+/* Adaptación a pantallas pequeñas */
+@media (max-width: 850px) {
+  .contenidor-titol {
+    flex-direction: column;
+    gap: 12px;
+  }
+
+  .contador-ronda {
+    position: static;
+  }
+}
+
 /* Leaderboard */
 .fila { display: flex; align-items: center; gap: 12px; }
 .tarjeta { flex: 1; display: flex; align-items: center; justify-content: space-between; }

@@ -59,8 +59,16 @@ const respondre = () => {
       {{ game.partida.codi_partida || 'XXXXX' }}
     </div>
 
-    <!-- Títol principal -->
-    <h1 class="titol">HOW MUCH LIVE</h1>
+    <!-- Título y contador de rondas -->
+    <div class="contenidor-titol">
+
+      <h1 class="titol">HOW MUCH LIVE</h1>
+
+      <div v-if="game.partida.ronda > 0" class="contador-ronda">
+        RONDA {{ game.partida.ronda }} / {{ game.configuracio.numQuestions }}
+      </div>
+
+    </div>
 
     <!-- Targeta central de la pregunta -->
     <div class="targeta-pregunta">
