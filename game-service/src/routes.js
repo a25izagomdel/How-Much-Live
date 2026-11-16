@@ -126,10 +126,30 @@ function createRouter(rooms) {
 
   router.get("/categoria", async (req, res) => {
     try {
+      // num_preguntas indica quantes rondes pot demanar l'amfitrió com a màxim.
       const categories = await consulta(
-        "SELECT id_categoria, nom_categoria FROM CATEGORIA ORDER BY id_categoria"
+        `SELECT c.id_categoria, c.nom_categoria,
+                COUNT(p.id_pregunta) AS num_preguntas
+         FROM CATEGORIA c
+         LEFT JOIN PREGUNTA p ON p.id_categoria = c.id_categoria
+         GROUP BY c.id_categoria, c.nom_categoria
+         ORDER BY c.id_categoria`
       );
-      res.json(categories);
+
+      // La categoria General és un comodí: pot fer servir qualsevol pregunta.
+      const [{ total }] = await consulta(
+        "SELECT COUNT(*) AS total FROM PREGUNTA"
+      );
+
+      res.json(
+        categories.map((categoria) => ({
+          ...categoria,
+          num_preguntas:
+            categoria.id_categoria === CATEGORIA_GENERAL
+              ? Number(total)
+              : Number(categoria.num_preguntas),
+        }))
+      );
     } catch (error) {
       enviarError(res, error);
     }

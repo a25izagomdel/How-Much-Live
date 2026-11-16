@@ -301,6 +301,39 @@ async function main() {
     assert.equal(sala.partida.rondes.length, 2);
   });
 
+  await test('POST /api/rooms no repite preguntas en una partida', async () => {
+    const categorias = await http('GET', `${API}/api/categoria`);
+    const general = categorias.body.find((c) => c.id_categoria === 8);
+    const rondes = Math.min(5, general.num_preguntas);
+
+    const res = await http('POST', `${API}/api/rooms`, {
+      nom: 'api-dedupe',
+      id_categoria: 8,
+      num_rondas: rondes,
+      num_participants: 5
+    });
+
+    assert.equal(res.status, 201);
+    const ids = res.body.partida.rondes.map((ronda) => ronda.id_pregunta);
+    assert.equal(ids.length, rondes);
+    assert.equal(new Set(ids).size, rondes, 'les preguntes no es poden repetir');
+  });
+
+  await test('POST /api/rooms sin preguntas suficientes → 400', async () => {
+    const categorias = await http('GET', `${API}/api/categoria`);
+    const general = categorias.body.find((c) => c.id_categoria === 8);
+
+    const res = await http('POST', `${API}/api/rooms`, {
+      nom: 'api-too-many',
+      id_categoria: 8,
+      num_rondas: general.num_preguntas + 1,
+      num_participants: 5
+    });
+
+    assert.equal(res.status, 400);
+    assert.ok(res.body.error);
+  });
+
   await test('GET /api/rooms/:id existe y desconocida → 404', async () => {
     const sala = await crearSala('api-room-get', 1);
 

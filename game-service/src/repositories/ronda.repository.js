@@ -39,24 +39,22 @@ class RondaRepository {
         return rows[0] || null;
     }
 
-    // Agafa una pregunta aleatòria que existeixi realment a la BD.
+    // Retorna tots els ids de pregunta candidats per a una categoria.
     // La categoria 8 ("General") és un comodí: qualsevol pregunta val.
-    async findRandomPreguntaId(id_categoria = null, conn = null) {
-        if (id_categoria === null || Number(id_categoria) === CATEGORIA_GENERAL) {
-            const rows = await consulta(
-                "SELECT id_pregunta FROM PREGUNTA ORDER BY RAND() LIMIT 1",
-                [],
+    // El sorteig sense repetició es fa al servei ().
+    async findPreguntaIds(id_categoria = null, conn = null) {
+        const general =
+            id_categoria === null || Number(id_categoria) === CATEGORIA_GENERAL;
+
+        const rows = general
+            ? await consulta("SELECT id_pregunta FROM PREGUNTA", [], conn)
+            : await consulta(
+                "SELECT id_pregunta FROM PREGUNTA WHERE id_categoria = ?",
+                [id_categoria],
                 conn
             );
-            return rows[0]?.id_pregunta ?? null;
-        }
 
-        const rows = await consulta(
-            "SELECT id_pregunta FROM PREGUNTA WHERE id_categoria = ? ORDER BY RAND() LIMIT 1",
-            [id_categoria],
-            conn
-        );
-        return rows[0]?.id_pregunta ?? null;
+        return rows.map((row) => row.id_pregunta);
     }
 
     // Retorna les rondes de la partida juntament amb la seva pregunta.
