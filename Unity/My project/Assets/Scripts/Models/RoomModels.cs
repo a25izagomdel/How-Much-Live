@@ -11,6 +11,7 @@ namespace HowMuch.Models
     {
         [JsonProperty("id_categoria")] public int IdCategoria { get; set; }
         [JsonProperty("nom_categoria")] public string NomCategoria { get; set; }
+        [JsonProperty("num_preguntas")] public int? NumPreguntas { get; set; }
     }
 
     /// <summary>Cos de `POST /api/rooms`.</summary>

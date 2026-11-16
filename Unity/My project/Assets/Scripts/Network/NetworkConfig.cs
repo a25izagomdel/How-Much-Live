@@ -27,19 +27,19 @@ namespace HowMuch.Network
         [SerializeField] private Entorn entorn = Entorn.Local;
 
         [Header("Local (Docker Compose o serveis al host)")]
-        [Tooltip("API REST. Stack complet: http://localhost:8080/api · Vite dev: http://localhost:5173/api · "
-                 + "game-service amb npm start: http://localhost:3000/api")]
-        [SerializeField] private string localHttpBase = "http://localhost:8080/api";
+        [Tooltip("API REST. Dev Vite/Compose: http://localhost:5173/api · Nginx prod: http://localhost/api (o :8080) · "
+                 + "game-service directe: http://localhost:3000/api")]
+        [SerializeField] private string localHttpBase = "http://localhost:5173/api";
 
-        [Tooltip("WebSocket. Mateix host que l'API i ruta /ws.")]
-        [SerializeField] private string localWsUrl = "ws://localhost:8080/ws";
+        [Tooltip("WebSocket. Mateix host/port que l'API i ruta /ws.")]
+        [SerializeField] private string localWsUrl = "ws://localhost:5173/ws";
 
         [Header("Remot (servidor desplegat)")]
-        [Tooltip("API REST pública, p. ex. https://howmuch.example.com/api")]
-        [SerializeField] private string remotHttpBase = "";
+        [Tooltip("API REST pública, p. ex. https://grup2howmuch.dam.inspedralbes.cat/api")]
+        [SerializeField] private string remotHttpBase = "https://grup2howmuch.dam.inspedralbes.cat/api";
 
-        [Tooltip("WebSocket públic, p. ex. wss://howmuch.example.com/ws")]
-        [SerializeField] private string remotWsUrl = "";
+        [Tooltip("WebSocket públic, p. ex. wss://grup2howmuch.dam.inspedralbes.cat/ws")]
+        [SerializeField] private string remotWsUrl = "wss://grup2howmuch.dam.inspedralbes.cat/ws";
 
         /// <summary>URL base de les peticions HTTP, sense barra final.</summary>
         public string HttpBase => Normalitzar(entorn == Entorn.Local ? localHttpBase : remotHttpBase);

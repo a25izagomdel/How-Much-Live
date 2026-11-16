@@ -174,19 +174,36 @@
     max-width: 250px;
 }
 
-/* Barra de progrés de votació (opcional, oculta per defecte a l'UXML). */
+/* Barra de progrés de votació (oculta fins al primer VOTE_PROGRESS). */
 .vote-progress {
     width: 100%;
     max-width: 250px;
-    height: 8px;
+    min-height: 22px;
+    height: 22px;
     margin-top: 16px;
+}
+
+.vote-progress .unity-progress-bar__container {
+    min-height: 22px;
+    height: 22px;
+}
+
+.vote-progress .unity-progress-bar__background {
     background-color: rgba(197, 160, 89, 0.2);
-    border-radius: 4px;
+    border-width: 1px;
+    border-color: var(--c-gold-dark);
+    border-radius: 6px;
 }
 
 .vote-progress .unity-progress-bar__progress {
     background-color: var(--c-gold);
-    border-radius: 4px;
+    border-radius: 5px;
+}
+
+.vote-progress .unity-progress-bar__title {
+    color: var(--c-ink);
+    font-size: 12px;
+    -unity-font-style: bold;
 }
 
 /* ---------------------------------------------------------------------------

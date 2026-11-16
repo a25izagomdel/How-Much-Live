@@ -63,6 +63,7 @@ namespace HowMuch.Managers
         private ScreenController _actiu;
 
         private CancellationTokenSource _sessioCts = new CancellationTokenSource();
+        private bool _destruit;
         private bool _reconnectant;
         private bool _canviDeSala;
         private bool _creantNovaPartida;
@@ -127,7 +128,7 @@ namespace HowMuch.Managers
             if (networkConfig == null)
             {
                 networkConfig = NetworkConfig.CrearPerDefecte();
-                Debug.LogWarning("[Game] Sense NetworkConfig assignat: es fa servir el preset local (http://localhost:8080/api · ws://localhost:8080/ws).");
+                Debug.LogWarning("[Game] Sense NetworkConfig assignat: es fa servir el preset local (http://localhost:5173/api · ws://localhost:5173/ws).");
             }
 
             if (socketClient == null) socketClient = GetComponent<WebSocketClient>();
@@ -164,6 +165,7 @@ namespace HowMuch.Managers
 
         private void OnDestroy()
         {
+            _destruit = true;
             AvisSollicitat -= OnAvisGlobal;
             ErrorSollicitat -= OnErrorGlobal;
 
@@ -250,17 +252,19 @@ namespace HowMuch.Managers
             return await UnirSeAsync(codiPartida, nom, null);
         }
 
-        public async Task CanviarPreparatAsync(bool preparat)
+        public async Task<bool> CanviarPreparatAsync(bool preparat)
         {
-            if (!ComprovarConnexio()) return;
+            if (!ComprovarConnexio()) return false;
 
             try
             {
                 await _socket.EnviarPreparatAsync(preparat);
+                return true;
             }
             catch (Exception e)
             {
-                MostrarError($"No s'ha pogut enviar l'estat de preparació: {e.Message}");
+                if (!_destruit) MostrarError($"No s'ha pogut enviar l'estat de preparació: {e.Message}");
+                return false;
             }
         }
 
@@ -327,6 +331,7 @@ namespace HowMuch.Managers
         public async Task TornarASalaAsync()
         {
             if (!State.EsHost || _creantNovaPartida) return;
+            if (!ComprovarConnexio()) return;
 
             _creantNovaPartida = true;
             try
@@ -339,22 +344,28 @@ namespace HowMuch.Managers
                         NumRondas = State.NumRondas,
                         NumParticipants = 5,
                     },
-                    CancellationToken.None);
+                    _sessioCts.Token);
+
+                if (_destruit) return;
 
                 _idHostNovaSala = nova.IdParticipant;
 
                 if (!ComprovarConnexio()) return;
 
                 await _socket.EnviarNovaPartidaAsync(nova.CodiPartida);
-                MostrarAvis("S'està preparant la nova sala…");
+                if (!_destruit) MostrarAvis("S'està preparant la nova sala…");
+            }
+            catch (OperationCanceledException)
+            {
+                // L'usuari ha sortit o s'ha destruït l'escena.
             }
             catch (ApiException e)
             {
-                MostrarError(e.Message);
+                if (!_destruit) MostrarError(e.Message);
             }
             catch (Exception e)
             {
-                MostrarError($"No s'ha pogut crear la nova partida: {e.Message}");
+                if (!_destruit) MostrarError($"No s'ha pogut crear la nova partida: {e.Message}");
             }
             finally
             {
@@ -580,8 +591,16 @@ namespace HowMuch.Managers
                 Debug.LogWarning($"[WS] error tancant per canvi de sala: {e.Message}");
             }
 
+            if (_destruit) return;
+
             bool ok = await UnirSeAsync(codiPartida, nom, idParticipant);
-            if (!ok) _canviDeSala = false;
+            if (_destruit) return;
+
+            if (!ok)
+            {
+                _canviDeSala = false;
+                await TancarSessioAsync(eliminarParticipant: false);
+            }
         }
 
         // ------------------------------------------------------------------
@@ -626,6 +645,8 @@ namespace HowMuch.Managers
             {
                 Debug.LogWarning($"[WS] error en tancar la sessió: {e.Message}");
             }
+
+            if (_destruit) return;
 
             State.Reiniciar();
             _screens.ActualitzarConnexio(EstatConnexio.SenseSessio, null);

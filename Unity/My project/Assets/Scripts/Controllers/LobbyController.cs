@@ -125,7 +125,13 @@ namespace HowMuch.Controllers
 
         private void OnReadyChanged(ChangeEvent<bool> evt)
         {
-            AsyncUtil.FireAndForget(Game.CanviarPreparatAsync(evt.newValue));
+            AsyncUtil.FireAndForget(EnviarPreparatAsync(evt.newValue));
+        }
+
+        private async Task EnviarPreparatAsync(bool preparat)
+        {
+            bool ok = await Game.CanviarPreparatAsync(preparat);
+            if (!ok && IsBound) Render();
         }
 
         private void OnIniciar()

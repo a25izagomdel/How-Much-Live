@@ -95,6 +95,8 @@ namespace HowMuch.Network
         /// </summary>
         private static Task EsperarOperacio(AsyncOperation operacio)
         {
+            if (operacio.isDone) return Task.CompletedTask;
+
             TaskCompletionSource<bool> tcs = new TaskCompletionSource<bool>(
                 TaskCreationOptions.RunContinuationsAsynchronously);
 

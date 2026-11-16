@@ -5,8 +5,7 @@ Rèplica en **UI Toolkit** de les pantalles del client web (`frontend/src/views/
 botons de `frontend/src/assets/estilo.css`.
 
 - Unity **6.3 LTS** (`6000.3.28f1`)
-- Només interfície: **no hi ha cap script C#**. La part de xarxa (`UnityWebRequest` +
-  `ClientWebSocket`) i la connexió dels esdeveniments les fa l'equip.
+- Client funcional connectat al mateix backend que Vue (`game-service`), amb scripts C# a `Assets/Scripts/` (`UnityWebRequest` + `NativeWebSocket`), configuració `Assets/UI/NetworkConfig.asset` i escena `Assets/Scenes/SampleScene.unity` ja enllaçada.
 
 ```text
 Assets/UI/
@@ -137,4 +136,158 @@ responsiu per flex (les pantalles fan servir `max-width` de 420/540/740 px), com
 - **Avatars**: en lloc de l'emoji 👤 hi ha la lletra inicial (`#avatar-initial`) i `#avatar-image`
   amagada; la insígnia 👑 és un `Label` `HOST` daurat.
 - **`#error-label`** substitueix els `alert()` del Vue (amagat per defecte).
+
+---
+
+## 7. Arquitectura de comunicació (C#)
+
+El client segueix una separació per capes a `Assets/Scripts/` perquè els controladors de pantalla no coneguin detalls d'HTTP ni de WebSocket:
+
+```text
+Assets/Scripts/
+├── Network/
+│   ├── NetworkConfig.cs      (ScriptableObject: Local vs Remot, http/https, ws/wss)
+│   ├── HttpClient.cs         (UnityWebRequest asíncron, timeouts, cancel·lació i errors JSON)
+│   ├── ApiException.cs       (codi HTTP i cos d'error del backend)
+│   └── WebSocketClient.cs    (NativeWebSocket, DispatchMessageQueue() a Update(), sense duplicats)
+├── Models/
+│   ├── RoomModels.cs         (CategoryDto, CreateRoomRequest/Response, RoomInfoDto, HealthDto, ServerErrorDto)
+│   ├── PlayerModels.cs       (PlayerDto, JoinedPayload, RoomStatePayload)
+│   ├── QuestionModels.cs     (QuestionDto, RoundStartedPayload, AnswerReceivedPayload, VoteProgressPayload)
+│   └── ResultModels.cs       (RoundResultRowDto, ClassificationRowDto, RoundResultsPayload, GameFinishPayload, NewGamePayload)
+├── Services/
+│   ├── GameApiService.cs     (REST: /categoria, /rooms, /rooms/:id, /participants/:id, /health)
+│   ├── GameSocketService.cs  (protocol WS: envia i emet esdeveniments tipats)
+│   └── SocketJoinException.cs
+├── Managers/
+│   ├── GameState.cs          (única font de veritat de la sessió, sala, ronda i resultats)
+│   └── GameManager.cs        (orquestra API/WS, reconnexió controlada i navegació per esdeveniments)
+├── Controllers/
+│   ├── ScreenController.cs   (Bind / Unbind / Render base sense fugues d'esdeveniments)
+│   ├── AccessController.cs   (AccessScreen.uxml)
+│   ├── LobbyController.cs    (LobbyScreen.uxml)
+│   ├── QuestionController.cs (QuestionScreen.uxml)
+│   └── ResultsController.cs  (ResultsScreen.uxml)
+├── UI/
+│   ├── ScreenManager.cs      (UIDocument únic + xip de connexió + toasts globals)
+│   ├── UiExtensions.cs       (helpers segurs per Q<T>, format numèric i ordinals)
+│   └── UiTemplates.cs        (referències a PlayerCard, PlayerCardHost, LeaderboardRow, ResultRow)
+└── Utils/
+    ├── ApiJson.cs            (Newtonsoft.Json configurat per arrays arrel i camps nullables)
+    └── AsyncUtil.cs          (FireAndForget segur per a callbacks d'UI Toolkit)
+```
+
+### Funcionament HTTP (`HttpClient` + `GameApiService`)
+
+- Utilitza `UnityWebRequest` amb `TaskCompletionSource<bool>` i `CancellationToken` (no bloqueja el fil principal).
+- Capçaleres `Accept: application/json` i `Content-Type: application/json; charset=utf-8`.
+- Llegeix els dos formats d'error del backend: `{ "error": "..." }` (`AppError` / MySQL) i `{ "errors": [{ "message": "..." }] }` (`zod`), exposant el codi HTTP a `ApiException`.
+- Endpoints reals utilitzats:
+  - `GET /api/health` (comprovació inicial de disponibilitat)
+  - `GET /api/categoria` (carrega categories i, quan existeix, `num_preguntas` per filtrar les rondes)
+  - `POST /api/rooms` (crea sala + partida + rondes + participant host, retorna `codi_partida` i `id_participant`)
+  - `DELETE /api/participants/:id` (baixa al sortir de la sala; si el backend retorna `409` perquè ja ha respost una ronda o `404`, permet sortir igualment)
+
+### Funcionament WebSocket (`WebSocketClient` + `GameSocketService`)
+
+- Empra `NativeWebSocket` (`WebSocketClient.Update()` executa `_socket.DispatchMessageQueue()` perquè els callbacks arribin al fil principal d'Unity i puguin actualitzar la UI directament).
+- Evita connexions duplicades (`IsOpen || IsConnecting` a la mateixa URL) i bloqueja enviaments si el socket no està obert.
+- Mai no escriu payloads sencers als logs (només direcció, tipus i codi de sala) per no exposar `id_participant`.
+- Missatges enviats pel client: `JOIN_ROOM`, `ready`, `START_ROUND`, `SUBMIT_ANSWER`, `NEW_GAME`.
+- Missatges processats del servidor: `joined`, `ROOM_STATE`, `ROUND_STARTED`, `ANSWER_RECEIVED`, `VOTE_PROGRESS`, `ROUND_RESULTS`, `GAME_FINISH`, `NEW_GAME`, `ERROR`.
+
+---
+
+## 8. Dependències necessàries (`Packages/manifest.json`)
+
+- `com.endel.nativewebsocket` (`https://github.com/endel/NativeWebSocket.git#upm`) — client WebSocket multiplataforma per a Unity.
+- `com.unity.nuget.newtonsoft-json` (`3.2.2`) — necessari perquè `JsonUtility` no deserialitza arrays a l'arrel (`GET /api/categoria`) ni camps numèrics anul·lables (`valor_estimat`, `posicio` a `ROUND_RESULTS`).
+- Mòduls integrats d'Unity: `com.unity.modules.uielements` (UI Toolkit) i `com.unity.modules.unitywebrequest` (`UnityWebRequest`).
+
+---
+
+## 9. Configuració d'URLs (`NetworkConfig`)
+
+El fitxer **`Assets/UI/NetworkConfig.asset`** centralitza totes les adreces:
+
+| Camp | Local | Remot |
+|---|---|---|
+| `entorn` | `Local` | `Remot` |
+| `HttpBase` | `http://localhost:5173/api` | `https://grup2howmuch.dam.inspedralbes.cat/api` |
+| `WsUrl` | `ws://localhost:5173/ws` | `wss://grup2howmuch.dam.inspedralbes.cat/ws` |
+
+- Per desenvolupament amb Docker Compose (`docker-compose.dev.yml`) o Vite: `http://localhost:5173/api` i `ws://localhost:5173/ws`.
+- Per producció local sense Caddy (`docker-compose.yml` amb Nginx a `:80` o `:8080`): `http://localhost/api` (o `:8080/api`) i `ws://localhost/ws` (o `:8080/ws`).
+- Per `game-service` directe al host (`npm start`): `http://localhost:3000/api` i `ws://localhost:3000/ws`.
+- **Important per a proves des d'un altre dispositiu / xarxa local**: `localhost` apunta al mateix dispositiu que executa Unity, no a l'ordinador servidor. En aquest cas posa la IP LAN del servidor (per ex. `http://192.168.1.50:8080/api` i `ws://192.168.1.50:8080/ws`) o usa l'entorn `Remot` amb `https://` i `wss://`.
+
+---
+
+## 10. Configuració de l'escena i Inspector (`SampleScene.unity`)
+
+L'escena `Assets/Scenes/SampleScene.unity` ja inclou el GameObject **`GameApp`** configurat:
+
+| Component a `GameApp` | Camps assignats |
+|---|---|
+| `UIDocument` | `Panel Settings = Assets/UI/New Panel Settings.asset`, `Source Asset = Assets/UI/Screens/AccessScreen.uxml` |
+| `WebSocketClient` | Gestionat automàticament per `GameManager` |
+| `GameManager` | `Document = UIDocument (GameApp)`, `Access/Lobby/Question/Results Screen = Assets/UI/Screens/*.uxml`, `PlayerCard/PlayerCardHost/LeaderboardRow/ResultRow Template = Assets/UI/Components/*.uxml`, `Network Config = Assets/UI/NetworkConfig.asset`, `Socket Client = WebSocketClient (GameApp)` |
+
+Si crees una escena nova: afegeix un GameObject amb `UIDocument`, `WebSocketClient` i `GameManager`, i enllaça els mateixos assets a l'Inspector.
+
+---
+
+## 11. Com executar i provar el client
+
+1. Obre **`Unity/My project`** des de Unity Hub amb **Unity 6.3 LTS (`6000.3.28f1`)** (espera que el Package Manager descarregui `NativeWebSocket` i `Newtonsoft.Json`).
+2. Obre `Assets/Scenes/SampleScene.unity`.
+3. **Prova local**:
+   - Arrenca el backend (`docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d --build` a l'arrel del repo, inicialitzant MySQL amb `database/init.sql` si és el primer cop).
+   - Verifica a `Assets/UI/NetworkConfig.asset` que `Entorn = Local` (`http://localhost:5173/api` / `ws://localhost:5173/ws`).
+   - Prem **Play** a Unity. Pots jugar contra una pestanya del client Vue (`http://localhost:5173`) a la mateixa sala!
+4. **Prova remota**:
+   - Selecciona `Assets/UI/NetworkConfig.asset`, canvia `Entorn` a `Remot` i verifica que `Remot Http Base` (`https://.../api`) i `Remot Ws Url` (`wss://.../ws`) apunten al servidor desplegat.
+   - Prem **Play** o genera l'executable de Windows/Mac/Linux des de `File > Build Profiles`.
+
+---
+
+## 12. Identificació d'errors de connexió
+
+- **Pantalla d'accés (`#error-label`)**: mostra en línia errors de validació local, connexió HTTP (`ApiException`: servidor caigut, timeout, `400` per poques preguntes) o errors de `JOIN_ROOM` (`ROOM_NOT_FOUND`, `GAME_STARTED`, `GAME_FINISHED`).
+- **Xip superior dret (`.connection-chip`)**: indica en temps real `CONNECTAT · CODI`, `RECONNECTANT…` o `DESCONNECTAT` durant la partida.
+- **Toast inferior (`.toast`)**: mostra avisos de reconnexió (`1 s, 2 s, 4 s`) i errors en lobby/pregunta/resultats (`MUST_ROOM`, `ROUND_NOT_ACTIVE`, etc.).
+- **Consola d'Unity**: prefixos `[API]`, `[WS]`, `[UI]` i `[Game]` sense imprimir dades sensibles del payload.
+
+---
+
+## 13. Limitacions del backend que afecten Unity
+
+El backend actual (`game-service`) té aquestes limitacions documentades que el client respecta sense inventar funcionalitat:
+
+1. **Sales en memòria**: si `game-service` es reinicia, totes les sales desapareixen (la reconnexió rebrà `ROOM_NOT_FOUND` i tornarà a `AccessScreen`).
+2. **Sense token privat de reconnexió**: `JOIN_ROOM` només identifica el jugador per `id_participant` (s'aprofita per als 3 reintents controlats de reconnexió, sense exposar-lo als logs).
+3. **Sense traspàs d'amfitrió**: si l'amfitrió abandona la sala definitivament, la sala no assigna un nou host i no es podran iniciar més rondes.
+4. **Sense tancament manual de ronda ni timeout**: una ronda només es tanca quan tots els jugadors connectats envien `SUBMIT_ANSWER`.
+5. **Sense camp d'imatge ni distància**: `ROUND_STARTED` no envia `imatge` (es mostra `SENSE IMATGE` a `#image-placeholder`) i `ROUND_RESULTS` no envia `distancia`.
+
+---
+
+## 14. Taula de connexió UXML → Controlador → Acció → HTTP / WebSocket
+
+| Pantalla / Element UXML | Controlador | Acció d'usuari / esdeveniment | Endpoint HTTP o missatge WebSocket |
+|---|---|---|---|
+| `AccessScreen` (`#category-select`) | `AccessController` | Carrega categories en obrir pantalla | `GET /api/categoria` |
+| `AccessScreen` (arrancada) | `GameManager` | Comprova estat de l'API | `GET /api/health` |
+| `AccessScreen` (`#btn-confirm-create`) | `AccessController` | Valida nom/categoria/rondes, crea sala i s'hi uneix | `POST /api/rooms` → `JOIN_ROOM` (amb `id_participant`) |
+| `AccessScreen` (`#btn-enter`) | `AccessController` | Valida nom/codi i s'uneix a sala existent | `JOIN_ROOM` (`codi_partida`, `nom`) |
+| `LobbyScreen` (`#players-list`, `#room-code`) | `LobbyController` | Pinta jugadors, host i estat *Listo* | Rep `joined` i `ROOM_STATE` |
+| `LobbyScreen` (`#ready-toggle`) | `LobbyController` | Marca o desmarca jugador preparat | Envia `ready` (`{ ready: bool }`) |
+| `LobbyScreen` (`#btn-start`) | `LobbyController` | Inicia partida (només host si tots preparats) | Envia `START_ROUND` → rep `ROUND_STARTED` |
+| `LobbyScreen` / `ResultsScreen` (`#btn-leave`) | `LobbyController` / `ResultsController` | Surt de la sala i neteja sessió | `DELETE /api/participants/:id` (tolera `409`/`404`) + tanca WS |
+| `QuestionScreen` (`#question-text`, `#answer-slider`) | `QuestionController` | Inicialitza enunciat, rang `minimo..maximo` i valor | Rep `ROUND_STARTED` |
+| `QuestionScreen` (`#btn-answer`) | `QuestionController` | Envia estimació i bloqueja repetició | Envia `SUBMIT_ANSWER` (`valor_estimat`) → rep `ANSWER_RECEIVED` |
+| `QuestionScreen` (`#vote-progress`) | `QuestionController` | Mostra progrés de respostes en directe | Rep `VOTE_PROGRESS` (`answered`, `total`) |
+| `ResultsScreen` (`#correct-answer`, `#results-list`, `#leaderboard`) | `ResultsController` | Mostra resposta correcta, detall i rànquing | Rep `ROUND_RESULTS` (passa automàticament a següent ronda amb `ROUND_STARTED`) |
+| `ResultsScreen` (`#finished-title`, `#leaderboard`) | `ResultsController` | Mostra classificació final de la partida | Rep `GAME_FINISH` |
+| `ResultsScreen` (`#btn-new-game`) | `ResultsController` | Crea nova sala i redirigeix tota la sala | `POST /api/rooms` + envia `NEW_GAME` → rep `NEW_GAME` → `JOIN_ROOM` |
 

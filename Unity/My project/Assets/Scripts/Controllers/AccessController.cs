@@ -24,7 +24,8 @@ namespace HowMuch.Controllers
             UnirSe
         }
 
-        private static readonly string[] RondesDisponibles = { "5", "10", "15", "20" };
+        private static readonly int[] RondesBase = { 1, 3, 5, 10, 15, 20 };
+        private static readonly string[] RondesPerDefecte = { "5", "10", "15", "20" };
 
         private TextField _username;
         private TextField _roomCode;
@@ -43,6 +44,7 @@ namespace HowMuch.Controllers
         private Button _btnBackJoin;
 
         private readonly List<CategoryDto> _categories = new List<CategoryDto>();
+        private readonly List<string> _rondesActuals = new List<string>(RondesPerDefecte);
         private bool _ocupat;
 
         public AccessController(GameManager game) : base(game)
@@ -75,6 +77,7 @@ namespace HowMuch.Controllers
             if (_btnBackCreate != null) _btnBackCreate.clicked += OnTornarAlMenu;
             if (_btnEnter != null) _btnEnter.clicked += OnEntrar;
             if (_btnBackJoin != null) _btnBackJoin.clicked += OnTornarAlMenu;
+            if (_categorySelect != null) _categorySelect.RegisterValueChangedCallback(OnCategoriaChanged);
 
             Game.ErrorSollicitat += MostrarError;
 
@@ -92,6 +95,7 @@ namespace HowMuch.Controllers
             if (_btnBackCreate != null) _btnBackCreate.clicked -= OnTornarAlMenu;
             if (_btnEnter != null) _btnEnter.clicked -= OnEntrar;
             if (_btnBackJoin != null) _btnBackJoin.clicked -= OnTornarAlMenu;
+            if (_categorySelect != null) _categorySelect.UnregisterValueChangedCallback(OnCategoriaChanged);
 
             Game.ErrorSollicitat -= MostrarError;
         }
@@ -108,11 +112,7 @@ namespace HowMuch.Controllers
                 _categorySelect.index = 0;
             }
 
-            if (_roundsSelect != null)
-            {
-                _roundsSelect.choices = new List<string>(RondesDisponibles);
-                _roundsSelect.index = 0;
-            }
+            ActualitzarOpcionsRondes();
         }
 
         private async Task CarregarCategoriesAsync()
@@ -138,11 +138,71 @@ namespace HowMuch.Controllers
             if (!_categories.Exists(c => c.IdCategoria == 8))
                 _categories.Add(new CategoryDto { IdCategoria = 8, NomCategoria = "General" });
 
-            List<string> noms = _categories.ConvertAll(c => c.NomCategoria);
+            if (_categorySelect != null)
+            {
+                List<string> noms = _categories.ConvertAll(c => c.NomCategoria);
+                _categorySelect.choices = noms;
+                int indexGeneral = _categories.FindIndex(c => c.IdCategoria == 8);
+                _categorySelect.SetValueWithoutNotify(noms[indexGeneral >= 0 ? indexGeneral : 0]);
+            }
 
-            _categorySelect.choices = noms;
-            int indexGeneral = _categories.FindIndex(c => c.IdCategoria == 8);
-            _categorySelect.index = indexGeneral >= 0 ? indexGeneral : 0;
+            ActualitzarOpcionsRondes();
+        }
+
+        private void OnCategoriaChanged(ChangeEvent<string> _)
+        {
+            ActualitzarOpcionsRondes();
+        }
+
+        /// <summary>
+        /// Replica la lògica de HomeView.vue: si l'API indica `num_preguntas`,
+        /// només s'ofereixen nombres de rondes que la categoria pugui cobrir.
+        /// </summary>
+        private void ActualitzarOpcionsRondes()
+        {
+            string seleccioActual = _roundsSelect != null &&
+                                    _roundsSelect.index >= 0 &&
+                                    _roundsSelect.index < _rondesActuals.Count
+                ? _rondesActuals[_roundsSelect.index]
+                : "5";
+
+            _rondesActuals.Clear();
+
+            int? maxim = null;
+            if (_categorySelect != null &&
+                _categorySelect.index >= 0 &&
+                _categorySelect.index < _categories.Count)
+            {
+                maxim = _categories[_categorySelect.index].NumPreguntas;
+            }
+
+            if (maxim.HasValue && maxim.Value > 0)
+            {
+                List<int> opcions = new List<int>();
+                foreach (int n in RondesBase)
+                {
+                    if (n <= maxim.Value) opcions.Add(n);
+                }
+
+                if (maxim.Value <= 20 && !opcions.Contains(maxim.Value))
+                    opcions.Add(maxim.Value);
+
+                if (opcions.Count == 0) opcions.Add(maxim.Value);
+
+                foreach (int opcio in opcions)
+                    _rondesActuals.Add(opcio.ToString());
+            }
+            else
+            {
+                _rondesActuals.AddRange(RondesPerDefecte);
+            }
+
+            if (_roundsSelect == null) return;
+
+            _roundsSelect.choices = new List<string>(_rondesActuals);
+            int index = _rondesActuals.IndexOf(seleccioActual);
+            if (index < 0) index = _rondesActuals.Count - 1;
+            _roundsSelect.index = index;
         }
 
         protected override void Render()
@@ -211,14 +271,14 @@ namespace HowMuch.Controllers
                 return;
             }
 
-            if (indexRondes < 0 || indexRondes >= RondesDisponibles.Length)
+            if (indexRondes < 0 || indexRondes >= _rondesActuals.Count)
             {
                 MostrarError("Selecciona el nombre de rondes.");
                 return;
             }
 
             int idCategoria = _categories[indexCategoria].IdCategoria;
-            int numRondes = int.Parse(RondesDisponibles[indexRondes]);
+            int numRondes = int.Parse(_rondesActuals[indexRondes]);
 
             _ocupat = true;
             Bloquejar(true);

@@ -31,6 +31,9 @@ namespace HowMuch.Network
         /// <summary>Connexió tancada (codi de tancament de l'estàndard WebSocket).</summary>
         public event Action<WebSocketCloseCode> OnDisconnected;
 
+        /// <summary>Canvi d'estat de la connexió (true = oberta, false = tancada).</summary>
+        public event Action<bool> OnConnectionStateChanged;
+
         /// <summary>Error del transport.</summary>
         public event Action<string> OnError;
 
@@ -90,6 +93,7 @@ namespace HowMuch.Network
                 }
 
                 obertura.TrySetResult(true);
+                OnConnectionStateChanged?.Invoke(true);
                 OnConnected?.Invoke();
             };
             socket.OnMessage += bytes =>
@@ -107,6 +111,7 @@ namespace HowMuch.Network
             {
                 if (!ReferenceEquals(_socket, socket)) return;
                 obertura.TrySetResult(false);
+                OnConnectionStateChanged?.Invoke(false);
                 OnDisconnected?.Invoke(code);
             };
 
@@ -114,7 +119,9 @@ namespace HowMuch.Network
 
             // Connect() s'executa sol: en el camí gestionat no retorna fins al
             // tancament, així que no es pot esperar sense bloquejar el JOIN.
-            _ = socket.Connect();
+            _ = socket.Connect().ContinueWith(
+                t => { _ = t.Exception; },
+                TaskContinuationOptions.OnlyOnFaulted);
 
             Task<bool> oberturaTask = obertura.Task;
             int timeoutMs = Mathf.RoundToInt(Mathf.Max(1f, timeoutSegons) * 1000f);
@@ -124,12 +131,14 @@ namespace HowMuch.Network
             {
                 cancelOnOpen = true;
                 NetejarSocket(socket);
+                TancarSilenciosament(socket);
                 throw new TimeoutException($"Temps d'espera esgotat obrint el WebSocket a {url}");
             }
 
             if (!await oberturaTask)
             {
                 NetejarSocket(socket);
+                TancarSilenciosament(socket);
                 throw new InvalidOperationException($"No s'ha pogut obrir el WebSocket a {url}");
             }
         }
@@ -184,7 +193,9 @@ namespace HowMuch.Network
         {
             try
             {
-                _ = socket.Close();
+                _ = socket.Close().ContinueWith(
+                    t => { _ = t.Exception; },
+                    TaskContinuationOptions.OnlyOnFaulted);
             }
             catch
             {

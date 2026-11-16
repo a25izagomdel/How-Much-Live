@@ -118,29 +118,34 @@ Regles:
 (cal obrir aquesta carpeta des de Unity Hub). L'escena és l'exemple de l'editor (URP 2D +
 Input System).
 
-**Interfície feta (només UXML/USS, sense C#)**: les quatre pantalles del client web estan
-replicades amb UI Toolkit a `Assets/UI/`, amb els mateixos colors, targetes i botons que
-`frontend/src/assets/estilo.css`. Encara no hi ha cap script: la part HTTP/WebSocket i la
-connexió dels elements queden pendents. Detall i noms dels elements a
-`Unity/My project/Assets/UI/README.md`.
+**Client implementat (UXML/USS + C#)**: les quatre pantalles del client web estan replicades amb
+UI Toolkit a `Assets/UI/` i connectades als scripts C# de `Assets/Scripts/` (`NetworkConfig`,
+`HttpClient`, `WebSocketClient` amb `NativeWebSocket`, `GameApiService`, `GameSocketService`,
+`GameManager`, `GameState`, `ScreenManager` i els controladors per pantalla). L'escena
+`Assets/Scenes/SampleScene.unity` ja inclou el GameObject `GameApp` amb el `UIDocument` i tots
+els referents enllaçats. Detall i taula de connexions a `Unity/My project/Assets/UI/README.md`.
 
-Estructura actual i prevista:
+Estructura implementada:
 
 ```text
 Unity/My project/Assets/
-├── UI/                         ✅ fet (UXML + USS)
+├── UI/                         ✅ UXML + USS + NetworkConfig.asset
 │   ├── Screens/                AccessScreen, LobbyScreen, QuestionScreen, ResultsScreen (.uxml)
 │   ├── Components/             PlayerCard, PlayerCardHost, LeaderboardRow, ResultRow (.uxml)
-│   ├── Styles/                 main.uss, theme.uss, components.uss, screens.uss
+│   ├── Styles/                 main.uss, theme.uss, components.uss, screens.uss, status.uss
 │   ├── Textures/               bg-gradient.png (radial #18283a → #0d1622)
-│   └── README.md               com posar-ho en marxa i noms dels elements
-├── Scripts/                    ❌ pendent
-│   ├── Screens/                AccessController.cs, LobbyController.cs, QuestionController.cs,
-│   │                           ResultsController.cs
-│   ├── Services/                ApiClient.cs (UnityWebRequest), SocketClient.cs (ClientWebSocket)
-│   ├── Models/                  RoomState.cs, Question.cs, RoundResult.cs, PlayerScore.cs
-│   └── App/                     GameSession.cs (estat compartit), MainThreadDispatcher.cs
-└── Scenes/                      SampleScene.unity (cal afegir-hi el UIDocument)
+│   ├── NetworkConfig.asset     Local / Remot (HTTP i WS)
+│   └── README.md               guia d'ús, arquitectura i taula UXML → backend
+├── Scripts/                    ✅ implementat (pendent de provar en Play a Unity Hub)
+│   ├── Network/                NetworkConfig.cs, HttpClient.cs, ApiException.cs, WebSocketClient.cs
+│   ├── Models/                 RoomModels.cs, PlayerModels.cs, QuestionModels.cs, ResultModels.cs
+│   ├── Services/               GameApiService.cs, GameSocketService.cs, SocketJoinException.cs
+│   ├── Managers/               GameManager.cs, GameState.cs
+│   ├── Controllers/            ScreenController.cs, AccessController.cs, LobbyController.cs,
+│   │                           QuestionController.cs, ResultsController.cs
+│   ├── UI/                     ScreenManager.cs, UiExtensions.cs, UiTemplates.cs
+│   └── Utils/                  ApiJson.cs, AsyncUtil.cs
+└── Scenes/                     ✅ SampleScene.unity amb GameApp (UIDocument + GameManager + WebSocketClient)
 ```
 
 Pantalles i elements:
@@ -158,14 +163,15 @@ Cada pantalla és una rèplica del Vue corresponent (`HomeView`, `LobbyView`, `Q
 `border-style: dashed`, així que el fons radial és un PNG i la costura de les targetes es
 dibuixa amb un fill de 1 px (vegeu la taula de diferències a `Assets/UI/README.md`).
 
-Comunicació (pendent, no hi ha codi encara):
+Comunicació implementada:
 
-- `ApiClient` fa servir `UnityWebRequest` per `GET /api/categoria`, `GET /api/rooms/{codi}` i
-  `POST /api/rooms`; parseja JSON amb `JsonUtility` o `System.Text.Json` i tracta errors HTTP.
-- `SocketClient` encapsula `ClientWebSocket`, reconnecta amb backoff i exposa esdeveniments
-  (`OnRoomState`, `OnRoundStarted`, `OnResults`, `OnFinish`).
-- Els missatges es reben en un fil de fons: `MainThreadDispatcher` encua l'actualització de la UI
-  i l'executa a `Update()` del fil principal.
+- `HttpClient` + `GameApiService` fan servir `UnityWebRequest` per `GET /api/health`, `GET /api/categoria`,
+  `POST /api/rooms`, `GET /api/rooms/:codi` i `DELETE /api/participants/:id`; parsegen JSON amb `Newtonsoft.Json`
+  (`ApiJson`) i tradueixen errors a `ApiException`.
+- `WebSocketClient` encapsula `NativeWebSocket` (`DispatchMessageQueue()` a `Update()`), i `GameSocketService`
+  emet esdeveniments tipats (`Joined`, `RoomState`, `RoundStarted`, `AnswerReceived`, `VoteProgress`,
+  `RoundResults`, `GameFinished`, `NewGame`, `ServerError`, `ConnectionChanged`, `Disconnected`).
+- `GameManager` centralitza `GameState`, la navegació de `ScreenManager` i fins a 3 reintents controlats de reconnexió.
 
 Animacions previstes: transició d'opacitat i desplaçament entre pantalles, comptador animat de
 punts i barres que creixen en mostrar els resultats.

@@ -101,12 +101,16 @@ namespace HowMuch.Controllers
             int maxim = pregunta.Maximo;
             if (maxim <= minim) maxim = minim + 1;
 
+            int valorInicial = State.ValorEnviament.HasValue
+                ? Mathf.Clamp(State.ValorEnviament.Value, minim, maxim)
+                : minim;
+
             _answerSlider.lowValue = minim;
             _answerSlider.highValue = maxim;
-            _answerSlider.SetValueWithoutNotify(minim);
+            _answerSlider.SetValueWithoutNotify(valorInicial);
             _answerSlider.SetEnabled(!State.RespostaBloquejada && State.Connectat);
 
-            _answerValue.SetText(UiExtensions.FormatNombre(minim));
+            _answerValue.SetText(UiExtensions.FormatNombre(valorInicial));
             _sliderMin.SetText($"{UiExtensions.FormatNombre(minim)} {pregunta.Unitat}");
             _sliderMax.SetText($"{UiExtensions.FormatNombre(maxim)} {pregunta.Unitat}");
 

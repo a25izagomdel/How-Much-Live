@@ -235,6 +235,7 @@ namespace HowMuch.Managers
         {
             CodiPartida = codiPartida ?? string.Empty;
             PlayerId = string.Empty;
+            IdParticipant = null;
             Role = string.Empty;
             Listo = false;
             Punts = 0;
