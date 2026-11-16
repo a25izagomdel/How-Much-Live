@@ -44,38 +44,71 @@ const ordinal = ['1r', '2n', '3r']
 .leaderboard {
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: var(--space-3);
   width: 100%;
-  max-width: 420px;
+  max-width: 460px;
 }
+
 .fila {
   display: flex;
   align-items: center;
-  gap: 16px;
+  gap: var(--space-3);
 }
+
 .tarjeta {
   flex: 1;
   display: flex;
   align-items: center;
-  padding: 10px 14px;
-  border: 2px solid #2c3e50;
-  background: white;
+  gap: var(--space-2);
+  padding: 12px 16px;
+  border: 2px solid var(--color-border);
+  outline: 1px dashed rgba(197, 160, 89, 0.55);
+  outline-offset: -5px;
+  background-color: var(--color-surface);
+  color: var(--color-text-dark);
+  box-shadow: var(--shadow-sm);
+  transition: transform var(--transition-base), box-shadow var(--transition-base), border-color var(--transition-base);
 }
-.tarjeta--yo { background: #e8f0f7; }
+
+.tarjeta:hover {
+  transform: translateY(-2px);
+  border-color: var(--color-primary);
+  box-shadow: var(--shadow-md);
+}
+
+.tarjeta--yo {
+  background-color: var(--color-surface-alt);
+  border-color: var(--color-primary);
+}
+
 .nombre {
   flex: 1;
   font-weight: 700;
-  color: #2c3e50;
+  color: var(--color-text-dark);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
+
 .punts {
-  font-size: 13px;
-  font-weight: 600;
-  margin-right: 12px;
+  font-size: var(--text-sm);
+  font-weight: 700;
+  color: var(--color-secondary-dark);
+  margin-right: var(--space-1);
 }
+
 .posicion {
-  width: 28px;
-  font-size: 13px;
-  color: white;
+  width: 32px;
+  text-align: center;
+  font-size: var(--text-sm);
+  font-weight: 700;
+  color: var(--color-primary);
 }
-.vacio { color: white; text-align: center; }
+
+.vacio {
+  color: var(--color-primary);
+  font-weight: 600;
+  text-align: center;
+  padding: var(--space-3);
+}
 </style>

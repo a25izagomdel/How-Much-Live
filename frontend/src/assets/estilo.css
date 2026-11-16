@@ -1,251 +1,476 @@
-/* Desactivar detección automática de tema */
-:root {
-  color-scheme: light;
-  forced-color-adjust: none;
+/* ==========================================================================
+   Estilos globales — HOW MUCH LIVE
+   Layout común, formularios, botones, tarjetas, tablas y alertas reutilizables.
+   ========================================================================== */
+
+@import './base.css';
+
+/* Evita que Vuetify sobrescriba el fondo oscuro principal */
+.v-application {
+  background: transparent;
+  color: var(--color-text);
+  font-family: var(--font-sans);
 }
 
-html,
-body,
-#app {
-  color-scheme: light;
-  background: #0d1622;
-  color: #f7f3eb;
-}
-
-input,
-select,
-textarea,
-button {
-  color-scheme: light;
-}
-
-
-
-
-
-* {
-  margin: 0;
-  padding: 0;
-  box-sizing: border-box;
-  font-family: 'Segoe UI', Arial, sans-serif;
-  transition: all 0.25s cubic-bezier(0.2, 0.8, 0.2, 1);
-}
-
-/* Pantalla con gradiente Azul Marino Profundo */
-.pantalla-inici, .pantalla-lobby, .pantalla-question, .pantalla {
+/* ==========================================================================
+   Layout general de pantallas
+   ========================================================================== */
+.pantalla-inici,
+.pantalla-lobby,
+.pantalla-question,
+.pantalla {
   min-height: 100vh;
-  background: radial-gradient(circle at 50% 25%, #18283a 0%, #0d1622 100%);
+  width: 100%;
+  background: radial-gradient(circle at 50% 25%, var(--color-bg-elevated) 0%, var(--color-bg) 100%);
   display: flex;
   flex-direction: column;
   justify-content: center;
   align-items: center;
+  gap: var(--space-5);
   position: relative;
-  padding: 20px;
+  padding: var(--space-6) var(--space-4);
 }
 
-/* Título con serifa y espaciado */
-.titol, h1 {
-  font-family: Georgia, serif;
-  color: #f7f3eb;
-  font-size: 2.3rem;
-  letter-spacing: 5px;
+/* Título principal con serifa y espaciado elegante */
+.titol,
+.pantalla > h1 {
+  font-family: var(--font-serif);
+  color: var(--color-text);
+  font-size: var(--text-title);
+  font-weight: 700;
+  letter-spacing: 0.14em;
   text-transform: uppercase;
-  margin-bottom: 25px;
-  text-shadow: 0 4px 10px rgba(0, 0, 0, 0.4);
+  text-align: center;
+  line-height: 1.2;
+  text-shadow: 0 4px 12px rgba(0, 0, 0, 0.45);
 }
 
-/* Código: Forma de parche/pin con reborde dorado */
-.caixa-codi, .codi-sala {
+/* Insignia superior con el código de la sala */
+.caixa-codi,
+.codi-sala {
   position: absolute;
-  top: 20px;
-  left: 20px;
-  background: #111e2b;
-  color: #c5a059;
-  border: 1.5px solid #c5a059;
+  top: var(--space-5);
+  left: var(--space-5);
+  background-color: var(--color-surface-dark);
+  color: var(--color-primary);
+  border: 1.5px solid var(--color-primary);
   padding: 6px 18px;
-  border-radius: 25px;
-  font-weight: bold;
+  border-radius: var(--radius-pill);
+  font-weight: 700;
+  font-size: var(--text-sm);
   letter-spacing: 1.5px;
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
+  box-shadow: var(--shadow-sm);
 }
 
-/* Contenedores */
-.caixa-formulari, .zona-codi, .leaderboard {
-  width: 100%;
-  max-width: 420px;
+/* ==========================================================================
+   Tarjetas y contenedores reutilizables (BEM + clases existentes)
+   ========================================================================== */
+.card,
+.targeta-pregunta,
+.targeta-jugador {
+  background-color: var(--color-surface);
+  color: var(--color-text-dark);
+  border: 2px solid var(--color-border);
+  outline: 1px dashed rgba(197, 160, 89, 0.55);
+  outline-offset: -5px;
+  border-radius: var(--radius-md);
+  padding: var(--space-4) var(--space-5);
+  box-shadow: var(--shadow-md);
+  transition: transform var(--transition-base), box-shadow var(--transition-base), border-color var(--transition-base);
+}
+
+.card--dark {
+  background-color: rgba(17, 30, 43, 0.88);
+  color: var(--color-text);
+  border: 1.5px solid var(--color-border-soft);
+  outline: none;
+}
+
+.card__title {
+  font-family: var(--font-serif);
+  font-size: var(--text-lg);
+  font-weight: 700;
+  margin-bottom: var(--space-3);
+}
+
+.card__content {
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: var(--space-3);
+}
+
+/* ==========================================================================
+   Formularios, etiquetas, inputs y validación visual
+   ========================================================================== */
+.form,
+.caixa-formulari,
+.zona-codi {
+  width: 100%;
+  max-width: 440px;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.form__field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
 }
 
 .etiqueta {
-  color: #c5a059;
-  font-size: 0.85rem;
-  font-weight: bold;
+  color: var(--color-primary);
+  font-size: var(--text-xs);
+  font-weight: 700;
   letter-spacing: 1px;
   text-transform: uppercase;
 }
 
-/* Inputs en forma de cápsula con foco interactivo */
-.camp-text, .camp-select, .camp-resposta {
+.camp-text,
+.camp-select,
+.camp-resposta {
   width: 100%;
-  padding: 12px 20px;
-  border-radius: 25px;
-  border: 1.5px solid #8e653c;
-  background: #fdfbf7;
-  color: #111e2b;
-  font-size: 0.95rem;
-  outline: none;
+  min-height: 44px;
+  padding: 10px 18px;
+  border-radius: var(--radius-pill);
+  border: 1.5px solid var(--color-border);
+  background-color: var(--color-surface);
+  color: var(--color-text-dark);
+  font-size: var(--text-base);
+  transition: border-color var(--transition-fast), box-shadow var(--transition-fast), transform var(--transition-fast);
 }
 
-.camp-text:focus, .camp-select:focus, .camp-resposta:focus {
-  border-color: #c5a059;
-  transform: translateY(-2px);
-  box-shadow: 0 6px 15px rgba(0, 0, 0, 0.25), 0 0 0 3px rgba(197, 160, 89, 0.25);
-}
-
-/* Botones: Forma cápsula y respuesta al clic */
-.fila-botons, .botones, .zona-resposta {
-  display: flex;
-  gap: 12px;
-  width: 100%;
-}
-
-.boto-fosc, .boto-iniciar, .boto-respondre {
-  background: #24382c;
-  color: #f7f3eb;
-  border: 1.5px solid #c5a059;
-  padding: 13px 26px;
-  border-radius: 25px;
-  font-weight: bold;
-  letter-spacing: 1.5px;
-  text-transform: uppercase;
-  font-size: 0.85rem;
+.camp-select {
   cursor: pointer;
-  flex: 1;
 }
 
-.boto-fosc:hover, .boto-iniciar:hover, .boto-respondre:hover {
-  background: #c5a059;
-  color: #0d1622;
-  transform: translateY(-3px);
-  box-shadow: 0 8px 20px rgba(197, 160, 89, 0.35);
+.camp-text::placeholder,
+.camp-resposta::placeholder {
+  color: #8a7c6b;
 }
 
-.boto-iniciar:disabled {
-  background-color: #777;
-  opacity: 0.5;
+.camp-text:hover:not(:disabled),
+.camp-select:hover:not(:disabled),
+.camp-resposta:hover:not(:disabled) {
+  border-color: var(--color-primary);
+}
+
+.camp-text:focus,
+.camp-select:focus,
+.camp-resposta:focus {
+  outline: none;
+  border-color: var(--color-primary);
+  transform: translateY(-1px);
+  box-shadow: var(--shadow-sm), var(--shadow-focus);
+}
+
+.camp-text:disabled,
+.camp-select:disabled,
+.camp-resposta:disabled {
+  opacity: 0.6;
   cursor: not-allowed;
+  background-color: var(--color-surface-soft);
 }
 
-.boto-fosc:active, .boto-iniciar:active, .boto-respondre:active, .boto-enrere:active {
+.form__error {
+  font-size: var(--text-xs);
+  color: #f4a3a3;
+  font-weight: 600;
+}
+
+/* ==========================================================================
+   Botones y estados interactivos (normal, hover, focus, active, disabled)
+   ========================================================================== */
+.fila-botons,
+.botones {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  width: 100%;
+  justify-content: center;
+}
+
+.button,
+.boto-fosc,
+.boto-iniciar,
+.boto-respondre,
+.boto-enrere {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  min-height: 44px;
+  padding: 11px 24px;
+  border-radius: var(--radius-pill);
+  font-weight: 700;
+  letter-spacing: 1px;
+  text-transform: uppercase;
+  font-size: var(--text-sm);
+  cursor: pointer;
+  text-decoration: none;
+  transition:
+    background-color var(--transition-fast),
+    color var(--transition-fast),
+    border-color var(--transition-fast),
+    transform var(--transition-fast),
+    box-shadow var(--transition-fast),
+    opacity var(--transition-fast);
+}
+
+/* Botón principal */
+.button--primary,
+.boto-fosc,
+.boto-iniciar,
+.boto-respondre {
+  background-color: var(--color-action);
+  color: var(--color-text);
+  border: 1.5px solid var(--color-primary);
+  flex: 1 1 160px;
+}
+
+.button--primary:hover:not(:disabled),
+.boto-fosc:hover:not(:disabled),
+.boto-iniciar:hover:not(:disabled),
+.boto-respondre:hover:not(:disabled) {
+  background-color: var(--color-primary);
+  color: var(--color-bg);
+  transform: translateY(-2px);
+  box-shadow: 0 8px 18px rgba(197, 160, 89, 0.32);
+}
+
+/* Botón secundario / volver */
+.button--secondary,
+.boto-enrere {
+  background-color: transparent;
+  color: var(--color-primary);
+  border: 1.5px solid var(--color-primary);
+}
+
+.button--secondary:hover:not(:disabled),
+.boto-enrere:hover:not(:disabled) {
+  background-color: rgba(197, 160, 89, 0.14);
+  color: var(--color-primary-hover);
+  border-color: var(--color-primary-hover);
+  transform: translateY(-2px);
+  box-shadow: var(--shadow-sm);
+}
+
+/* Compatibilidad limpia con <v-btn class="boto-enrere"> de Vuetify */
+.v-btn.boto-enrere {
+  border: 1.5px solid var(--color-primary);
+  border-radius: var(--radius-pill);
+  min-height: 44px;
+  padding: 0 24px;
+  font-weight: 700;
+  letter-spacing: 1px;
+}
+
+.v-btn.boto-enrere:hover:not(:disabled) {
+  border-color: var(--color-primary-hover);
+  box-shadow: 0 6px 16px rgba(197, 160, 89, 0.25);
+}
+
+/* Focus visible accesible */
+.button:focus-visible,
+.boto-fosc:focus-visible,
+.boto-iniciar:focus-visible,
+.boto-respondre:focus-visible,
+.boto-enrere:focus-visible {
+  outline: 2px solid var(--color-primary-hover);
+  outline-offset: 3px;
+}
+
+/* Active */
+.button:active:not(:disabled),
+.boto-fosc:active:not(:disabled),
+.boto-iniciar:active:not(:disabled),
+.boto-respondre:active:not(:disabled),
+.boto-enrere:active:not(:disabled) {
   transform: scale(0.97);
 }
 
-.boto-enrere {
-  background: transparent;
-  color: #c5a059;
-  border: 1.5px solid #c5a059;
-  padding: 13px 20px;
-  border-radius: 25px;
-  cursor: pointer;
+/* Disabled */
+.button:disabled,
+.boto-fosc:disabled,
+.boto-iniciar:disabled,
+.boto-respondre:disabled,
+.boto-enrere:disabled {
+  background-color: #36414d;
+  color: #9ba5b0;
+  border-color: #5b6672;
+  opacity: 0.6;
+  cursor: not-allowed;
+  transform: none;
+  box-shadow: none;
 }
 
-/* Tarjetas: Con costura pespunteada (outline interior) y elevación */
-.targeta-pregunta, .targeta-jugador, .tarjeta {
-  background: #fdfbf7;
-  border: 2px solid #8e653c;
-  outline: 1px dashed rgba(197, 160, 89, 0.6);
-  outline-offset: -5px;
-  border-radius: 12px;
-  padding: 14px 18px;
-  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.25);
+/* ==========================================================================
+   Tablas, listas y mensajes de estado reutilizables
+   ========================================================================== */
+.table__wrapper {
+  width: 100%;
+  overflow-x: auto;
 }
 
+.table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.table th,
+.table td {
+  padding: 10px 12px;
+  text-align: left;
+  border-bottom: 1px solid rgba(142, 101, 60, 0.22);
+}
+
+.table th {
+  font-size: var(--text-xs);
+  text-transform: uppercase;
+  letter-spacing: 0.8px;
+  color: var(--color-secondary-dark);
+}
+
+.table__row:nth-child(even) {
+  background-color: var(--color-surface-soft);
+}
+
+.alert {
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-sm);
+  border: 1px solid transparent;
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+
+.alert--success {
+  background-color: var(--color-success-soft);
+  border-color: var(--color-success);
+  color: #d7f5e2;
+}
+
+.alert--error {
+  background-color: var(--color-error-soft);
+  border-color: var(--color-error);
+  color: #fbd5d5;
+}
+
+.alert--warning {
+  background-color: var(--color-warning-soft);
+  border-color: var(--color-warning);
+  color: #fce7ba;
+}
+
+/* ==========================================================================
+   Estilos compartidos de Lobby y Pregunta
+   ========================================================================== */
 .targeta-jugador {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  cursor: pointer;
+  gap: var(--space-3);
 }
 
-/* Movimiento de elevación al pasar el ratón */
 .targeta-jugador:hover {
-  transform: translateY(-4px);
-  border-color: #c5a059;
-  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.35);
+  transform: translateY(-3px);
+  border-color: var(--color-primary);
+  box-shadow: var(--shadow-lg);
 }
 
-.jugador-info, .jugador-listo {
+.jugador-info,
+.jugador-listo {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: var(--space-3);
 }
 
-/* Microinteracción: El avatar gira y crece suavemente */
 .avatar-cercle {
-  background: #7a5332;
-  color: #fdfbf7;
-  border: 1px solid #c5a059;
+  background-color: var(--color-secondary-dark);
+  color: var(--color-surface);
+  border: 1.5px solid var(--color-primary);
   border-radius: 50%;
   width: 38px;
   height: 38px;
+  flex-shrink: 0;
   display: flex;
   align-items: center;
   justify-content: center;
+  transition: transform var(--transition-base), background-color var(--transition-base);
 }
 
 .targeta-jugador:hover .avatar-cercle {
-  transform: rotate(8deg) scale(1.1);
-  background: #24382c;
+  transform: rotate(8deg) scale(1.08);
+  background-color: var(--color-action);
 }
 
 .checkbox-listo {
   width: 18px;
   height: 18px;
-  accent-color: #7a5332;
+  accent-color: var(--color-secondary-dark);
   cursor: pointer;
 }
 
-/* Lobby de 2 columnas */
+.checkbox-listo:disabled {
+  cursor: default;
+  opacity: 0.7;
+}
+
 .contingut-lobby {
   display: flex;
-  gap: 30px;
+  gap: var(--space-5);
   width: 100%;
   max-width: 740px;
 }
 
-.columna-esquerra, .columna-dreta {
+.columna-esquerra,
+.columna-dreta {
   flex: 1;
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: var(--space-3);
 }
 
 .zona-iniciar {
-  margin-top: 25px;
   width: 100%;
   max-width: 740px;
   display: flex;
   justify-content: flex-end;
+  align-items: center;
+  gap: var(--space-3);
+  flex-wrap: wrap;
 }
 
-/* Tarjeta Pregunta */
+/* Tarjeta de pregunta y controles de estimación */
 .targeta-pregunta {
-  max-width: 540px;
+  max-width: 580px;
   width: 100%;
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: var(--space-4);
   align-items: center;
+  color: var(--color-text-dark);
+}
+
+.text-pregunta {
+  color: var(--color-text-dark);
+  font-size: clamp(1.2rem, 2.5vw, 1.5rem);
+  font-weight: 700;
+  line-height: 1.35;
+  text-align: center;
 }
 
 .contenidor-imatge {
   width: 100%;
   height: 210px;
-  border-radius: 8px;
+  border-radius: var(--radius-sm);
   overflow: hidden;
-  border: 1px solid #8e653c;
+  border: 1px solid var(--color-border);
+  background-color: var(--color-surface-soft);
+}
+
+/* Oculta el marco de imagen cuando la pregunta no tiene imagen */
+.contenidor-imatge:not(:has(img)) {
+  display: none;
 }
 
 .imatge-pregunta {
@@ -253,91 +478,109 @@ button {
   height: 100%;
   object-fit: cover;
 }
-/* Zona de respuesta */
+
 .zona-resposta {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 20px;
+  gap: var(--space-4);
   width: 100%;
 }
 
-/* Respuesta actual encima del slider */
 .valor-respuesta {
-  color: #c5a059;
+  color: var(--color-secondary-dark);
   font-size: 2rem;
-  font-weight: bold;
+  font-weight: 800;
   text-align: center;
+  line-height: 1.1;
 }
 
-/* Fila de mínimo, barra y máximo */
 .contenidor-slider {
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 12px;
+  gap: var(--space-3);
   width: 100%;
 }
 
-/* Valores mínimo y máximo */
 .valor-minim,
 .valor-maxim {
-  color: #8e653c;
-  font-weight: bold;
-  font-size: 0.9rem;
+  color: var(--color-text-dark-muted);
+  font-weight: 700;
+  font-size: var(--text-sm);
   white-space: nowrap;
 }
 
-/* Barra deslizante */
 .slider-resposta {
   flex: 1;
   min-width: 0;
   height: 8px;
   cursor: pointer;
-  accent-color: #c5a059;
+  accent-color: var(--color-primary);
 }
 
-/* Botón responder */
+.slider-resposta:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
 .boto-respondre {
   width: 100%;
-  max-width: 250px;
+  max-width: 260px;
+  flex: 0 0 auto;
 }
 
-/* Leaderboard */
-.fila { display: flex; align-items: center; gap: 12px; }
-.tarjeta { flex: 1; display: flex; align-items: center; justify-content: space-between; }
-.tarjeta:hover { transform: translateY(-3px); }
-.tarjeta--yo { background-color: #f1ebd8 !important; }
-.posicion, .vacio { color: #c5a059; font-weight: bold; }
+/* ==========================================================================
+   Responsive básico para tablet y móvil
+   ========================================================================== */
+@media (max-width: 768px) {
+  .pantalla-inici,
+  .pantalla-lobby,
+  .pantalla-question,
+  .pantalla {
+    padding: var(--space-5) var(--space-3);
+    gap: var(--space-4);
+  }
 
-/* =================================
-   COLORES DE LA TARJETA DE PREGUNTA
-================================= */
+  /* Evita que el código de sala tape el título en pantallas estrechas */
+  .caixa-codi,
+  .codi-sala {
+    position: static;
+    align-self: center;
+  }
 
-.targeta-pregunta {
-  color: #111e2b !important;
+  .contingut-lobby {
+    flex-direction: column;
+    gap: var(--space-3);
+  }
+
+  .zona-iniciar {
+    justify-content: stretch;
+  }
 }
 
-/* Enunciado de la pregunta */
-.text-pregunta {
-  color: #111e2b !important;
-  font-size: 1.5rem;
-  font-weight: bold;
-  text-align: center;
-}
+@media (max-width: 480px) {
+  .titol,
+  .pantalla > h1 {
+    letter-spacing: 0.08em;
+  }
 
-/* Valores del slider */
-.valors-slider {
-  color: #111e2b !important;
-}
+  .card,
+  .targeta-pregunta,
+  .targeta-jugador {
+    padding: var(--space-4);
+  }
 
-.valors-slider span,
-.valors-slider strong {
-  color: #111e2b !important;
-}
+  .contenidor-slider {
+    flex-wrap: wrap;
+  }
 
-/* Slider */
-.slider-resposta {
-  color-scheme: light;
-  accent-color: #c5a059;
+  .slider-resposta {
+    order: -1;
+    flex-basis: 100%;
+  }
+
+  .valor-respuesta {
+    font-size: 1.65rem;
+  }
 }
