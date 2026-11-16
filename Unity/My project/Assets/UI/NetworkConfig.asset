@@ -12,7 +12,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 699a21c5915f8537390cb72c22bf1604, type: 3}
   m_Name: NetworkConfig
   m_EditorClassIdentifier: Assembly-CSharp::HowMuch.Network.NetworkConfig
-  entorn: 0
+  entorn: 1
   localHttpBase: http://localhost:5173/api
   localWsUrl: ws://localhost:5173/ws
   remotHttpBase: https://grup2howmuch.dam.inspedralbes.cat/api

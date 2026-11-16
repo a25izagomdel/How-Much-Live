@@ -140,7 +140,7 @@ namespace HowMuch.Managers
 
         public Task<List<CategoryDto>> CarregarCategoriesAsync()
         {
-            return _api.GetCategoriesAsync(_sessioCts.Token);
+            return _api.GetCategoriesAsync(CancellationToken.None);
         }
 
         public async Task<bool> CrearPartidaAsync(string nom, int idCategoria, int numRondas)
