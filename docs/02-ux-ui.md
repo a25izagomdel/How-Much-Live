@@ -113,35 +113,52 @@ Regles:
 
 ## 4. Unity + UI Toolkit
 
-Estructura prevista del projecte `unity/`:
+**Versió de treball: Unity 6.3 LTS (`6000.3.28f1`)** — es pot comprovar a
+`Unity/My project/ProjectSettings/ProjectVersion.txt`. El projecte viu a `Unity/My project/`
+(cal obrir aquesta carpeta des de Unity Hub). L'escena és l'exemple de l'editor (URP 2D +
+Input System).
+
+**Interfície feta (només UXML/USS, sense C#)**: les quatre pantalles del client web estan
+replicades amb UI Toolkit a `Assets/UI/`, amb els mateixos colors, targetes i botons que
+`frontend/src/assets/estilo.css`. Encara no hi ha cap script: la part HTTP/WebSocket i la
+connexió dels elements queden pendents. Detall i noms dels elements a
+`Unity/My project/Assets/UI/README.md`.
+
+Estructura actual i prevista:
 
 ```text
-unity/
-├── Assets/
-│   ├── UI/
-│   │   ├── Screens/        Access.uxml, Lobby.uxml, Question.uxml, Results.uxml, Leaderboard.uxml
-│   │   └── Styles/         main.uss, colors.uss, animations.uss
-│   ├── Scripts/
-│   │   ├── Screens/        AccessController.cs, LobbyController.cs, QuestionController.cs,
-│   │   │                   ResultsController.cs, LeaderboardController.cs
-│   │   ├── Services/       ApiClient.cs (UnityWebRequest), SocketClient.cs (ClientWebSocket)
-│   │   ├── Models/         RoomState.cs, Question.cs, RoundResult.cs, PlayerScore.cs
-│   │   └── App/            GameSession.cs (estat compartit), MainThreadDispatcher.cs
-│   └── Scenes/             Main.unity
-└── ProjectSettings/
+Unity/My project/Assets/
+├── UI/                         ✅ fet (UXML + USS)
+│   ├── Screens/                AccessScreen, LobbyScreen, QuestionScreen, ResultsScreen (.uxml)
+│   ├── Components/             PlayerCard, PlayerCardHost, LeaderboardRow, ResultRow (.uxml)
+│   ├── Styles/                 main.uss, theme.uss, components.uss, screens.uss
+│   ├── Textures/               bg-gradient.png (radial #18283a → #0d1622)
+│   └── README.md               com posar-ho en marxa i noms dels elements
+├── Scripts/                    ❌ pendent
+│   ├── Screens/                AccessController.cs, LobbyController.cs, QuestionController.cs,
+│   │                           ResultsController.cs
+│   ├── Services/                ApiClient.cs (UnityWebRequest), SocketClient.cs (ClientWebSocket)
+│   ├── Models/                  RoomState.cs, Question.cs, RoundResult.cs, PlayerScore.cs
+│   └── App/                     GameSession.cs (estat compartit), MainThreadDispatcher.cs
+└── Scenes/                      SampleScene.unity (cal afegir-hi el UIDocument)
 ```
 
 Pantalles i elements:
 
 | Pantalla | UXML | Contingut |
 |---|---|---|
-| Accés | `Access.uxml` | `TextField` nom, `TextField` codi, `Button` connectar, `Label` d'error |
-| Lobby | `Lobby.uxml` | Codi de sala, `ListView` de participants, indicador d'espera, botó d'inici (host) |
-| Pregunta | `Question.uxml` | `Label` enunciat, `TextField` numèric, `Button` enviar, `ProgressBar` de votació |
-| Resultats | `Results.uxml` | Correcta, `ListView` amb estimació/diferència/punts, barres, botó següent |
-| Classificació | `Leaderboard.uxml` | Rànquing per ronda i final |
+| Accés | `Screens/AccessScreen.uxml` | `TextField` username, panells `menu`/`create`/`join`, `DropdownField` categoria i rondes, `Label` d'error |
+| Lobby | `Screens/LobbyScreen.uxml` | Xip del codi, llista de `PlayerCard`/`PlayerCardHost` amb `Toggle` LISTO, botons INICIAR i SALIR |
+| Pregunta | `Screens/QuestionScreen.uxml` | Enunciat, `Image` de la pregunta, `SliderInt` de resposta, botó RESPONDRE, `ProgressBar` de votació opcional |
+| Resultats | `Screens/ResultsScreen.uxml` | Resposta correcta, files `ResultRow`, classificació `LeaderboardRow`, botó TORNAR A SALA |
+| Classificació | `Components/LeaderboardRow.uxml` | Fila reutilitzable (nom, punts, posició); al web viu dins de `ResultsView` |
 
-Comunicació:
+Cada pantalla és una rèplica del Vue corresponent (`HomeView`, `LobbyView`, `QuestionView`,
+`ResultsView` + `Leaderboard.vue`). USS no suporta gradients, `box-shadow`, `gap` ni
+`border-style: dashed`, així que el fons radial és un PNG i la costura de les targetes es
+dibuixa amb un fill de 1 px (vegeu la taula de diferències a `Assets/UI/README.md`).
+
+Comunicació (pendent, no hi ha codi encara):
 
 - `ApiClient` fa servir `UnityWebRequest` per `GET /api/categoria`, `GET /api/rooms/{codi}` i
   `POST /api/rooms`; parseja JSON amb `JsonUtility` o `System.Text.Json` i tracta errors HTTP.

@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  PlayerCardHost.uxml — mateixa targeta que PlayerCard.uxml però amb la
+  insígnia HOST visible (al Vue: <span v-if="p.role === 'host'">👑 Host</span>).
+  USS no permet sobreescriure l'atribut style des d'una instància, per això
+  hi ha dues variants en lloc d'una.
+-->
+<ui:UXML xmlns:ui="UnityEngine.UIElements">
+    <ui:Style src="../Styles/main.uss" />
+    <ui:VisualElement class="card player-card">
+        <ui:VisualElement class="card__seam" picking-mode="Ignore" />
+        <ui:VisualElement class="player-info">
+            <ui:VisualElement class="avatar">
+                <ui:Label name="avatar-initial" text="H" class="avatar__text" picking-mode="Ignore" />
+                <ui:Image name="avatar-image" class="avatar__image" style="display: none;" />
+            </ui:VisualElement>
+            <ui:Label name="player-name" text="Jugador" class="player-name" />
+            <ui:Label name="host-badge" text="HOST" class="host-badge" picking-mode="Ignore" />
+        </ui:VisualElement>
+        <ui:Toggle name="ready-toggle" label="LISTO" class="ready" />
+    </ui:VisualElement>
+</ui:UXML>

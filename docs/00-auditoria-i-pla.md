@@ -25,7 +25,7 @@ buits funcionals al flux de joc.
 |---|---|---|
 | **DI — Vue + Vuetify + Pinia** | 🟡 | `frontend/src/views/{Home,Lobby,Question,Results}View.vue` i `components/Leaderboard.vue` funcionen; estat centralitzat a `stores/game.js`. Forats: UI barreja HTML/CSS propi amb Vuetify, sense transicions/animacions, errors amb `alert()`. |
 | **DI — Electron** | ❌ | No hi ha `electron/` ni dependència `electron` a `frontend/package.json`. |
-| **Unity + UI Toolkit** | ❌ | No hi ha `unity/`. És el bloc més gran i de més risc. |
+| **Unity + UI Toolkit** | 🟡 | Interfície feta a `Unity/My project/Assets/UI/` amb **Unity 6.3 LTS (`6000.3.28f1`)**: 4 pantalles UXML (accés, lobby, pregunta, resultats) + 4 components + 4 fulls USS, rèplica del Vue. **Falta tot el C#**: `ApiClient`, `SocketClient`, controladors i la connexió dels elements. |
 | **M9 — API REST** | ✅ | `game-service/src/routes.js` + `src/routes/*.js`, validació zod, `enviarError`. |
 | **M9 — WebSocket** | 🟡 | `game-service/src/websockets.js` amb `ws`, sales aïllades i broadcast per sala. Falta tancament de ronda per l'amfitrió i temps límit. |
 | **M9 — Microserveis** | 🟡 | `game-service/` + `service-manager/`, però només **un** servei de negoci. L'enunciat en demana diversos amb criteri semàntic. |
@@ -109,7 +109,8 @@ Ordre pensat per risc i per pes a la rúbrica.
 
 11. Electron: wrapper, finestra, títol, icona i executable reutilitzant `frontend/`.
 12. Unity: projecte UI Toolkit (UXML/USS, `UnityWebRequest`, client WS, cinc pantalles).
-    No es pot compilar ni provar des d'aquest entorn: cal validar-ho a Unity Hub.
+    Interfície feta a `Unity/My project/Assets/UI/` amb **Unity 6.3 LTS (`6000.3.28f1`)**
+    (4 pantalles + 4 components + USS); falta el C# i validar-ho a Unity Hub.
 
 ### Bloc E — Documentació i entrega
 

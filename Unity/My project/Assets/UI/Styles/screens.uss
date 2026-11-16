@@ -1,0 +1,232 @@
+/* ============================================================================
+ * screens.uss — maquetació pròpia de cada pantalla
+ * Equivalents a .pantalla-inici, .caixa-formulari, .contingut-lobby,
+ * .zona-iniciar, .contenidor-titol, .contador-ronda, .targeta-pregunta,
+ * .contenidor-imatge, .zona-resposta i .contenidor-slider.
+ * ==========================================================================*/
+
+/* ---------------------------------------------------------------------------
+ * Accés  (HomeView.vue)  ·  .caixa-formulari
+ * -------------------------------------------------------------------------*/
+.form-card {
+    width: 100%;
+    max-width: 420px;
+}
+
+.panel {
+    width: 100%;
+}
+
+/* ---------------------------------------------------------------------------
+ * Lobby  (LobbyView.vue)  ·  .contingut-lobby / .zona-iniciar
+ * -------------------------------------------------------------------------*/
+.lobby-content {
+    width: 100%;
+    max-width: 740px;
+}
+
+.players-list {
+    width: 100%;
+}
+
+.lobby-actions {
+    flex-direction: row;
+    justify-content: flex-end;
+    align-items: center;
+    width: 100%;
+    max-width: 740px;
+    margin-top: 25px;
+}
+
+.lobby-actions .btn {
+    flex-grow: 0;
+    margin-left: 12px;
+}
+
+.btn--start {
+    min-width: 200px;
+}
+
+/* ---------------------------------------------------------------------------
+ * Pregunta  (QuestionView.vue)
+ * -------------------------------------------------------------------------*/
+.question-header {
+    flex-direction: row;
+    align-items: center;
+    justify-content: center;
+    width: 100%;
+}
+
+.question-header .title {
+    margin-bottom: 25px;
+}
+
+/* .contador-ronda: al CSS original va absolut a l'esquerra del títol. */
+.round-counter {
+    margin-left: 40px;
+    margin-bottom: 25px;
+    padding: 9px 16px;
+    color: var(--c-gold);
+    border-width: 1px;
+    border-color: var(--c-gold);
+    border-radius: 20px;
+    font-size: 17px;
+    -unity-font-style: bold;
+    letter-spacing: 3px;
+    white-space: nowrap;
+}
+
+.question-card {
+    width: 100%;
+    max-width: 540px;
+    align-items: center;
+    padding: 16px 18px;
+}
+
+.question-text {
+    color: var(--c-ink);
+    font-size: var(--fs-h2);
+    -unity-font-style: bold;
+    -unity-text-align: middle-center;
+    white-space: normal;
+    margin-bottom: 16px;
+}
+
+/* .contenidor-imatge: 210 px d'alçada, cantonades suaus i overflow tancat. */
+.image-frame {
+    position: relative;
+    width: 100%;
+    height: 210px;
+    justify-content: center;
+    align-items: center;
+    margin-bottom: 16px;
+    background-color: #eceae4;
+    border-width: 1px;
+    border-color: var(--c-gold-dark);
+    border-radius: 8px;
+    overflow: hidden;
+}
+
+/* La imatge cobreix el marc sense desplaçar el text d'ajuda. */
+.question-image {
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    -unity-background-scale-mode: scale-and-crop;
+}
+
+.image-placeholder {
+    color: var(--c-gold-dark);
+    font-size: var(--fs-minmax);
+    -unity-text-align: middle-center;
+    white-space: normal;
+}
+
+/* .zona-resposta */
+.answer-zone {
+    width: 100%;
+    align-items: center;
+}
+
+.answer-value-row {
+    flex-direction: row;
+    align-items: flex-end;
+    justify-content: center;
+    margin-bottom: 20px;
+}
+
+.answer-value {
+    color: var(--c-gold);
+    font-size: var(--fs-answer);
+    -unity-font-style: bold;
+}
+
+.answer-unit {
+    margin-left: 6px;
+    margin-bottom: 4px;
+    color: var(--c-gold);
+    font-size: 20px;
+    -unity-font-style: bold;
+}
+
+/* .contenidor-slider */
+.slider-row {
+    flex-direction: row;
+    align-items: center;
+    width: 100%;
+    margin-bottom: 20px;
+}
+
+.slider-min,
+.slider-max {
+    color: var(--c-gold-dark);
+    font-size: var(--fs-minmax);
+    -unity-font-style: bold;
+    white-space: nowrap;
+}
+
+/* .boto-respondre: 250 px com a màxim. */
+.btn--answer {
+    flex-grow: 0;
+    width: 100%;
+    max-width: 250px;
+}
+
+/* Barra de progrés de votació (opcional, oculta per defecte a l'UXML). */
+.vote-progress {
+    width: 100%;
+    max-width: 250px;
+    height: 8px;
+    margin-top: 16px;
+    background-color: rgba(197, 160, 89, 0.2);
+    border-radius: 4px;
+}
+
+.vote-progress .unity-progress-bar__progress {
+    background-color: var(--c-gold);
+    border-radius: 4px;
+}
+
+/* ---------------------------------------------------------------------------
+ * Resultats  (ResultsView.vue)
+ * -------------------------------------------------------------------------*/
+.correct-block {
+    align-items: center;
+    margin-bottom: 25px;
+}
+
+.correct-title {
+    color: var(--c-cream);
+    font-size: var(--fs-h2);
+    -unity-font-style: bold;
+    -unity-text-align: middle-center;
+    white-space: normal;
+    margin-bottom: 12px;
+}
+
+.results-list {
+    align-items: center;
+}
+
+.result-row {
+    color: var(--c-cream);
+    font-size: var(--fs-body);
+    -unity-text-align: middle-center;
+    white-space: normal;
+    margin-bottom: 6px;
+}
+
+.results-actions {
+    flex-direction: row;
+    justify-content: center;
+    width: 100%;
+    max-width: 420px;
+    margin-top: 25px;
+}
+
+.results-actions .btn {
+    flex-grow: 0;
+    margin-left: 12px;
+}

@@ -16,24 +16,6 @@ game-service/src/node_modules
 service-manager/node_modules
 service-manager/package-lock.json
 
-game-service/node_modules
-game-service/src/node_modules
-game-service/package-lock.json
-frontend/node_modules
-frontend/package-lock.json
-frontend/dist
-.env
-backend/.env
-node_modules/zod
-
-game-service/node_modules
-game-service/package-lock.json
-game-service/.env
-game-service/src/node_modules
-
-service-manager/node_modules
-service-manager/package-lock.json
-
 # ─────────────────────────────────────────────────────────────────────────────
 # Unity — client Unity 6.3 LTS (6000.3.28f1), projecte a Unity/My project/
 # Només s'envien a GitHub Assets/, Packages/ i ProjectSettings/.

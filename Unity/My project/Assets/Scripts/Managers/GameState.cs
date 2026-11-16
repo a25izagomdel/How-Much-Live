@@ -1,0 +1,296 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using HowMuch.Models;
+
+namespace HowMuch.Managers
+{
+    /// <summary>
+    /// Única font de veritat de la sessió al client. La modifiquen el
+    /// <see cref="GameManager"/> (respostes HTTP i esdeveniments WebSocket) i la
+    /// llegeixen els controladors de pantalla per pintar la interfície.
+    ///
+    /// Cada mutació dispara <see cref="Changed"/>; els controladors actius es
+    /// re-renderitzen a partir de l'estat, de manera que no hi ha variables
+    /// duplicades repartides per les pantalles.
+    /// </summary>
+    public sealed class GameState
+    {
+        private readonly List<PlayerDto> _jugadors = new List<PlayerDto>();
+        private readonly List<ClassificationRowDto> _classificacioFinal = new List<ClassificationRowDto>();
+
+        public event Action Changed;
+
+        // ----- Sessió -----
+        public string Nom { get; private set; } = string.Empty;
+        public string PlayerId { get; private set; } = string.Empty;
+        public int? IdParticipant { get; private set; }
+        public string Role { get; private set; } = string.Empty;
+        public bool Listo { get; private set; }
+        public int Punts { get; private set; }
+        public string CodiPartida { get; private set; } = string.Empty;
+
+        /// <summary>Categoria triada en crear la sala (per reutilitzar-la a NEW_GAME).</summary>
+        public int IdCategoria { get; private set; } = 8;
+
+        /// <summary>Rondes demanades en crear la sala.</summary>
+        public int NumRondas { get; private set; } = 5;
+
+        /// <summary>Rondes reals que ha preparat el servidor (`ROUND_STARTED.num_rondas`).</summary>
+        public int NumRondesPartida { get; private set; }
+
+        // ----- Sala -----
+        public IReadOnlyList<PlayerDto> Jugadors => _jugadors;
+
+        // ----- Ronda -----
+        public QuestionDto PreguntaActual { get; private set; }
+        public int Ronda { get; private set; }
+        public VoteProgressPayload Progres { get; private set; } = new VoteProgressPayload();
+
+        // ----- Resposta del jugador -----
+        public bool RespostaPendent { get; private set; }
+        public bool RespostaEnviada { get; private set; }
+        public int? ValorEnviament { get; private set; }
+
+        // ----- Resultats -----
+        public RoundResultsPayload ResultatsRonda { get; private set; }
+        public IReadOnlyList<ClassificationRowDto> ClassificacioFinal => _classificacioFinal;
+        public bool PartidaFinalitzada { get; private set; }
+
+        // ----- Connexió -----
+        public bool Connectat { get; private set; }
+
+        public bool EsHost => Role == "host";
+
+        public bool TotsPreparats => _jugadors.Count > 0 && _jugadors.All(j => j.Listo);
+
+        public bool RespostaBloquejada => RespostaPendent || RespostaEnviada;
+
+        /// <summary>Classificació calculada localment mentre no hi ha resultats del servidor.</summary>
+        public IReadOnlyList<ClassificationRowDto> ClassificacioActual
+        {
+            get
+            {
+                if (PartidaFinalitzada && _classificacioFinal.Count > 0) return _classificacioFinal;
+                if (ResultatsRonda != null && ResultatsRonda.Classificacio.Count > 0)
+                    return ResultatsRonda.Classificacio;
+
+                return _jugadors
+                    .OrderByDescending(j => j.Punts)
+                    .Select((j, i) => new ClassificationRowDto
+                    {
+                        Posicio = i + 1,
+                        PlayerId = j.PlayerId,
+                        IdParticipant = j.IdParticipant,
+                        Nom = j.Nom,
+                        Punts = j.Punts,
+                    })
+                    .ToList();
+            }
+        }
+
+        // ------------------------------------------------------------------
+        // Mutacions
+        // ------------------------------------------------------------------
+
+        public void EstablirNom(string nom)
+        {
+            Nom = (nom ?? string.Empty).Trim();
+            Notificar();
+        }
+
+        public void ConfigurarSessio(int idCategoria, int numRondas)
+        {
+            IdCategoria = idCategoria;
+            NumRondas = numRondas;
+            Notificar();
+        }
+
+        public void AplicarJoined(JoinedPayload payload, string nom)
+        {
+            if (payload == null) return;
+
+            PlayerId = payload.PlayerId ?? string.Empty;
+            if (payload.IdParticipant.HasValue) IdParticipant = payload.IdParticipant;
+            CodiPartida = payload.CodiPartida ?? CodiPartida;
+            Role = payload.Role ?? string.Empty;
+            Punts = payload.Punts;
+            Listo = payload.Listo;
+            Nom = string.IsNullOrWhiteSpace(nom) ? Nom : nom.Trim();
+
+            Notificar();
+        }
+
+        public void AplicarRoomState(RoomStatePayload payload)
+        {
+            if (payload == null) return;
+
+            if (!string.IsNullOrEmpty(payload.CodiPartida)) CodiPartida = payload.CodiPartida;
+
+            _jugadors.Clear();
+            if (payload.Jugadors != null) _jugadors.AddRange(payload.Jugadors);
+
+            PlayerDto jo = _jugadors.FirstOrDefault(j => j.PlayerId == PlayerId);
+            if (jo != null)
+            {
+                Listo = jo.Listo;
+                Punts = jo.Punts;
+                Role = jo.Role;
+                IdParticipant = jo.IdParticipant;
+            }
+
+            Notificar();
+        }
+
+        public void IniciarRonda(RoundStartedPayload payload)
+        {
+            if (payload == null) return;
+
+            PreguntaActual = payload.Question;
+            Ronda = payload.NombreRonda;
+            NumRondesPartida = payload.NumRondas;
+
+            ResultatsRonda = null;
+            Progres = new VoteProgressPayload();
+            RespostaPendent = false;
+            RespostaEnviada = false;
+            ValorEnviament = null;
+
+            Notificar();
+        }
+
+        public void MarcarRespostaPendent()
+        {
+            RespostaPendent = true;
+            Notificar();
+        }
+
+        public void ConfirmarResposta()
+        {
+            RespostaPendent = false;
+            RespostaEnviada = true;
+            Notificar();
+        }
+
+        public void CancelarRespostaPendent()
+        {
+            RespostaPendent = false;
+            Notificar();
+        }
+
+        public void GuardarValorEnviament(int valor)
+        {
+            ValorEnviament = valor;
+            Notificar();
+        }
+
+        public void AplicarProgres(VoteProgressPayload payload)
+        {
+            if (payload == null) return;
+            Progres = payload;
+            Notificar();
+        }
+
+        public void AplicarResultats(RoundResultsPayload payload)
+        {
+            if (payload == null) return;
+
+            ResultatsRonda = payload;
+
+            // Es mantenen els punts de la sala al dia amb la classificació oficial.
+            if (payload.Classificacio != null)
+            {
+                foreach (ClassificationRowDto fila in payload.Classificacio)
+                {
+                    PlayerDto jugador = _jugadors.FirstOrDefault(j => j.PlayerId == fila.PlayerId);
+                    if (jugador != null) jugador.Punts = fila.Punts;
+                }
+            }
+
+            Notificar();
+        }
+
+        public void FinalitzarPartida(GameFinishPayload payload)
+        {
+            if (payload == null) return;
+
+            PartidaFinalitzada = true;
+            _classificacioFinal.Clear();
+            if (payload.Classificacio != null) _classificacioFinal.AddRange(payload.Classificacio);
+
+            foreach (ClassificationRowDto fila in _classificacioFinal)
+            {
+                PlayerDto jugador = _jugadors.FirstOrDefault(j => j.PlayerId == fila.PlayerId);
+                if (jugador != null) jugador.Punts = fila.Punts;
+            }
+
+            Notificar();
+        }
+
+        /// <summary>
+        /// Prepara el client per entrar a una sala nova (missatge `NEW_GAME`)
+        /// conservant el nom del jugador però netejant ronda i resultats.
+        /// </summary>
+        public void PrepararNovaPartida(string codiPartida)
+        {
+            CodiPartida = codiPartida ?? string.Empty;
+            PlayerId = string.Empty;
+            Role = string.Empty;
+            Listo = false;
+            Punts = 0;
+
+            _jugadors.Clear();
+            _classificacioFinal.Clear();
+            PreguntaActual = null;
+            Ronda = 0;
+            NumRondesPartida = 0;
+            Progres = new VoteProgressPayload();
+            ResultatsRonda = null;
+            PartidaFinalitzada = false;
+            RespostaPendent = false;
+            RespostaEnviada = false;
+            ValorEnviament = null;
+
+            Notificar();
+        }
+
+        public void MarcarConnectat(bool connectat)
+        {
+            Connectat = connectat;
+            Notificar();
+        }
+
+        /// <summary>Reinicia tota la sessió (equivalent a `reset()` del store de Vue).</summary>
+        public void Reiniciar()
+        {
+            Nom = string.Empty;
+            PlayerId = string.Empty;
+            IdParticipant = null;
+            Role = string.Empty;
+            Listo = false;
+            Punts = 0;
+            CodiPartida = string.Empty;
+            IdCategoria = 8;
+            NumRondas = 5;
+            NumRondesPartida = 0;
+
+            _jugadors.Clear();
+            _classificacioFinal.Clear();
+            PreguntaActual = null;
+            Ronda = 0;
+            Progres = new VoteProgressPayload();
+            ResultatsRonda = null;
+            PartidaFinalitzada = false;
+            RespostaPendent = false;
+            RespostaEnviada = false;
+            ValorEnviament = null;
+
+            Notificar();
+        }
+
+        private void Notificar()
+        {
+            Changed?.Invoke();
+        }
+    }
+}
