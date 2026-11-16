@@ -87,10 +87,10 @@ watch(
 
     <h1>HOW MUCH LIVE</h1>
 
-    <div v-if="game.partidaFinalizada" class="resposta-correcta">
+    <div v-if="game.partidaFinalizada" class="resposta-correcta card">
       <h2>Partida finalitzada</h2>
     </div>
-    <div v-else-if="game.resultadosRonda" class="resposta-correcta">
+    <div v-else-if="game.resultadosRonda" class="resposta-correcta card">
       <h2>
         Resposta correcta: {{ game.resultadosRonda.resposta_correcta }}
         {{ game.resultadosRonda.unitat }}
@@ -114,3 +114,53 @@ watch(
     </div>
   </div>
 </template>
+
+<style scoped>
+.resposta-correcta {
+  width: 100%;
+  max-width: 520px;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  text-align: center;
+}
+
+.resposta-correcta h2 {
+  font-family: var(--font-serif);
+  font-size: var(--text-xl);
+  font-weight: 700;
+  color: var(--color-text-dark);
+  padding-bottom: var(--space-2);
+  border-bottom: 1.5px solid rgba(142, 101, 60, 0.28);
+}
+
+.resposta-correcta ul {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  text-align: left;
+  overflow-x: auto;
+}
+
+.resposta-correcta li {
+  padding: 9px 14px;
+  border-radius: var(--radius-sm);
+  background-color: var(--color-surface-soft);
+  border: 1px solid rgba(142, 101, 60, 0.2);
+  color: var(--color-text-dark);
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+
+.resposta-correcta li:nth-child(even) {
+  background-color: var(--color-surface-alt);
+}
+
+.botones {
+  max-width: 460px;
+  margin-top: var(--space-2);
+}
+</style>

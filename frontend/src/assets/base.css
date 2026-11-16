@@ -1,0 +1,129 @@
+/* ==========================================================================
+   Sistema de diseño base — HOW MUCH LIVE
+   Variables globales, reset básico y tipografía limpia.
+   ========================================================================== */
+
+:root {
+  /* Paleta principal (azul marino, crema y dorado) */
+  --color-bg: #0d1622;
+  --color-bg-elevated: #18283a;
+  --color-surface-dark: #111e2b;
+  --color-surface: #fdfbf7;
+  --color-surface-soft: #f5f0e5;
+  --color-surface-alt: #f1ebd8;
+
+  /* Colores de marca y acento */
+  --color-primary: #c5a059;
+  --color-primary-hover: #d8b774;
+  --color-secondary: #8e653c;
+  --color-secondary-dark: #7a5332;
+  --color-action: #24382c;
+  --color-action-hover: #2f4b3a;
+
+  /* Texto */
+  --color-text: #f7f3eb;
+  --color-text-muted: #c8c0b4;
+  --color-text-dark: #111e2b;
+  --color-text-dark-muted: #5c4b3b;
+
+  /* Bordes */
+  --color-border: #8e653c;
+  --color-border-soft: rgba(197, 160, 89, 0.4);
+  --color-border-neutral: #d1d5db;
+
+  /* Estados semánticos */
+  --color-success: #2e9e5b;
+  --color-success-border: #217a45;
+  --color-success-soft: rgba(46, 158, 91, 0.24);
+  --color-error: #c94a4a;
+  --color-error-soft: rgba(201, 74, 74, 0.16);
+  --color-warning: #d99b26;
+  --color-warning-soft: rgba(217, 155, 38, 0.18);
+  --color-pending: #e2e5ea;
+  --color-pending-border: #c2c8d1;
+
+  /* Tipografía */
+  --font-sans: 'Segoe UI', system-ui, -apple-system, Arial, sans-serif;
+  --font-serif: Georgia, 'Times New Roman', serif;
+  --text-xs: 0.78rem;
+  --text-sm: 0.88rem;
+  --text-base: 1rem;
+  --text-lg: 1.2rem;
+  --text-xl: 1.5rem;
+  --text-title: clamp(1.65rem, 4vw, 2.35rem);
+
+  /* Espaciados */
+  --space-1: 0.25rem;
+  --space-2: 0.5rem;
+  --space-3: 0.75rem;
+  --space-4: 1rem;
+  --space-5: 1.5rem;
+  --space-6: 2rem;
+
+  /* Bordes redondeados */
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius-lg: 18px;
+  --radius-pill: 999px;
+
+  /* Sombras suaves */
+  --shadow-sm: 0 4px 12px rgba(0, 0, 0, 0.2);
+  --shadow-md: 0 8px 22px rgba(0, 0, 0, 0.28);
+  --shadow-lg: 0 12px 30px rgba(0, 0, 0, 0.35);
+  --shadow-focus: 0 0 0 3px rgba(197, 160, 89, 0.3);
+
+  /* Transiciones */
+  --transition-fast: 0.2s ease;
+  --transition-base: 0.25s cubic-bezier(0.2, 0.8, 0.2, 1);
+
+  color-scheme: light;
+  forced-color-adjust: none;
+}
+
+/* Reset básico y tipografía general */
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  min-height: 100%;
+  background-color: var(--color-bg);
+  color: var(--color-text);
+  font-family: var(--font-sans);
+  font-size: 16px;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+}
+
+h1,
+h2,
+h3,
+h4,
+p,
+ul,
+ol {
+  margin: 0;
+}
+
+img {
+  max-width: 100%;
+  display: block;
+}
+
+input,
+select,
+textarea,
+button {
+  font-family: inherit;
+  color-scheme: light;
+}
+
+:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
+}
