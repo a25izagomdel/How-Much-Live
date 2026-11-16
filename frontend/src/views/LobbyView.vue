@@ -78,6 +78,7 @@ const salir = async () => {
           v-for="p in game.jugadores" 
           :key="p.playerId" 
           class="targeta-jugador"
+          :class="{ 'targeta-jugador--ready': p.listo }"
         >
           <!-- Avatar + Nom -->
           <div class="jugador-info">
@@ -86,7 +87,7 @@ const salir = async () => {
             </div>
             <span class="jugador-nom">
               {{ p.nom }}
-              <span v-if="p.role === 'host'">👑 Host</span>
+              <span v-if="p.role === 'host'" class="host-badge">👑 Host</span>
             </span>
           </div>
 
@@ -116,3 +117,61 @@ const salir = async () => {
     </div>
   </div>
 </template>
+
+<style scoped>
+.contingut-lobby {
+  max-width: 560px;
+}
+
+.columna-dreta {
+  gap: var(--space-3);
+}
+
+.targeta-jugador--ready {
+  border-color: var(--color-success);
+}
+
+.jugador-nom {
+  font-weight: 700;
+  color: var(--color-text-dark);
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+}
+
+.host-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 10px;
+  border-radius: var(--radius-pill);
+  background-color: var(--color-surface-alt);
+  border: 1px solid var(--color-primary);
+  color: var(--color-secondary-dark);
+  font-size: var(--text-xs);
+  font-weight: 700;
+}
+
+.jugador-listo label {
+  font-size: var(--text-sm);
+  font-weight: 600;
+  color: var(--color-text-dark-muted);
+}
+
+.zona-iniciar {
+  max-width: 560px;
+  justify-content: space-between;
+}
+
+@media (max-width: 480px) {
+  .targeta-jugador {
+    flex-wrap: wrap;
+  }
+
+  .zona-iniciar {
+    flex-direction: column;
+    align-items: stretch;
+  }
+}
+</style>
