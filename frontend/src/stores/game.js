@@ -1,5 +1,6 @@
 import {ref, computed} from 'vue'
 import {defineStore} from 'pinia'
+import { API_BASE, WS_URL } from '../config'
   const estadoInicial = () => ({
     playerId: '',
     id_participant: null,
@@ -16,6 +17,29 @@ export const useGameStore = defineStore('game', () => {
   
   let socket = null
   const error = ref(null)
+
+  const SESSION_KEY = "howmuch:session"
+
+  const guardarSession = () =>{
+    if(!partida.value.codi_partida || !partida.value.id_participant) return
+    sessionStorage.setItem(SESSION_KEY, JSON.stringify({
+      codi_partida: partida.value.codi_partida,
+      nom: partida.value.nom,
+      id_participant: partida.value.id_participant
+    }))
+  }
+
+  const leerSession = () => {
+    try {
+      return JSON.parse(sessionStorage.getItem(SESSION_KEY) || null)
+    } catch {
+      return null
+    }
+  }
+
+  const eliminarSession = () => {
+    sessionStorage.removeItem(SESSION_KEY)
+  }
   
   const partida = ref(estadoInicial())
   const jugadores = ref([])   // { playerId, id_participant, nom, punts, role, listo }
@@ -66,6 +90,7 @@ const salirSala = async () => {
   const reset = () => {
     socket?.close()
     socket = null
+    eliminarSession()
     partida.value = estadoInicial()
     jugadores.value = []
     preguntas.value = []
@@ -82,7 +107,7 @@ const salirSala = async () => {
 
   const crearSala = async (options = {}) =>{
     try{
-      const response = await fetch('/api/rooms', {
+      const response = await fetch(`${API_BASE}/rooms`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(options)
@@ -102,11 +127,20 @@ const salirSala = async () => {
   }
 
   const carregarPreguntes = async () => {
-    const response = await fetch('/api/preguntes')
+    const response = await fetch(`${API_BASE}/preguntes`)
     preguntas.value = await response.json()
   }
 
   const unirseSala = (codi_partida, nom, id_participant = null) => new Promise((resolve, reject) => {
+    if (socket && socket.readyState <= WebSocket.OPEN) {
+      socket.onclose = null
+      socket.close()
+    }
+
+    let resolt = false;
+    const resoldre = () => {if(!resolt) {resolt = true; resolve()}}
+    const fallar = (misatge) => {if(!resolt) {resolt = true; reject(new Error(misatge))}}
+    
     // Reinicia l'estat de la partida anterior (sense tancar el socket nou).
     partidaFinalizada.value = false
     clasificacionFinal.value = []
@@ -115,7 +149,7 @@ const salirSala = async () => {
     jugadores.value = []
     progresoRespuestas.value = { answered: 0, total: 0 }
 
-    socket = new WebSocket(`ws://${location.host}/ws`)
+    socket = new WebSocket(WS_URL)
     socket.onopen = () => {
       partida.value.estat_connexio = true
       socket.send(JSON.stringify({ type: 'JOIN_ROOM', codi_partida, nom, id_participant }))
@@ -128,7 +162,8 @@ const salirSala = async () => {
         partida.value.nom = nom
         partida.value.codi_partida = msg.payload.codi_partida
         partida.value.role = msg.payload.role
-        resolve()
+        guardarSession()
+        resoldre()
       } else if (msg.type === 'ROOM_STATE') {
         console.log('Estado recibido:', msg.payload.jugadors);
         jugadores.value = msg.payload.jugadors
@@ -168,11 +203,13 @@ const salirSala = async () => {
         })
       }else if (msg.type === 'ERROR') {
         error.value = msg.payload.message
-        reject(new Error(msg.payload.message))
+        fallar(msg.payload.message)
+        socket?.close()
       }
     }
-    socket.onerror = () => {partida.value.estat_connexio = false; socket = null }
-    socket.onclose = () => reject(new Error('Error de connexió'))
+    socket.onerror = () => {partida.value.estat_connexio = false; fallar('No s\'ha pogut conectar al servidor') }
+    socket.onclose = () => {partida.value.estat_connexio = false; fallar('Error de desconexió') }
+
   })
 
   const cambiarListo = (listo) => {
@@ -215,6 +252,19 @@ const enviarRespuesta = (valor) => {
   return true
 }
 
+const restaurarSession = async () => {
+  const session = leerSession()
+  if (!session?.codi_partida || !session?.id_participant) return false
+
+  try {
+    await unirseSala(session.codi_partida, session.nom, session.id_participant)
+    return true
+  } catch (e) {
+    eliminarSession()
+    return false
+  }
+}
+
   return { 
     partida, 
     jugadores, 
@@ -238,6 +288,7 @@ const enviarRespuesta = (valor) => {
     enviarRespuesta,
     notificarNuevaPartida,
     salirSala,
+    restaurarSession,
     reset
   }
 })
