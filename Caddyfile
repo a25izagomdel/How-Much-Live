@@ -1,0 +1,4 @@
+grup2howmuch.dam.inspedralbes.cat {
+    encode zstd gzip
+    reverse_proxy frontend:80
+}
