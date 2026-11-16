@@ -7,5 +7,11 @@ frontend/dist
 .env
 backend/.env
 node_modules/zod
+
+game-service/node_modules
+game-service/package-lock.json
+game-service/.env
+game-service/src/node_modules
+
 service-manager/node_modules
 service-manager/package-lock.json
