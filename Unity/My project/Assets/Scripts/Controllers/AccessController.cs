@@ -122,6 +122,10 @@ namespace HowMuch.Controllers
             {
                 categories = await Game.CarregarCategoriesAsync();
             }
+            catch (OperationCanceledException)
+            {
+                return; // salida normal, no mostrar error
+            }
             catch (Exception e)
             {
                 MostrarError($"No s'han pogut carregar les categories: {e.Message}");
