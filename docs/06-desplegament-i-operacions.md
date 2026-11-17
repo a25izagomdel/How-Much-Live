@@ -7,6 +7,7 @@ El desplegament és automàtic: qualsevol `push` a `main` dispara
 
 ```bash
 cd "$DEPLOY_PATH"
+git sparse-checkout set --no-cone '/*' '!/Unity/'
 git pull origin main
 sh scripts/db-compat.sh
 docker-compose up -d --build
@@ -16,9 +17,14 @@ Què implica:
 
 | Pas | Motiu / conseqüència |
 |---|---|
-| `git pull origin main` | Si el directori de producció té canvis locals, el pull pot fallar o deixar un estat híbrid: comprova `git status` abans de desplegar |
+| `git sparse-checkout set --no-cone '/*' '!/Unity/'` | Configura el working tree del servidor per excloure `Unity/`: el client d'escriptori es versiona a `develop`/`main`, però no s'ha de desplegar. És idempotent i s'executa abans del `pull` perquè la primera vegada el servidor encara no té res descarregat. La resta de fitxers (i els build de Docker) no canvien: cap Dockerfile fa servir `Unity/` com a context |
+| `git pull origin main` | Si el directori de producció té canvis locals, el pull pot fallar o deixar un estat híbrid: comprova `git status` abans de desplegar. Amb sparse-checkout actiu, un `pull` que afegeix fitxers de `Unity/` no els escriu al disc ni genera canvis pendents |
 | `db-compat.sh` | Fa nullable `PARTICIPANTS.rejoin_token` si el volum ve del 13/11. És l'**única** migració automàtica; si el contenidor no existeix no fa res i, si la columna no és `NOT NULL`, només imprimeix un avís. Si no pot aplicar-ho, el job falla i **no** es reconstrueix el stack, perquè el codi vell continua funcionant |
 | `up -d --build` | Reconstrueix les imatges i recrea els contenidors; els serveis estan caiguts o servint la versió vella mentre dura la construcció (1–3 min en una VM petita) |
+
+Per comprovar la exclusió al servidor: `git -C "$DEPLOY_PATH" sparse-checkout list` ha de mostrar
+`/*` i `!/Unity/`. Per tornar a materialitzar el directori en un entorn que no sigui producció:
+`git -C "$DEPLOY_PATH" sparse-checkout disable`.
 
 Més enllà d'aquest pas de compatibilitat, el workflow **no** aplica migracions, **no** comprova la
 salut i **no** executa les proves. Les migracions de `database/migrations/` s'han d'aplicar a mà
@@ -203,6 +209,7 @@ docker compose -f docker-compose.demo.yml down
 | Símptoma | Causa | Solució |
 |---|---|---|
 | `git pull origin main` falla | Canvis locals al servidor | `git status` al directori i reconciliar a mà; després tornar a llançar el workflow |
+| `Unity/` apareix al directori de desplegament | sparse-checkout no configurat o desactivat a mà | El workflow el reaplica a cada deploy; per forçar-ho: `git -C "$DEPLOY_PATH" sparse-checkout set --no-cone '/*' '!/Unity/'` |
 | `Unknown column 'rejoin_token'` | Codi del 13/11 amb el rollback ja aplicat | Desplegar el codi revertit (`main`) o revertir el rollback a mà |
 | `Field 'rejoin_token' doesn't have a default value` | Volum migrat el 13/11 (`NOT NULL`) i codi actual, que no omple la columna | El desplegament ho arregla sol amb `scripts/db-compat.sh`; si el job ha fallat, llançar `sh scripts/db-compat.sh` al servidor o el fitxer de §3.1 a mà |
 | `Cannot delete or update a parent row` en sortir del lobby | La FK `RESPUESTA.id_participant` és `RESTRICT` i el jugador ja ha respost | Comportament esperat: cal decidir si es torna a `ON DELETE CASCADE` o si el frontend deixa d'esborrar el participant |
