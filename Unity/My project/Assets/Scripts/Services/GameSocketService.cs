@@ -62,7 +62,7 @@ namespace HowMuch.Services
         /// Connecta el socket (si cal) i fa el handshake `JOIN_ROOM`.
         /// Retorna quan el servidor confirma amb `joined`.
         /// </summary>
-        public async Task UnirSeAsync(string codiPartida, string nom, int? idParticipant)
+        public async Task UnirSeAsync(string codiPartida, string nom, int? idParticipant, string token = null)
         {
             if (string.IsNullOrWhiteSpace(codiPartida))
                 throw new ArgumentException("Cal indicar el codi de la sala", nameof(codiPartida));
@@ -73,13 +73,24 @@ namespace HowMuch.Services
 
             await _client.ConnectAsync(_url);
 
-            object missatge = new
-            {
-                type = "JOIN_ROOM",
-                codi_partida = codiPartida.Trim().ToUpperInvariant(),
-                nom,
-                id_participant = idParticipant,
-            };
+            // El token és privat: només s'envia quan es reprèn un participant
+            // existent. El servidor el rebutja si falta o no coincideix.
+            object missatge = string.IsNullOrEmpty(token)
+                ? (object)new
+                {
+                    type = "JOIN_ROOM",
+                    codi_partida = codiPartida.Trim().ToUpperInvariant(),
+                    nom,
+                    id_participant = idParticipant,
+                }
+                : new
+                {
+                    type = "JOIN_ROOM",
+                    codi_partida = codiPartida.Trim().ToUpperInvariant(),
+                    nom,
+                    id_participant = idParticipant,
+                    token,
+                };
 
             await _client.SendAsync(ApiJson.Serialize(missatge));
             Registre("→", "JOIN_ROOM", codiPartida);
@@ -272,7 +283,7 @@ namespace HowMuch.Services
 
         /// <summary>
         /// Log mínim: només direcció, tipus i codi de sala. Mai el payload,
-        /// perquè `JOIN_ROOM` conté l'`id_participant` (suficient per suplantar).
+        /// perquè `JOIN_ROOM` conté l'`id_participant` i el token de reconnexió.
         /// </summary>
         private static void Registre(string sentit, string tipus, string codiPartida)
         {

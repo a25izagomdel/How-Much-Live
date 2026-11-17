@@ -21,7 +21,7 @@ namespace HowMuch.Network
     /// elements d'UI Toolkit directament.
     ///
     /// No s'escriu mai el payload als logs (només el tipus de missatge, i això
-    /// ho fa la capa de servei): `JOIN_ROOM` porta l'`id_participant`.
+    /// ho fa la capa de servei): `JOIN_ROOM` porta l'`id_participant` i el token.
     /// </summary>
     public sealed class WebSocketClient : MonoBehaviour
     {

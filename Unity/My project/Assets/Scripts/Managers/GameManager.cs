@@ -227,7 +227,7 @@ namespace HowMuch.Managers
                     return false;
                 }
 
-                return await UnirSeAsync(sala.CodiPartida, nom, sala.IdParticipant);
+                return await UnirSeAsync(sala.CodiPartida, nom, sala.IdParticipant, sala.Token);
             }
             catch (OperationCanceledException)
             {
@@ -378,11 +378,11 @@ namespace HowMuch.Managers
         // Handshake de sala
         // ------------------------------------------------------------------
 
-        private async Task<bool> UnirSeAsync(string codiPartida, string nom, int? idParticipant)
+        private async Task<bool> UnirSeAsync(string codiPartida, string nom, int? idParticipant, string token = null)
         {
             try
             {
-                await _socket.UnirSeAsync(codiPartida, nom, idParticipant);
+                await _socket.UnirSeAsync(codiPartida, nom, idParticipant, token);
                 return true;
             }
             catch (SocketJoinException e)
@@ -458,9 +458,10 @@ namespace HowMuch.Managers
             int? idHost = State.EsHost
                 ? payload.IdParticipantHost ?? _idHostNovaSala
                 : null;
+            string tokenHost = State.EsHost ? payload.Token : null;
 
             _canviDeSala = true;
-            AsyncUtil.FireAndForget(CanviDeSalaAsync(payload.CodiPartida, State.Nom, idHost));
+            AsyncUtil.FireAndForget(CanviDeSalaAsync(payload.CodiPartida, State.Nom, idHost, tokenHost));
         }
 
         private void OnServerError(ServerErrorDto error)
@@ -523,9 +524,9 @@ namespace HowMuch.Managers
         // ------------------------------------------------------------------
 
         /// <summary>
-        /// Reintents limitats (1 s, 2 s, 4 s) amb `JOIN_ROOM` i l'id_participant
-        /// desat. Si el servidor diu que la sala no existeix o que la partida ha
-        /// acabat, no es reintenta: es neteja la sessió.
+        /// Reintents limitats (1 s, 2 s, 4 s) amb `JOIN_ROOM`, l'id_participant
+        /// i el token privat desats. Si el servidor diu que la sala no existeix
+        /// o que la partida ha acabat, no es reintenta: es neteja la sessió.
         /// </summary>
         private async Task ReconnectarAsync()
         {
@@ -549,7 +550,11 @@ namespace HowMuch.Managers
 
                     try
                     {
-                        await _socket.UnirSeAsync(State.CodiPartida, State.Nom, State.IdParticipant);
+                        await _socket.UnirSeAsync(
+                            State.CodiPartida,
+                            State.Nom,
+                            State.IdParticipant,
+                            State.Token);
                         MostrarAvis("Connexió restablerta.");
                         return;
                     }
@@ -579,9 +584,9 @@ namespace HowMuch.Managers
             }
         }
 
-        private async Task CanviDeSalaAsync(string codiPartida, string nom, int? idParticipant)
+        private async Task CanviDeSalaAsync(string codiPartida, string nom, int? idParticipant, string token)
         {
-            State.PrepararNovaPartida(codiPartida);
+            State.PrepararNovaPartida(codiPartida, token);
 
             try
             {
@@ -594,7 +599,7 @@ namespace HowMuch.Managers
 
             if (_destruit) return;
 
-            bool ok = await UnirSeAsync(codiPartida, nom, idParticipant);
+            bool ok = await UnirSeAsync(codiPartida, nom, idParticipant, token);
             if (_destruit) return;
 
             if (!ok)

@@ -28,6 +28,7 @@ namespace HowMuch.Models
     {
         [JsonProperty("codi_partida")] public string CodiPartida { get; set; }
         [JsonProperty("id_participant")] public int? IdParticipant { get; set; }
+        [JsonProperty("token")] public string Token { get; set; }
         [JsonProperty("partida")] public PartidaDto Partida { get; set; }
     }
 
@@ -90,7 +91,7 @@ namespace HowMuch.Models
 
     /// <summary>
     /// Payload de `joined` (només al participant que acaba d'entrar).
-    /// Atenció: el backend NO hi envia `nom`; es conserva el que ha escrit l'usuari.
+    /// El token privat s'ha de desar per poder reentrar amb `JOIN_ROOM`.
     /// </summary>
     public class JoinedPayload
     {
@@ -100,6 +101,7 @@ namespace HowMuch.Models
         [JsonProperty("role")] public string Role { get; set; }
         [JsonProperty("punts")] public int Punts { get; set; }
         [JsonProperty("listo")] public bool Listo { get; set; }
+        [JsonProperty("token")] public string Token { get; set; }
     }
 
     /// <summary>Payload de `ROOM_STATE`.</summary>
@@ -119,8 +121,9 @@ namespace HowMuch.Models
     {
         [JsonProperty("id_pregunta")] public int IdPregunta { get; set; }
         [JsonProperty("enunciat")] public string Enunciat { get; set; }
-        [JsonProperty("minimo")] public int Minimo { get; set; }
-        [JsonProperty("maximo")] public int Maximo { get; set; }
+        // PREGUNTA.minimo/maximo són BIGINT a init.sql: long evita desbordaments.
+        [JsonProperty("minimo")] public long Minimo { get; set; }
+        [JsonProperty("maximo")] public long Maximo { get; set; }
         [JsonProperty("unitat")] public string Unitat { get; set; }
     }
 
@@ -155,7 +158,7 @@ namespace HowMuch.Models
         [JsonProperty("playerId")] public string PlayerId { get; set; }
         [JsonProperty("id_participant")] public int IdParticipant { get; set; }
         [JsonProperty("nom")] public string Nom { get; set; }
-        [JsonProperty("valor_estimat")] public int? ValorEstimat { get; set; }
+        [JsonProperty("valor_estimat")] public long? ValorEstimat { get; set; }
         [JsonProperty("punts")] public int Punts { get; set; }
         [JsonProperty("posicio")] public int? Posicio { get; set; }
         [JsonProperty("total")] public int Total { get; set; }
@@ -177,7 +180,7 @@ namespace HowMuch.Models
         [JsonProperty("id_ronda")] public int IdRonda { get; set; }
         [JsonProperty("nombre_ronda")] public int NombreRonda { get; set; }
         [JsonProperty("enunciat")] public string Enunciat { get; set; }
-        [JsonProperty("resposta_correcta")] public int RespostaCorrecta { get; set; }
+        [JsonProperty("resposta_correcta")] public long RespostaCorrecta { get; set; }
         [JsonProperty("unitat")] public string Unitat { get; set; }
 
         [JsonProperty("results")] public List<RoundResultRowDto> Results { get; set; } = new List<RoundResultRowDto>();
@@ -201,5 +204,7 @@ namespace HowMuch.Models
     {
         [JsonProperty("codi_partida")] public string CodiPartida { get; set; }
         [JsonProperty("id_participant_host")] public int? IdParticipantHost { get; set; }
+        // Només arriba amb valor a l'amfitrió de la sala nova.
+        [JsonProperty("token")] public string Token { get; set; }
     }
 }

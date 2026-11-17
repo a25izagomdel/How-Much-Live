@@ -25,6 +25,8 @@ namespace HowMuch.Managers
         public string Nom { get; private set; } = string.Empty;
         public string PlayerId { get; private set; } = string.Empty;
         public int? IdParticipant { get; private set; }
+        /// <summary>Token privat que el servidor envia a `joined`; cal per reentrar.</summary>
+        public string Token { get; private set; } = string.Empty;
         public string Role { get; private set; } = string.Empty;
         public bool Listo { get; private set; }
         public int Punts { get; private set; }
@@ -112,6 +114,7 @@ namespace HowMuch.Managers
 
             PlayerId = payload.PlayerId ?? string.Empty;
             if (payload.IdParticipant.HasValue) IdParticipant = payload.IdParticipant;
+            if (!string.IsNullOrEmpty(payload.Token)) Token = payload.Token;
             CodiPartida = payload.CodiPartida ?? CodiPartida;
             Role = payload.Role ?? string.Empty;
             Punts = payload.Punts;
@@ -230,12 +233,14 @@ namespace HowMuch.Managers
         /// <summary>
         /// Prepara el client per entrar a una sala nova (missatge `NEW_GAME`)
         /// conservant el nom del jugador però netejant ronda i resultats.
+        /// L'amfitrió rep el token de la sala nova al mateix missatge.
         /// </summary>
-        public void PrepararNovaPartida(string codiPartida)
+        public void PrepararNovaPartida(string codiPartida, string token = null)
         {
             CodiPartida = codiPartida ?? string.Empty;
             PlayerId = string.Empty;
             IdParticipant = null;
+            Token = token ?? string.Empty;
             Role = string.Empty;
             Listo = false;
             Punts = 0;
@@ -267,6 +272,7 @@ namespace HowMuch.Managers
             Nom = string.Empty;
             PlayerId = string.Empty;
             IdParticipant = null;
+            Token = string.Empty;
             Role = string.Empty;
             Listo = false;
             Punts = 0;
