@@ -17,18 +17,19 @@ Què implica:
 | Pas | Motiu / conseqüència |
 |---|---|
 | `git pull origin main` | Si el directori de producció té canvis locals, el pull pot fallar o deixar un estat híbrid: comprova `git status` abans de desplegar |
-| `db-compat.sh` | Fa nullable `PARTICIPANTS.rejoin_token` si el volum ve del 13/11. És l'**única** migració automàtica; si el contenidor no existeix no fa res i, si la columna no és `NOT NULL`, només imprimeix un avís. Si no pot aplicar-ho, el job falla i **no** es reconstrueix el stack, perquè el codi vell continua funcionant |
+| `db-compat.sh` | Aplica la migració idempotent de `PARTICIPANTS.rejoin_token` (`2026-11-17_rejoin_token.sql`): afegeix la columna si falta, omple els participants antics amb `UUID()`, la deixa `NOT NULL` i crea l'índex únic. És l'**única** migració automàtica; si el contenidor no existeix no fa res. Si no pot aplicar-ho, el job falla i **no** es reconstrueix el stack |
 | `up -d --build` | Reconstrueix les imatges i recrea els contenidors; els serveis estan caiguts o servint la versió vella mentre dura la construcció (1–3 min en una VM petita) |
 
-Més enllà d'aquest pas de compatibilitat, el workflow **no** aplica migracions, **no** comprova la
-salut i **no** executa les proves. Les migracions de `database/migrations/` s'han d'aplicar a mà
-(vegeu §3) i la verificació posterior és manual (§6).
+Més enllà d'aquest pas, el workflow **no** aplica altres migracions, **no** comprova la salut i
+**no** executa les proves. Les migracions de `database/migrations/` que no siguin la del token
+s'han d'aplicar a mà (vegeu §3) i la verificació posterior és manual (§6).
 
 > **Nota històrica.** Entre el 13 i el 15 de novembre el workflow va portar migracions automàtiques,
 > `--ff-only`, aturada prèvia del servei i un `healthcheck.sh`. Tot això es va revertir amb la resta
-> dels canvis funcionals; si es vol recuperar, és al commit `ce18650`. El pas de compatibilitat
-> (`db-compat.sh`) es va afegir després perquè el codi revertit no omple `rejoin_token` i, amb la
-> columna `NOT NULL` heretada, no es podia crear ni entrar a cap sala.
+> dels canvis funcionals; si es vol recuperar, és al commit `ce18650`. El `db-compat.sh` actual és
+> hereu del pas de compatibilitat que es va afegir després del revert: primer feia nullable la
+> columna perquè el codi sense token pogués inserir, i des del 17/11 aplica la migració definitiva
+> perquè el codi sempre desa el token.
 
 ## 2. Requisits previs del servidor
 
@@ -43,8 +44,8 @@ salut i **no** executa les proves. Les migracions de `database/migrations/` s'ha
 
 - Viuen a `database/migrations/` i s'ordenen pel nom: `YYYY-MM-DD_descripcio.sql`.
 - **No s'apliquen automàticament**, amb una excepció: `scripts/db-compat.sh` executa
-  `2026-11-15_compat_rejoin_token_nullable.sql` a cada desplegament. La resta es llancen a mà
-  contra el contenidor de MySQL.
+  `2026-11-17_rejoin_token.sql` a cada desplegament. La resta es llancen a mà contra el contenidor
+  de MySQL.
 - **Han de ser idempotents** igualment: consulten `information_schema` abans de fer DDL i es poden
   executar una vegada i una altra sense efecte.
 - Aplicar-les:
@@ -60,22 +61,22 @@ salut i **no** executa les proves. Les migracions de `database/migrations/` s'ha
 
 | Fitxer | Què fa | Quan s'aplica |
 |---|---|---|
-| `2026-11-15_compat_rejoin_token_nullable.sql` | Fa nullable `PARTICIPANTS.rejoin_token`; no elimina res | **Automàticament** a cada desplegament, via `scripts/db-compat.sh`. Sense efecte si la columna ja és nullable o no existeix |
-| `2026-11-15_rollback_rejoin_token.sql` | Elimina `PARTICIPANTS.rejoin_token` i el seu índex únic i torna `RESPUESTA.id_participant` a `RESTRICT` | Manual i opcional, només en volums que es van migrar el 13/11. El codi actual funciona igual amb la columna nullable present |
+| `2026-11-17_rejoin_token.sql` | Afegeix `PARTICIPANTS.rejoin_token`, omple les files antigues amb `UUID()`, la deixa `NOT NULL` i crea l'índex únic | **Automàticament** a cada desplegament, via `scripts/db-compat.sh`. Idempotent i sense efecte si ja hi és |
+| `2026-11-15_compat_rejoin_token_nullable.sql` | Fa nullable `PARTICIPANTS.rejoin_token`; no elimina res | Històric. Ja **no** s'aplica automàticament; el substitueix la migració del 17/11 |
+| `2026-11-15_rollback_rejoin_token.sql` | Elimina `PARTICIPANTS.rejoin_token` i el seu índex únic i torna `RESPUESTA.id_participant` a `RESTRICT` | Manual i opcional, **incompatible** amb el codi actual: el deixaria sense poder desar el token |
 
-Gràcies al pas de compatibilitat, l'ordre entre desplegar i migrar ja no importa: qualsevol de les
-dues versions del codi (amb token o sense) funciona amb la columna nullable. Si el job falla a
+Gràcies al `db-compat.sh`, l'ordre entre desplegar i migrar ja no importa. Si el job falla a
 `db-compat.sh`, el stack **no** es reconstrueix: arregla el MySQL i torna a llançar el desplegament,
 o aplica el fitxer a mà:
 
 ```bash
 docker exec -i xampp_container2 /opt/lampp/bin/mysql -u root \
-  < database/migrations/2026-11-15_compat_rejoin_token_nullable.sql
+  < database/migrations/2026-11-17_rejoin_token.sql
 ```
 
-Si vols l'esquema exactament igual que `init.sql` (sense columna), llança el rollback a mà. Té en
-compte que amb `RESTRICT` el `DELETE /api/participants/:id` del lobby falla si el jugador ja ha
-respost alguna cosa.
+Si vols l'esquema exactament igual que `init.sql`, no cal fer res més: `init.sql` ja inclou la
+columna `NOT NULL` amb índex únic. No llancis el rollback del 15/11 mentre el codi actual estigui
+desplegat.
 
 ## 4. Recrear la base de dades (entorn de prova)
 
@@ -99,8 +100,8 @@ curs queden sense files a la BD. No fer-ho amb gent jugant.
 |---|---|
 | El deploy falla durant el `build` o el `up` | `docker compose up -d` al servidor arrenca amb les imatges anteriors si encara existeixen; si no, cal tornar a construir des del commit anterior |
 | El deploy falla a `db-compat.sh` | El stack **no** s'ha reconstruït i el codi vell continua servint. Arreglar MySQL (`docker start xampp_container2`, comprovar que root no demana contrasenya) i tornar a llançar el workflow |
-| Cal tornar a una versió anterior del codi | `git revert` (o `git reset` sobre `main`) i deixar que el workflow desplegui. L'esquema no es migra sol (només el pas de compatibilitat), així que revisa si la reversió toca `database/init.sql` |
-| Vols recuperar la reconnexió amb token i el traspàs d'amfitrió | Els commits són `44dca52` (codi), `ce18650` (deploy + scripts) i `8aaa838`/`9f674c0` (retocs). `git revert 86cce07` restaura el conjunt |
+| Cal tornar a una versió anterior del codi | `git revert` (o `git reset` sobre `main`) i deixar que el workflow desplegui. Revisa si la reversió toca `database/init.sql`; la migració del token no es desfà sola |
+| Vols recuperar el traspàs d'amfitrió | La reconnexió amb token ja és al codi actual (17/11). El traspàs d'amfitrió era als commits `44dca52` i `8aaa838`/`9f674c0`; `git revert 86cce07` restaura el conjunt revertit, però barreja molt més que el traspàs |
 | Vols l'esquema igual que `init.sql` | Executar `database/migrations/2026-11-15_rollback_rejoin_token.sql` (§3.1) |
 
 Regla: **les migracions no s'esborren mai**; es corregeixen amb una de nova.
@@ -125,7 +126,11 @@ Comprovacions manuals:
 1. Crear una sala des del navegador i veure el codi.
 2. Entrar-hi des d'una segona finestra (o des d'Unity quan existeixi).
 3. Jugar una ronda completa i comprovar que la classificació coincideix a les dues pantalles.
-4. Sortir del lobby i confirmar que el `DELETE` del participant funciona.
+4. Recarregar (F5) una finestra enmig de la ronda: ha de tornar a la mateixa partida, amb la
+   pregunta i, si ja havia respost, el botó desactivat. Tancar la pestanya i tornar a obrir-la ha
+   de portar a l'inici sense sessió.
+5. Sortir del lobby i confirmar que el `DELETE` del participant funciona. A la pantalla final no
+   s'esborra: `ResultsView` només neteja l'estat local.
 
 ## 7. Stack de demostració en paral·lel (opcional)
 
@@ -203,8 +208,8 @@ docker compose -f docker-compose.demo.yml down
 | Símptoma | Causa | Solució |
 |---|---|---|
 | `git pull origin main` falla | Canvis locals al servidor | `git status` al directori i reconciliar a mà; després tornar a llançar el workflow |
-| `Unknown column 'rejoin_token'` | Codi del 13/11 amb el rollback ja aplicat | Desplegar el codi revertit (`main`) o revertir el rollback a mà |
-| `Field 'rejoin_token' doesn't have a default value` | Volum migrat el 13/11 (`NOT NULL`) i codi actual, que no omple la columna | El desplegament ho arregla sol amb `scripts/db-compat.sh`; si el job ha fallat, llançar `sh scripts/db-compat.sh` al servidor o el fitxer de §3.1 a mà |
+| `Unknown column 'rejoin_token'` | Codi actual amb un esquema anterior al 17/11 | El desplegament ho arregla sol amb `scripts/db-compat.sh`; si el job ha fallat, llançar `sh scripts/db-compat.sh` o el fitxer de §3.1 a mà |
+| `Field 'rejoin_token' doesn't have a default value` | Codi vell (post-revert) sobre un volum amb la columna `NOT NULL` | Desplegar el codi actual, que sempre genera el token, o aplicar la migració del 17/11 |
 | `Cannot delete or update a parent row` en sortir del lobby | La FK `RESPUESTA.id_participant` és `RESTRICT` i el jugador ja ha respost | Comportament esperat: cal decidir si es torna a `ON DELETE CASCADE` o si el frontend deixa d'esborrar el participant |
 | `/api/health` 502 | `game-service` no arrenca | `docker compose logs --tail=100 game-service` |
 | `/api/health` respon `ok` però no es pot crear sala | `.env`, xampp aturat o esquema absent (l'endpoint no mira la BD) | `docker compose ps xampp`, revisar `DB_*` a `.env` i `docker compose logs game-service` |

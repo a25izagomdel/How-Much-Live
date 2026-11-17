@@ -22,7 +22,7 @@ Prioritat: **P0** imprescindible per a l'MVP · **P1** ampliació o millora · *
 | US-13 | Com a jugador, vull veure la classificació actualitzada després de cada ronda. | Servidor, DI, Unity | P0 | US-11 | ✅ |
 | US-14 | Com a jugador, vull veure la classificació final en acabar la partida. | Servidor, DI, Unity | P0 | US-13 | ✅ |
 | US-15 | Com a amfitrió, vull crear una partida nova des dels resultats per continuar jugant. | Servidor, DI | P0 | US-14 | ✅ |
-| US-16 | Com a jugador, vull recuperar la partida després d'un F5 sense perdre els punts. | Servidor, DI | P0 | US-07 | ❌ (la reversió va retirar el token i el `beforeEach`) |
+| US-16 | Com a jugador, vull recuperar la partida després d'un F5 sense perdre els punts. | Servidor, DI | P0 | US-07 | ✅ (token privat + `router.beforeEach`, 17/11) |
 | US-17 | Com a jugador, vull que les respostes no es revelin abans de tancar la ronda. | Servidor | P0 | US-07 | ✅ |
 | US-18 | Com a administrador, vull consultar la classificació d'una partida acabada per SQL. | Accés a dades | P0 | US-13 | ❌ |
 | US-19 | Com a administrador, vull importar preguntes des d'un JSON validat per ampliar el banc. | Accés a dades | P0 | RAD-2 | ❌ |
@@ -56,8 +56,9 @@ US-01..US-15 ─> US-25, US-26
 
 - **US-09/10** és la dependència més urgent: sense tancament manual ni temps límit, una partida
   real es pot quedar encallada i arruïna la demostració.
-- **US-16 i US-31** són regressions conegudes: la reconnexió i el traspàs d'amfitrió es van
-  implementar i es van revertir el 15/11 perquè el conjunt no acabava de funcionar.
+- **US-31** és una regressió coneguda: el traspàs d'amfitrió es va implementar i es va revertir el
+  15/11. **US-16 (reconnexió) ja s'ha recuperat** amb token privat i `router.beforeEach`; queda
+  pendent el traspàs.
 - **US-21 (Sequelize)** bloqueja l'eina d'administració de preguntes que necessita la vista Vue.
 - **US-25/26** no poden començar fins que el contracte WS estigui congelat (ja ho està) i el
   backend estable.

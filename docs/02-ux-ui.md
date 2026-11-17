@@ -105,11 +105,12 @@ Regles:
 
 - Les accions que necessiten el servidor (`crearSala`, `unirseSala`) fan HTTP; la resta viatgen
   pel WebSocket.
-- La sessió es desa a `sessionStorage` (`codi_partida`, `nom`, `id_participant`).
-  `restaurarSession()` existeix, però **cap `router.beforeEach` la crida**: un F5 enmig de
-  partida no reconstrueix la sessió. Tornar-ho a connectar és al bloc A de
-  `00-auditoria-i-pla.md`.
-- No hi ha `rejoin_token`: el servidor identifica el jugador només per `id_participant`.
+- La sessió es desa a `sessionStorage` (`codi_partida`, `nom`, `id_participant`, `rejoin_token`).
+  `router.beforeEach` crida `restaurarSession()`: un F5 enmig de partida reconstrueix la sessió i
+  porta el jugador a la vista que li correspon (lobby, pregunta o resultats).
+- La reconnexió envia `id_participant` **i** `rejoin_token`; sense token o amb un d'incorrecte el
+  servidor respon `TOKEN_REQUIRED` / `INVALID_TOKEN`. El token només surt al `POST /api/rooms` i al
+  `joined` del propi participant, mai als `GET`.
 
 ## 4. Unity + UI Toolkit
 

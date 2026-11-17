@@ -50,7 +50,7 @@ Cardinalitats:
 |---|---|---|
 | `CATEGORIA` | `id_categoria`, `nom_categoria` | PK `id_categoria`; `nom` NOT NULL |
 | `PARTIDA` | `id_partida`, `estat`, `codi_partida`, `data_inici`, `id_categoria`, `num_rondas`, `num_participants` | PK; `codi_partida` UNIQUE; FK `id_categoria`; `estat` ENUM(`esperant`,`en curs`,`acabada`) |
-| `PARTICIPANTS` | `id_participant`, `nom`, `codi_partida` | PK; `UNIQUE (codi_partida, nom)`; FK `codi_partida` |
+| `PARTICIPANTS` | `id_participant`, `nom`, `codi_partida`, `rejoin_token` | PK; `UNIQUE (codi_partida, nom)`; `rejoin_token` UNIQUE i NOT NULL (generat pel servidor); FK `codi_partida` |
 | `PREGUNTA` | `id_pregunta`, `enunciat`, `resposta_correcta`, `unitat`, `minimo`, `maximo`, `id_categoria` | PK; FK `id_categoria` |
 | `RONDA` | `id_ronda`, `nombre_ronda`, `estat`, `codi_partida`, `id_pregunta` | PK; FK `codi_partida`; FK `id_pregunta`; `estat` ENUM(`en espera`,`oberta`,`tancada`) |
 | `RESPUESTA` | `id_resposta`, `id_participant`, `id_ronda`, `valor_estimat`, `posicio`, `punts` | PK; `UNIQUE (id_participant, id_ronda)`; FK participant `RESTRICT`; FK ronda |
@@ -60,11 +60,10 @@ Pendent (RAD-1): afegir `CHECK` (`num_rondas > 0`, `num_participants > 0`,
 (`schema.sql`) de les dades inicials (`dades-inicials.sql`).
 
 El 13/11 es va afegir `PARTICIPANTS.rejoin_token` i `ON DELETE CASCADE` a la FK de `RESPUESTA`;
-la reversió del 15/11 ho va desfer amb `database/migrations/2026-11-15_rollback_rejoin_token.sql`
-(manual i idempotent, només cal en volums que ja s'haguessin migrat). Com que el codi actual no omple
-`rejoin_token`, el desplegament aplica abans `2026-11-15_compat_rejoin_token_nullable.sql` (via
-`scripts/db-compat.sh`): així la columna residual no trenca les altes de participants encara que el
-rollback no s'hagi llançat.
+la reversió del 15/11 va desfer el conjunt. El 17/11 s'ha tornat a implementar el token (sense
+cascade) amb `database/migrations/2026-11-17_rejoin_token.sql`: columna `VARCHAR(64) NOT NULL`,
+índex únic i `UUID()` per a les files antigues. `scripts/db-compat.sh` l'aplica a cada desplegament i
+`init.sql` ja la inclou. El rollback del 15/11 ja no és compatible amb aquest codi.
 
 ## 3. Què es desa i què viu en memòria
 
@@ -75,7 +74,7 @@ calculi o (c) una transacció l'ha de bloquejar i comprovar.
 |---|---|---|
 | Categories i preguntes | BD | Han de durar entre partides; el banc de preguntes és el producte |
 | Partida (codi, estat, categoria, núm. rondes) | BD | El codi ha de ser únic i l'estat ha de sobreviure al procés |
-| Participants (nom) | BD | `UNIQUE (codi_partida, nom)` identifica el jugador en tornar a entrar |
+| Participants (nom i token) | BD | `UNIQUE (codi_partida, nom)` evita noms repetits; `rejoin_token` (únic, generat pel servidor) permet reprendre el participant sense suplantació |
 | Rondes (número, pregunta, estat) | BD | Cal bloquejar-les amb `FOR UPDATE` en respondre i tancar |
 | Respostes (valor, posició, punts) | BD | La classificació es calcula amb SQL a partir d'ells |
 | Connexions obertes | Memòria | Ningú no les consulta a la BD; canvien a cada segon |
