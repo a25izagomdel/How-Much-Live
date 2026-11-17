@@ -21,11 +21,11 @@ L'abast del projecte inclou **dues aplicacions client** (Unity amb UI Toolkit i 
 
 ## 3. Estat actual del desenvolupament
 
-**Estat:** En desenvolupament. El joc web funciona de cap a cap; els clients d'escriptori i part de la capa de dades encara no existeixen.
+**Estat:** En desenvolupament. El joc web funciona de cap a cap, amb reconnexió per token i traspàs d'amfitrió diferit; el client Unity ja està al repositori (pendent de validar en Play), mentre que Electron i part de la capa de dades encara no existeixen.
 
 | Component | Estat |
 |---|---|
-| Aplicació web (Vue 3 + Vuetify + Pinia) | ✅ Funcional: crear/entrar a sala, lobby, rondes, votació en directe, resultats i classificació. Reconnexió amb token i restauració després d'un F5: fetes (17/11) |
+| Aplicació web (Vue 3 + Vuetify + Pinia) | ✅ Funcional: crear/entrar a sala, lobby, rondes, votació en directe, resultats i classificació. Reconnexió amb token i restauració després d'un F5: fetes (17/11); traspàs d'host als 60 s si l'original no torna |
 | Aplicació Electron | ❌ Pendent: encara no hi ha carpeta `electron/` |
 | Aplicació Unity + UI Toolkit | 🟡 Client implementat a `Unity/My project/` (Unity 6.3 LTS `6000.3.28f1`): UI Toolkit + capa HTTP (`UnityWebRequest`) + WebSocket (`NativeWebSocket`), controladors i escena configurada; pendent de provar en Play dins d'Unity Hub |
 | Servidor (Express + `ws`) | 🟡 Funcional; falten tancament de ronda per l'amfitrió, temps límit i endpoint de classificació per SQL |
@@ -33,7 +33,7 @@ L'abast del projecte inclou **dues aplicacions client** (Unity amb UI Toolkit i 
 | Base de dades | 🟡 Esquema operatiu; falten restriccions `CHECK`, RAD-2 (Sequelize) i RAD-5 (importació/exportació) |
 | Desplegament Docker + Nginx | 🟡 Funciona en local; URL de producció pendent i el CI no executa proves |
 | Documentació tècnica | 🟡 En curs a [`docs/`](docs/) i [`doc/`](doc/) |
-| Proves | 🟡 32 proves d'integració superades (cal el stack en marxa); sense proves unitàries ni CI de tests |
+| Proves | 🟡 33 proves d'integració superades (cal el stack en marxa); sense proves unitàries ni CI de tests |
 
 ### 3.1. Compliment de l'enunciat
 
@@ -86,7 +86,7 @@ Proves d'integració (cal el stack en marxa i MySQL):
 
 ```bash
 cd game-service
-npm test    # 32 proves de gestor + API HTTP + WebSocket
+npm test    # 33 proves de gestor + API HTTP + WebSocket
 ```
 
 Per defecte apunten a `http://localhost:8080`. Si el stack de desenvolupament no publica el 8080, sobreescriu-los:
@@ -148,8 +148,8 @@ a `Unity/My project/ProjectSettings/ProjectVersion.txt`. Inclou:
   `QuestionScreen`, `ResultsScreen`), quatre components reutilitzables i fulls USS.
 - **Lògica i comunicació (`Assets/Scripts/`)**: configuració centralitzada (`NetworkConfig`),
   HTTP (`HttpClient` + `GameApiService`), WebSocket (`WebSocketClient` amb `NativeWebSocket` +
-  `GameSocketService`), estat i navegació (`GameState`, `GameManager`, `ScreenManager`) i
-  controladors per pantalla.
+  `GameSocketService`, amb token de reconnexió), estat i navegació (`GameState`, `GameManager`,
+  `ScreenManager`) i controladors per pantalla.
 - **Escena preparada (`Assets/Scenes/SampleScene.unity`)**: GameObject `GameApp` amb `UIDocument`,
   `WebSocketClient`, `GameManager` i `Assets/UI/NetworkConfig.asset` enllaçats.
 
@@ -202,6 +202,13 @@ npm start
 
    ```bash
    docker exec -i xampp_container2 /opt/lampp/bin/mysql -u root < database/migrations/2026-11-17_rejoin_token.sql
+   ```
+
+   Si el volum és anterior al canvi de `PREGUNTA` a `BIGINT`, aplica també a mà la migració
+   idempotent (no la fa `db-compat.sh`):
+
+   ```bash
+   docker exec -i xampp_container2 /opt/lampp/bin/mysql -u root < database/migrations/2026-11-17_bigint_preguntas.sql
    ```
 
    No apliquis `2026-11-15_rollback_rejoin_token.sql` amb aquest codi: el deixaria sense columna on
@@ -278,7 +285,7 @@ tr1-dam-equip2/
 ├── game-service/         # API HTTP + WebSocket (Express, ws)
 │   ├── Dockerfile
 │   ├── Dockerfile.dev
-│   └── tests/            # 32 proves d'integració (npm test)
+│   └── tests/            # 33 proves d'integració (npm test)
 ├── service-manager/      # Registre de microserveis (Express)
 │   └── dockerfile
 ├── frontend/             # Client web Vue 3 + Vite + Vuetify + Pinia

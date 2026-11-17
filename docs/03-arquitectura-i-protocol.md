@@ -84,7 +84,7 @@ per poder mostrar-la i dibuixar el gràfic (vegeu `00-auditoria-i-pla.md` §3.4)
 | `ROOM_NOT_FOUND` / `GAME_FINISHED` | La sala no existeix o ja ha acabat |
 | `ROOM_ALREADY_JOIN` | El socket ja és dins una sala |
 | `NAME_REQUIRED` / `NAME_IN_USE` | Cal nom / el nom ja és a la sala i no s'ha presentat el token |
-| `TOKEN_REQUIRED` / `INVALID_TOKEN` | Reconnnexió amb `id_participant` sense token o amb token incorrecte |
+| `TOKEN_REQUIRED` / `INVALID_TOKEN` | Reconexió amb `id_participant` sense token o amb token incorrecte |
 | `PARTICIPANT_MISMATCH` | L'`id_participant` no pertany a aquesta sala |
 | `PARTICIPANT_NOT_FOUND` / `JOIN_ERROR` | El participant ja no existeix / error en alta |
 | `GAME_STARTED` / `GAME_INIT` | La partida ja ha començat |
@@ -140,13 +140,14 @@ client ni surt als `GET` de participants. Per reprendre una partida, el client e
 ### 3.2 Ronda (`RONDA.estat`)
 
 ```text
-  en espera --(obre ronda)--> oberta --(tothom / host / timeout)--> tancada
+  en espera --(obre ronda)--> oberta --(tothom; host / timeout previstos)--> tancada
 ```
 
 En tancar la ronda, el servidor calcula posició i punts de totes les respostes dins d'una
 transacció i després emet `ROUND_RESULTS`. Vuit segons més tard obre la ronda següent
 (`TEMPS_RESULTATS` a `websockets.js`). Si la sala es buida durant aquests segons, el comptador
-s'atura i es reprèn quan algú es reconnecta.
+s'atura i es reprèn quan algú es reconnecta. Ara mateix l'únic tancament implementat és el de
+«tothom ha respost»; `CLOSE_ROUND` i el temps límit continuen pendents (vegeu `00-auditoria-i-pla.md`).
 
 ## 4. API REST
 

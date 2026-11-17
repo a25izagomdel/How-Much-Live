@@ -32,7 +32,7 @@ Prioritat: **P0** imprescindible per a l'MVP · **P1** ampliació o millora · *
 | US-23 | Com a operador, vull veure els logs d'un microservei i rebre avís si falla. | M9 | P0 | US-22 | ❌ |
 | US-24 | Com a operador, vull protegir el gestor amb password. | M9 | P0 | US-22 | ❌ |
 | US-25 | Com a jugador, vull participar des d'una aplicació d'escriptori Electron amb la mateixa experiència que el web. | DI | P0 | US-01..US-15 | ❌ |
-| US-26 | Com a jugador, vull participar des d'una aplicació Unity amb UI Toolkit. | Unity | P0 | US-01..US-15 | ❌ |
+| US-26 | Com a jugador, vull participar des d'una aplicació Unity amb UI Toolkit. | Unity | P0 | US-01..US-15 | 🟡 (codi i escena fets; pendent de Play) |
 | US-27 | Com a jugador, vull avatars i colors per identificar-me a la partida. | DI, Unity | P1 | US-03 | ❌ |
 | US-28 | Com a jugador, vull comodins (pista, interval, doblar punts) per tenir avantatges limitats. | Servidor, DI, Unity | P1 | US-07 | ❌ |
 | US-29 | Com a jugador, vull un mode espectador per projectar la partida en una pantalla gran. | DI | P1 | US-02 | ❌ |
@@ -58,6 +58,7 @@ US-01..US-15 ─> US-25, US-26
   real es pot quedar encallada i arruïna la demostració.
 - **US-31** també s'ha recuperat el 17/11: si l'host no reentra en 60 s (`TEMPS_GRACIA`), el rol
   passa al primer jugador connectat. El retard evita que un F5 li arrabassi el rol a l'host original.
+  Hi ha prova automatitzada del F5 dins del marge; el traspàs als 60 s es verifica manualment.
 - **US-21 (Sequelize)** bloqueja l'eina d'administració de preguntes que necessita la vista Vue.
 - **US-25/26** no poden començar fins que el contracte WS estigui congelat (ja ho està) i el
   backend estable.

@@ -62,10 +62,18 @@ s'han d'aplicar a mà (vegeu §3) i la verificació posterior és manual (§6).
 | Fitxer | Què fa | Quan s'aplica |
 |---|---|---|
 | `2026-11-17_rejoin_token.sql` | Afegeix `PARTICIPANTS.rejoin_token`, omple les files antigues amb `UUID()`, la deixa `NOT NULL` i crea l'índex únic | **Automàticament** a cada desplegament, via `scripts/db-compat.sh`. Idempotent i sense efecte si ja hi és |
+| `2026-11-17_bigint_preguntas.sql` | Passa `PREGUNTA.resposta_correcta`, `minimo` i `maximo` a `BIGINT` | **Manual**, una vegada, només en volums creats abans del 17/11. Idempotent; no l'aplica `db-compat.sh` |
 | `2026-11-15_compat_rejoin_token_nullable.sql` | Fa nullable `PARTICIPANTS.rejoin_token`; no elimina res | Històric. Ja **no** s'aplica automàticament; el substitueix la migració del 17/11 |
 | `2026-11-15_rollback_rejoin_token.sql` | Elimina `PARTICIPANTS.rejoin_token` i el seu índex únic i torna `RESPUESTA.id_participant` a `RESTRICT` | Manual i opcional, **incompatible** amb el codi actual: el deixaria sense poder desar el token |
 
-Gràcies al `db-compat.sh`, l'ordre entre desplegar i migrar ja no importa. Si el job falla a
+Per a un volum antic cal a més executar a mà la migració de `BIGINT`:
+
+```bash
+docker exec -i xampp_container2 /opt/lampp/bin/mysql -u root \
+  < database/migrations/2026-11-17_bigint_preguntas.sql
+```
+
+Gràcies al `db-compat.sh`, l'ordre entre desplegar i migrar el token ja no importa. Si el job falla a
 `db-compat.sh`, el stack **no** es reconstrueix: arregla el MySQL i torna a llançar el desplegament,
 o aplica el fitxer a mà:
 
@@ -102,7 +110,7 @@ curs queden sense files a la BD. No fer-ho amb gent jugant.
 | El deploy falla a `db-compat.sh` | El stack **no** s'ha reconstruït i el codi vell continua servint. Arreglar MySQL (`docker start xampp_container2`, comprovar que root no demana contrasenya) i tornar a llançar el workflow |
 | Cal tornar a una versió anterior del codi | `git revert` (o `git reset` sobre `main`) i deixar que el workflow desplegui. Revisa si la reversió toca `database/init.sql`; la migració del token no es desfà sola |
 | Host desconnectat i sala bloquejada | El codi actual transfereix el rol al primer jugador connectat al cap de 60 s (`TEMPS_GRACIA`). Si l'host original torna abans, conserva el rol. No cal cap acció manual |
-| Vols l'esquema igual que `init.sql` | Executar `database/migrations/2026-11-15_rollback_rejoin_token.sql` (§3.1) |
+| Vols l'esquema igual que `init.sql` | No executis cap rollback: `init.sql` ja inclou el token i els `BIGINT`. En un volum antic aplica les dues migracions del 17/11 (§3.1); el rollback del 15/11 és incompatible amb el codi actual |
 
 Regla: **les migracions no s'esborren mai**; es corregeixen amb una de nova.
 
@@ -124,12 +132,16 @@ correctes. Per comprovar-ho, crea una sala o mira els logs de `game-service`.
 Comprovacions manuals:
 
 1. Crear una sala des del navegador i veure el codi.
-2. Entrar-hi des d'una segona finestra (o des d'Unity quan existeixi).
+2. Entrar-hi des d'una segona finestra o des del client Unity (`Unity/My project/`, amb
+   `NetworkConfig.asset` en `Local` i validat prèviament a Unity Hub).
 3. Jugar una ronda completa i comprovar que la classificació coincideix a les dues pantalles.
 4. Recarregar (F5) una finestra enmig de la ronda: ha de tornar a la mateixa partida, amb la
    pregunta i, si ja havia respost, el botó desactivat. Tancar la pestanya i tornar a obrir-la ha
    de portar a l'inici sense sessió.
-5. Sortir del lobby i confirmar que el `DELETE` del participant funciona. A la pantalla final no
+5. Fer F5 a la finestra de l'host amb un altre jugador connectat: l'host ha de recuperar el rol
+   immediatament. Si no torna en 60 s, el rol passa al primer jugador connectat i apareix un
+   `ROOM_STATE` nou amb el `role` actualitzat.
+6. Sortir del lobby i confirmar que el `DELETE` del participant funciona. A la pantalla final no
    s'esborra: `ResultsView` només neteja l'estat local.
 
 ## 7. Stack de demostració en paral·lel (opcional)

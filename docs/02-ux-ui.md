@@ -137,15 +137,15 @@ Unity/My project/Assets/
 │   ├── Textures/               bg-gradient.png (radial #18283a → #0d1622)
 │   ├── NetworkConfig.asset     Local / Remot (HTTP i WS)
 │   └── README.md               guia d'ús, arquitectura i taula UXML → backend
-├── Scripts/                    ✅ implementat (pendent de provar en Play a Unity Hub)
-│   ├── Network/                NetworkConfig.cs, HttpClient.cs, ApiException.cs, WebSocketClient.cs
-│   ├── Models/                 RoomModels.cs, PlayerModels.cs, QuestionModels.cs, ResultModels.cs
-│   ├── Services/               GameApiService.cs, GameSocketService.cs, SocketJoinException.cs
+├── Scripts/                    ✅ 17 fitxers en 6 carpetes (pendent de provar en Play a Unity Hub)
+│   ├── Network/                NetworkConfig.cs, HttpClient.cs (inclou ApiException),
+│   │                           ApiJson.cs, WebSocketClient.cs
+│   ├── Models/                 GameModels.cs (tots els DTO, inclòs el token de `joined`)
+│   ├── Services/               GameApiService.cs, GameSocketService.cs (inclou SocketJoinException)
 │   ├── Managers/               GameManager.cs, GameState.cs
 │   ├── Controllers/            ScreenController.cs, AccessController.cs, LobbyController.cs,
 │   │                           QuestionController.cs, ResultsController.cs
-│   ├── UI/                     ScreenManager.cs, UiExtensions.cs, UiTemplates.cs
-│   └── Utils/                  ApiJson.cs, AsyncUtil.cs
+│   └── UI/                     ScreenManager.cs, UiExtensions.cs (inclou UiTemplates), AsyncUtil.cs
 └── Scenes/                     ✅ SampleScene.unity amb GameApp (UIDocument + GameManager + WebSocketClient)
 ```
 
@@ -155,7 +155,7 @@ Pantalles i elements:
 |---|---|---|
 | Accés | `Screens/AccessScreen.uxml` | `TextField` username, panells `menu`/`create`/`join`, `DropdownField` categoria i rondes, `Label` d'error |
 | Lobby | `Screens/LobbyScreen.uxml` | Xip del codi, llista de `PlayerCard`/`PlayerCardHost` amb `Toggle` LISTO, botons INICIAR i SALIR |
-| Pregunta | `Screens/QuestionScreen.uxml` | Enunciat, `Image` de la pregunta, `SliderInt` de resposta, botó RESPONDRE, `ProgressBar` de votació opcional |
+| Pregunta | `Screens/QuestionScreen.uxml` | Enunciat, marcador «SENSE IMATGE» (el protocol no envia imatge), `SliderInt` de resposta, botó RESPONDRE, `ProgressBar` de votació opcional |
 | Resultats | `Screens/ResultsScreen.uxml` | Resposta correcta, files `ResultRow`, classificació `LeaderboardRow`, botó TORNAR A SALA |
 | Classificació | `Components/LeaderboardRow.uxml` | Fila reutilitzable (nom, punts, posició); al web viu dins de `ResultsView` |
 
@@ -167,12 +167,13 @@ dibuixa amb un fill de 1 px (vegeu la taula de diferències a `Assets/UI/README.
 Comunicació implementada:
 
 - `HttpClient` + `GameApiService` fan servir `UnityWebRequest` per `GET /api/health`, `GET /api/categoria`,
-  `POST /api/rooms`, `GET /api/rooms/:codi` i `DELETE /api/participants/:id`; parsegen JSON amb `Newtonsoft.Json`
-  (`ApiJson`) i tradueixen errors a `ApiException`.
+  `POST /api/rooms` (retorna `id_participant` i `token`), `GET /api/rooms/:codi` i `DELETE /api/participants/:id`;
+  parsegen JSON amb `Newtonsoft.Json` (`ApiJson`) i tradueixen errors a `ApiException`.
 - `WebSocketClient` encapsula `NativeWebSocket` (`DispatchMessageQueue()` a `Update()`), i `GameSocketService`
   emet esdeveniments tipats (`Joined`, `RoomState`, `RoundStarted`, `AnswerReceived`, `VoteProgress`,
   `RoundResults`, `GameFinished`, `NewGame`, `ServerError`, `ConnectionChanged`, `Disconnected`).
-- `GameManager` centralitza `GameState`, la navegació de `ScreenManager` i fins a 3 reintents controlats de reconnexió.
+- `GameManager` centralitza `GameState`, la navegació de `ScreenManager` i fins a 3 reintents controlats de reconnexió amb `id_participant` **i** el token privat rebut a `joined` (el mateix contracte que el frontend Vue).
+- El slider és `SliderInt`: si una pregunta `BIGINT` supera l'abast de `int`, el client Unity retalla el rang a la UI (els DTO ja fan servir `long`).
 
 Animacions previstes: transició d'opacitat i desplaçament entre pantalles, comptador animat de
 punts i barres que creixen en mostrar els resultats.

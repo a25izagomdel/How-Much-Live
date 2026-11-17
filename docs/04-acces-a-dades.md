@@ -51,7 +51,7 @@ Cardinalitats:
 | `CATEGORIA` | `id_categoria`, `nom_categoria` | PK `id_categoria`; `nom` NOT NULL |
 | `PARTIDA` | `id_partida`, `estat`, `codi_partida`, `data_inici`, `id_categoria`, `num_rondas`, `num_participants` | PK; `codi_partida` UNIQUE; FK `id_categoria`; `estat` ENUM(`esperant`,`en curs`,`acabada`) |
 | `PARTICIPANTS` | `id_participant`, `nom`, `codi_partida`, `rejoin_token` | PK; `UNIQUE (codi_partida, nom)`; `rejoin_token` UNIQUE i NOT NULL (generat pel servidor); FK `codi_partida` |
-| `PREGUNTA` | `id_pregunta`, `enunciat`, `resposta_correcta`, `unitat`, `minimo`, `maximo`, `id_categoria` | PK; FK `id_categoria` |
+| `PREGUNTA` | `id_pregunta`, `enunciat`, `resposta_correcta`, `unitat`, `minimo`, `maximo`, `id_categoria` | PK; FK `id_categoria`; `resposta_correcta` `BIGINT NOT NULL`; `minimo`/`maximo` `BIGINT NULL` |
 | `RONDA` | `id_ronda`, `nombre_ronda`, `estat`, `codi_partida`, `id_pregunta` | PK; FK `codi_partida`; FK `id_pregunta`; `estat` ENUM(`en espera`,`oberta`,`tancada`) |
 | `RESPUESTA` | `id_resposta`, `id_participant`, `id_ronda`, `valor_estimat`, `posicio`, `punts` | PK; `UNIQUE (id_participant, id_ronda)`; FK participant `RESTRICT`; FK ronda |
 
@@ -65,6 +65,10 @@ cascade) amb `database/migrations/2026-11-17_rejoin_token.sql`: columna `VARCHAR
 índex únic i `UUID()` per a les files antigues. `scripts/db-compat.sh` l'aplica a cada desplegament i
 `init.sql` ja la inclou. El rollback del 15/11 ja no és compatible amb aquest codi.
 
+El 17/11 també es van passar `resposta_correcta`, `minimo` i `maximo` de `INT` a `BIGINT`. Els
+volums nous ho prenen de `init.sql`; els antics han d'aplicar manualment la migració idempotent
+`database/migrations/2026-11-17_bigint_preguntas.sql` (no l'aplica `db-compat.sh`).
+
 ## 3. Què es desa i què viu en memòria
 
 Criteri: una dada es desa si (a) ha de durar més que la ronda o el procés, (b) cal que SQL la
@@ -76,11 +80,11 @@ calculi o (c) una transacció l'ha de bloquejar i comprovar.
 | Partida (codi, estat, categoria, núm. rondes) | BD | El codi ha de ser únic i l'estat ha de sobreviure al procés |
 | Participants (nom i token) | BD | `UNIQUE (codi_partida, nom)` evita noms repetits; `rejoin_token` (únic, generat pel servidor) permet reprendre el participant sense suplantació |
 | Rondes (número, pregunta, estat) | BD | Cal bloquejar-les amb `FOR UPDATE` en respondre i tancar |
-| Respostes (valor, posició, punts) | BD | La classificació es calcula amb SQL a partir d'ells |
+| Respostes (valor, posició, punts) | BD | Avui la classificació es reconstrueix en memòria des d'aquestes files; l'objectiu RAD-3 és calcular-la amb SQL |
 | Connexions obertes | Memòria | Ningú no les consulta a la BD; canvien a cada segon |
 | Qui ha respost en directe | Memòria (`sala.respostes`) | És estat de UI en temps real; la resposta ja és a la BD |
 | Estat de la ronda en curs | Memòria (`rondaTancada`, timer) | És control de flux, no dada de negoci |
-| Classificació acumulada i final | **No es desa** | Es calcula amb `JOIN`/`SUM`/`GROUP BY` sobre `RESPUESTA`; duplicar-la la faria divergir |
+| Classificació acumulada i final | **No es desa** | S'ha de calcular amb `JOIN`/`SUM`/`GROUP BY` sobre `RESPUESTA` (RAD-3, pendent); avui ho fa `classificacio()` a `websockets.js` mentre la sala és viva |
 | `posicio` i `punts` de la ronda en curs | BD en tancar | Un cop calculats formen part del resultat i s'exporten |
 
 ## 4. Operacions de persistència

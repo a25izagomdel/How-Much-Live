@@ -60,7 +60,7 @@ cd service-manager && npm start   # PORT defaults to 4000
 
 # Integration tests (need MySQL + the running stack)
 cd game-service
-npm test    # 32 tests; defaults to API_BASE_TEST=http://localhost:8080
+npm test    # 33 tests; defaults to API_BASE_TEST=http://localhost:8080
 # If :8080 is not serving, use the Vite proxy:
 API_BASE_TEST=http://localhost:5173 WS_URL_TEST=ws://localhost:5173/ws \
 MANAGER_VIA_NGINX=http://localhost:5173/manager npm test
@@ -93,7 +93,10 @@ docker exec -i xampp_container2 /opt/lampp/bin/mysql -u root < database/init.sql
   current schema requires `PARTICIPANTS.rejoin_token VARCHAR(64) NOT NULL` with a unique index: a
   volume created before 17 November needs `database/migrations/2026-11-17_rejoin_token.sql`
   **once**, run by hand (or let `scripts/db-compat.sh` apply it). It is idempotent. Do **not** apply
-  `2026-11-15_rollback_rejoin_token.sql` while this code is deployed.
+  `2026-11-15_rollback_rejoin_token.sql` while this code is deployed. `PREGUNTA.resposta_correcta`,
+  `minimo` and `maximo` are `BIGINT` in `init.sql`; a volume created before 17 November also needs
+  `database/migrations/2026-11-17_bigint_preguntas.sql` once, by hand (`db-compat.sh` does not apply
+  it). That migration is idempotent too.
 - `DB_HOST=xampp_container` inside Compose; `DB_HOST=127.0.0.1` when running `game-service` on the
   host (MySQL is published on `127.0.0.1:3306`).
 - Ignore `database/datos_prueba.sql` (stale columns `num_ronda_total`, `num_ronda`) and
@@ -122,9 +125,11 @@ docker exec -i xampp_container2 /opt/lampp/bin/mysql -u root < database/init.sql
   `PARTICIPANTS.rejoin_token`, never accepted from the client and never exposed by participant
   `GET`s). Joining by name only creates a new participant while the room is `esperant`; if the name
   already exists, it returns `NAME_IN_USE` instead of reusing the row.
-- If the host disconnects, the room keeps `hostParticipantId` but nobody holds the host role. The
-  remaining players can still answer, but no new round can be started and the room is stuck. There
-  is no host transfer (it was part of the reverted work).
+- If the host disconnects, `onClose` starts a 60 s (`TEMPS_GRACIA`) timer. If the original host
+  rejoins with its token first, `onJoin` cancels the timer and keeps the role; otherwise
+  `transferirHost()` gives the role to the first connected player and broadcasts a new
+  `ROOM_STATE` with the updated `role`. During that 60 s window no new round can be started.
+  The F5-inside-the-grace case is covered by a test; the full transfer is manual.
 - Each room selects questions without repetition: `partida.service.js` fetches the category's
   question IDs, shuffles them, and fails with HTTP 400 if the category has fewer questions than
   requested rounds.
@@ -145,7 +150,9 @@ docker exec -i xampp_container2 /opt/lampp/bin/mysql -u root < database/init.sql
   `ready`/`READY`, `START_ROUND`, `SUBMIT_ANSWER`, `NEW_GAME`; server sends `joined`, `ROOM_STATE`
   (with `answered`), `ROUND_STARTED`, `ANSWER_RECEIVED`, `VOTE_PROGRESS`, `ROUND_RESULTS`,
   `GAME_FINISH`, `NEW_GAME`, `ERROR`. Payload fields are Catalan (`codi_partida`, `punts`,
-  `valor_estimat`). Full tables in `docs/03-arquitectura-i-protocol.md`.
+  `valor_estimat`). Full tables in `docs/03-arquitectura-i-protocol.md`. The Unity client follows the
+  same contract: `JoinedPayload` stores the token and `GameSocketService.UnirSeAsync` resends it on
+  reconnection; `SliderInt` is still limited to `int` even though the DTOs use `long` for `BIGINT`.
 - Frontend uses relative `/api/...` fetches and a protocol-aware `WS_URL` (`ws:`/`wss:`) from
   `src/config.js`. This requires the Vite/nginx proxy; outside Compose, change the proxy targets in
   `frontend/vite.config.js` from `game-service:3000` to `localhost:3000` (and `service-manager:4000`
@@ -196,10 +203,12 @@ Do not claim any of the ❌ rows exists. Source of truth: `docs/00-auditoria-i-p
    memory, so finished games cannot be queried without a live room.
 6. **No `CHECK` constraints** (`num_rondas > 0`, `minimo <= maximo`, `posicio >= 0`, …).
 7. **Manager is not the M9 tool** (no password, start/stop, logs, alerts).
-8. **The 32 tests do not run in CI.** They need MySQL and both services, and the deploy workflow
+8. **The 33 tests do not run in CI.** They need MySQL and both services, and the deploy workflow
    does not even hit `/health`; a regression can reach production unnoticed.
-9. **No host transfer.** If the host disconnects the room can no longer open rounds. The rejoin
-   token does not transfer the host role: the host comes back as host with its token.
+9. **Deferred host transfer has a 60 s window.** A disconnecting host keeps the role if it rejoins
+   with its token inside `TEMPS_GRACIA`; only after that interval does the role move to the first
+   connected player. Until then no new round can be started. The full 60 s handover is only verified
+   manually (the test covers the F5-inside-the-grace case).
 
 ## Conventions
 
@@ -211,7 +220,7 @@ Do not claim any of the ❌ rows exists. Source of truth: `docs/00-auditoria-i-p
   HTTP statuses. Controllers are static classes.
 - **Never log full WebSocket messages.** `JOIN_ROOM` carries `id_participant` and the private
   `token`; log only `type`, `codi_partida`, and `id_participant` (see `websockets.js`).
-- Tests: `game-service/tests/microservices.test.js` (32 integration tests, `npm test`) is the only
+- Tests: `game-service/tests/microservices.test.js` (33 integration tests, `npm test`) is the only
   suite; there is no linter, formatter, or typecheck config. Verify frontend changes with
   `npm run build`, service modules with `node --check <file>` or
   `node -e "require('./src/routes.js')"`. Full game verification needs MySQL, both services, and
