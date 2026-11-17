@@ -17,6 +17,7 @@ més l'auditoria de l'estat real i el pla de treball.
 | [`04-acces-a-dades.md`](04-acces-a-dades.md) | Model ER, què es desa i què viu en memòria, operacions mysql2/Sequelize, JSON/CSV |
 | [`05-product-backlog.md`](05-product-backlog.md) | Històries d'usuari prioritzades, àmbits i dependències |
 | [`06-desplegament-i-operacions.md`](06-desplegament-i-operacions.md) | Desplegament automàtic, migracions, rollback, verificació i stack de demo |
+| [`07-codigo-y-tecnologias.md`](07-codigo-y-tecnologias.md) | Guia de lectura del codi per subprojecte, stack tecnològic, protocol i deute pendent (en castellà) |
 
 **Client Unity:** Unity 6.3 LTS (`6000.3.28f1`), projecte a `Unity/My project/`; la interfície
 (UXML/USS) ja és a `Assets/UI/` (vegeu [`02-ux-ui.md`](02-ux-ui.md) §4).
