@@ -3,7 +3,6 @@ using System.Threading.Tasks;
 using HowMuch.Managers;
 using HowMuch.Models;
 using HowMuch.UI;
-using HowMuch.Utils;
 using UnityEngine;
 using UnityEngine.UIElements;
 
@@ -88,7 +87,7 @@ namespace HowMuch.Controllers
                 Toggle ready = targeta.Q<Toggle>("ready-toggle");
 
                 nom.SetText(jugador.Nom);
-                inicial.SetText(UiExtensions.Inicial(jugador.Nom));
+                inicial.SetText(UiHelpers.Inicial(jugador.Nom));
 
                 bool esJo = jugador.PlayerId == State.PlayerId;
 
@@ -125,7 +124,7 @@ namespace HowMuch.Controllers
 
         private void OnReadyChanged(ChangeEvent<bool> evt)
         {
-            AsyncUtil.FireAndForget(EnviarPreparatAsync(evt.newValue));
+            UiHelpers.FireAndForget(EnviarPreparatAsync(evt.newValue));
         }
 
         private async Task EnviarPreparatAsync(bool preparat)
@@ -136,12 +135,12 @@ namespace HowMuch.Controllers
 
         private void OnIniciar()
         {
-            AsyncUtil.FireAndForget(Game.IniciarPartidaAsync());
+            UiHelpers.FireAndForget(Game.IniciarPartidaAsync());
         }
 
         private void OnSortir()
         {
-            AsyncUtil.FireAndForget(Game.SortirSalaAsync());
+            UiHelpers.FireAndForget(Game.SortirSalaAsync());
         }
     }
 }

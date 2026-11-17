@@ -3,7 +3,6 @@ using UnityEngine.UIElements;
 
 namespace HowMuch.UI
 {
-    /// <summary>Pantalles del client. L'ordre no és significatiu.</summary>
     public enum GameScreen
     {
         Access,
@@ -12,29 +11,16 @@ namespace HowMuch.UI
         Results
     }
 
-    /// <summary>Estat de la connexió que mostra el xip de la cantonada.</summary>
     public enum EstatConnexio
     {
-        /// <summary>Encara no s'ha entrat en cap sala.</summary>
         SenseSessio,
-
-        /// <summary>Socket obert i sala confirmada.</summary>
         Connectat,
-
-        /// <summary>S'ha perdut la connexió i s'està reintentant.</summary>
-        Reconnectant,
-
-        /// <summary>Sense connexió i sense reintents en curs.</summary>
         Desconnectat
     }
 
     /// <summary>
-    /// Gestiona el DOM d'UI Toolkit: manté un <see cref="UIDocument"/> únic,
-    /// intercanvia la pantalla clonada i dibuixa els elements transversals
-    /// (xip de connexió i avisos).
-    ///
-    /// La navegació no es decideix aquí: la ordena el GameManager a partir dels
-    /// esdeveniments del servidor.
+    /// Canvia la pantalla visible dins l'<see cref="UIDocument"/> i manté el
+    /// xip d'estat de connexió i el toast d'avisos globals.
     /// </summary>
     public sealed class ScreenManager
     {
@@ -50,6 +36,8 @@ namespace HowMuch.UI
         private VisualElement _toast;
         private Label _toastLabel;
         private IVisualElementScheduledItem _toastTimer;
+
+        public GameScreen Actual { get; private set; } = GameScreen.Access;
 
         public ScreenManager(
             UIDocument document,
@@ -67,22 +55,12 @@ namespace HowMuch.UI
             Construir();
         }
 
-        /// <summary>Pantalla visible ara mateix.</summary>
-        public GameScreen Actual { get; private set; } = GameScreen.Access;
-
-        private VisualElement Arrel => _document != null ? _document.rootVisualElement : null;
-
-        /// <summary>
-        /// Prepara l'arrel del document: contenidor de pantalla + xip + toast.
-        /// S'executa un sol cop; els elements transversals no es destrueixen en
-        /// canviar de pantalla.
-        /// </summary>
         private void Construir()
         {
-            VisualElement arrel = Arrel;
+            VisualElement arrel = _document != null ? _document.rootVisualElement : null;
             if (arrel == null)
             {
-                Debug.LogError("[UI] El UIDocument no té rootVisualElement. Revisa l'Inspector.");
+                Debug.LogError("[UI] El UIDocument no té rootVisualElement.");
                 return;
             }
 
@@ -112,21 +90,19 @@ namespace HowMuch.UI
             arrel.Add(_toast);
         }
 
-        /// <summary>
-        /// Substitueix la pantalla visible per la plantilla demanada i retorna
-        /// l'arrel clonada perquè el controlador hi enganxi els elements.
-        /// </summary>
         public VisualElement Mostrar(GameScreen pantalla)
         {
-            VisualTreeAsset plantilla = PlantillaDe(pantalla);
-            if (plantilla == null || _screenHost == null)
+            VisualTreeAsset plantilla = pantalla switch
             {
-                Debug.LogError($"[UI] No hi ha plantilla per a la pantalla {pantalla}.");
-                return null;
-            }
+                GameScreen.Lobby => _lobby,
+                GameScreen.Question => _question,
+                GameScreen.Results => _results,
+                _ => _access,
+            };
+
+            if (plantilla == null || _screenHost == null) return null;
 
             _screenHost.Clear();
-
             VisualElement arrel = plantilla.Instantiate();
             arrel.style.flexGrow = 1;
             arrel.style.height = Length.Percent(100);
@@ -136,18 +112,6 @@ namespace HowMuch.UI
             return arrel;
         }
 
-        private VisualTreeAsset PlantillaDe(GameScreen pantalla)
-        {
-            switch (pantalla)
-            {
-                case GameScreen.Lobby: return _lobby;
-                case GameScreen.Question: return _question;
-                case GameScreen.Results: return _results;
-                default: return _access;
-            }
-        }
-
-        /// <summary>Actualitza el xip de connexió (o l'amaga si no hi ha sessió).</summary>
         public void ActualitzarConnexio(EstatConnexio estat, string codiPartida)
         {
             if (_chip == null) return;
@@ -160,31 +124,22 @@ namespace HowMuch.UI
 
             _chip.SetVisible(true);
             _chip.RemoveFromClassList("connection-chip--connected");
-            _chip.RemoveFromClassList("connection-chip--reconnecting");
             _chip.RemoveFromClassList("connection-chip--offline");
 
-            switch (estat)
+            if (estat == EstatConnexio.Connectat)
             {
-                case EstatConnexio.Connectat:
-                    _chip.AddToClassList("connection-chip--connected");
-                    _chipLabel.text = string.IsNullOrEmpty(codiPartida)
-                        ? "CONNECTAT"
-                        : $"CONNECTAT · {codiPartida}";
-                    break;
-
-                case EstatConnexio.Reconnectant:
-                    _chip.AddToClassList("connection-chip--reconnecting");
-                    _chipLabel.text = "RECONNECTANT…";
-                    break;
-
-                default:
-                    _chip.AddToClassList("connection-chip--offline");
-                    _chipLabel.text = "DESCONNECTAT";
-                    break;
+                _chip.AddToClassList("connection-chip--connected");
+                _chipLabel.text = string.IsNullOrEmpty(codiPartida)
+                    ? "CONNECTAT"
+                    : $"CONNECTAT · {codiPartida}";
+            }
+            else
+            {
+                _chip.AddToClassList("connection-chip--offline");
+                _chipLabel.text = "DESCONNECTAT";
             }
         }
 
-        /// <summary>Mostra un avís temporal a la part inferior.</summary>
         public void MostrarToast(string missatge, bool error)
         {
             if (_toast == null || string.IsNullOrWhiteSpace(missatge)) return;

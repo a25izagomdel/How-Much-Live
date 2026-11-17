@@ -17,12 +17,10 @@ més l'auditoria de l'estat real i el pla de treball.
 | [`04-acces-a-dades.md`](04-acces-a-dades.md) | Model ER, què es desa i què viu en memòria, operacions mysql2/Sequelize, JSON/CSV |
 | [`05-product-backlog.md`](05-product-backlog.md) | Històries d'usuari prioritzades, àmbits i dependències |
 | [`06-desplegament-i-operacions.md`](06-desplegament-i-operacions.md) | Desplegament automàtic, migracions, rollback, verificació i stack de demo |
+| [`07-client-unity.md`](07-client-unity.md) | Comparativa amb el projecte de xat, arquitectura simplificada i guia de scripts Unity |
 
-**Client Unity:** Unity 6.3 LTS (`6000.3.28f1`), projecte a `Unity/My project/`; la interfície
-(UXML/USS) ja és a `Assets/UI/` (vegeu [`02-ux-ui.md`](02-ux-ui.md) §4).
+**Client Unity:** Unity 6.3 LTS (`6000.3.28f1`), projecte a `Unity/My project/`; interfície UI Toolkit (`Assets/UI/`), scripts C# simplificats (`Assets/Scripts/`, 13 arxius) i escena `SampleScene.unity` connectada (vegeu [`07-client-unity.md`](07-client-unity.md) i [`02-ux-ui.md`](02-ux-ui.md) §4).
 
 ## Estat en una línia
 
-El joc web (Vue + WebSocket + MySQL) funciona de cap a cap; falten els clients Unity i
-Electron, la capa Sequelize (RAD-2), la importació/exportació de fitxers (RAD-5) i les eines
-del gestor de microserveis (M9). Detall i prioritats a `00-auditoria-i-pla.md`.
+El joc web (Vue + WebSocket + MySQL) funciona de cap a cap i el client Unity està implementat i enllaçat a l'escena (pendent de provar en Play dins Unity Hub); falten Electron, la capa Sequelize (RAD-2), la importació/exportació de fitxers (RAD-5) i les eines del gestor de microserveis (M9). Detall i prioritats a `00-auditoria-i-pla.md`.

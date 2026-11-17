@@ -443,5 +443,4 @@ MonoBehaviour:
   networkConfig: {fileID: 11400000, guid: 4a9c72e81b3d4f6a9012c345e67890ab, type: 2}
   socketClient: {fileID: 1200000004}
   httpTimeoutSegons: 10
-  reconnectarAutomaticament: 1
   comprovarApiEnArrencar: 1

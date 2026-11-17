@@ -146,10 +146,10 @@ a `Unity/My project/ProjectSettings/ProjectVersion.txt`. Inclou:
 
 - **Interfície UI Toolkit (`Assets/UI/`)**: quatre pantalles (`AccessScreen`, `LobbyScreen`,
   `QuestionScreen`, `ResultsScreen`), quatre components reutilitzables i fulls USS.
-- **Lògica i comunicació (`Assets/Scripts/`)**: configuració centralitzada (`NetworkConfig`),
-  HTTP (`HttpClient` + `GameApiService`), WebSocket (`WebSocketClient` amb `NativeWebSocket` +
-  `GameSocketService`), estat i navegació (`GameState`, `GameManager`, `ScreenManager`) i
-  controladors per pantalla.
+- **Lògica i comunicació (`Assets/Scripts/`, 13 scripts simplificats)**: configuració
+  centralitzada (`NetworkConfig`), HTTP (`ApiClient`), WebSocket (`WebSocketClient` amb
+  `NativeWebSocket`), models (`GameModels`), estat i navegació (`GameState`, `GameManager`,
+  `ScreenManager`, `UiHelpers`) i controladors per pantalla.
 - **Escena preparada (`Assets/Scenes/SampleScene.unity`)**: GameObject `GameApp` amb `UIDocument`,
   `WebSocketClient`, `GameManager` i `Assets/UI/NetworkConfig.asset` enllaçats.
 

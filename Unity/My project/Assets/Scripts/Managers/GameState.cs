@@ -6,13 +6,8 @@ using HowMuch.Models;
 namespace HowMuch.Managers
 {
     /// <summary>
-    /// Única font de veritat de la sessió al client. La modifiquen el
-    /// <see cref="GameManager"/> (respostes HTTP i esdeveniments WebSocket) i la
-    /// llegeixen els controladors de pantalla per pintar la interfície.
-    ///
-    /// Cada mutació dispara <see cref="Changed"/>; els controladors actius es
-    /// re-renderitzen a partir de l'estat, de manera que no hi ha variables
-    /// duplicades repartides per les pantalles.
+    /// Estat compartit de la partida (equivalent a `frontend/src/stores/game.js`).
+    /// Tots els controladors llegeixen d'aquí i es repinten quan es dispara <see cref="Changed"/>.
     /// </summary>
     public sealed class GameState
     {
@@ -21,7 +16,7 @@ namespace HowMuch.Managers
 
         public event Action Changed;
 
-        // ----- Sessió -----
+        // Sessió
         public string Nom { get; private set; } = string.Empty;
         public string PlayerId { get; private set; } = string.Empty;
         public int? IdParticipant { get; private set; }
@@ -29,44 +24,32 @@ namespace HowMuch.Managers
         public bool Listo { get; private set; }
         public int Punts { get; private set; }
         public string CodiPartida { get; private set; } = string.Empty;
-
-        /// <summary>Categoria triada en crear la sala (per reutilitzar-la a NEW_GAME).</summary>
         public int IdCategoria { get; private set; } = 8;
-
-        /// <summary>Rondes demanades en crear la sala.</summary>
         public int NumRondas { get; private set; } = 5;
-
-        /// <summary>Rondes reals que ha preparat el servidor (`ROUND_STARTED.num_rondas`).</summary>
         public int NumRondesPartida { get; private set; }
 
-        // ----- Sala -----
+        // Sala i ronda
         public IReadOnlyList<PlayerDto> Jugadors => _jugadors;
-
-        // ----- Ronda -----
         public QuestionDto PreguntaActual { get; private set; }
         public int Ronda { get; private set; }
         public VoteProgressPayload Progres { get; private set; } = new VoteProgressPayload();
 
-        // ----- Resposta del jugador -----
+        // Resposta pròpia
         public bool RespostaPendent { get; private set; }
         public bool RespostaEnviada { get; private set; }
         public int? ValorEnviament { get; private set; }
 
-        // ----- Resultats -----
+        // Resultats
         public RoundResultsPayload ResultatsRonda { get; private set; }
         public IReadOnlyList<ClassificationRowDto> ClassificacioFinal => _classificacioFinal;
         public bool PartidaFinalitzada { get; private set; }
 
-        // ----- Connexió -----
+        // Connexió
         public bool Connectat { get; private set; }
-
         public bool EsHost => Role == "host";
-
         public bool TotsPreparats => _jugadors.Count > 0 && _jugadors.All(j => j.Listo);
-
         public bool RespostaBloquejada => RespostaPendent || RespostaEnviada;
 
-        /// <summary>Classificació calculada localment mentre no hi ha resultats del servidor.</summary>
         public IReadOnlyList<ClassificationRowDto> ClassificacioActual
         {
             get
@@ -89,21 +72,17 @@ namespace HowMuch.Managers
             }
         }
 
-        // ------------------------------------------------------------------
-        // Mutacions
-        // ------------------------------------------------------------------
-
         public void EstablirNom(string nom)
         {
             Nom = (nom ?? string.Empty).Trim();
-            Notificar();
+            Changed?.Invoke();
         }
 
         public void ConfigurarSessio(int idCategoria, int numRondas)
         {
             IdCategoria = idCategoria;
             NumRondas = numRondas;
-            Notificar();
+            Changed?.Invoke();
         }
 
         public void AplicarJoined(JoinedPayload payload, string nom)
@@ -116,15 +95,14 @@ namespace HowMuch.Managers
             Role = payload.Role ?? string.Empty;
             Punts = payload.Punts;
             Listo = payload.Listo;
-            Nom = string.IsNullOrWhiteSpace(nom) ? Nom : nom.Trim();
+            if (!string.IsNullOrWhiteSpace(nom)) Nom = nom.Trim();
 
-            Notificar();
+            Changed?.Invoke();
         }
 
         public void AplicarRoomState(RoomStatePayload payload)
         {
             if (payload == null) return;
-
             if (!string.IsNullOrEmpty(payload.CodiPartida)) CodiPartida = payload.CodiPartida;
 
             _jugadors.Clear();
@@ -139,7 +117,7 @@ namespace HowMuch.Managers
                 IdParticipant = jo.IdParticipant;
             }
 
-            Notificar();
+            Changed?.Invoke();
         }
 
         public void IniciarRonda(RoundStartedPayload payload)
@@ -149,46 +127,40 @@ namespace HowMuch.Managers
             PreguntaActual = payload.Question;
             Ronda = payload.NombreRonda;
             NumRondesPartida = payload.NumRondas;
-
             ResultatsRonda = null;
             Progres = new VoteProgressPayload();
             RespostaPendent = false;
             RespostaEnviada = false;
             ValorEnviament = null;
 
-            Notificar();
+            Changed?.Invoke();
         }
 
-        public void MarcarRespostaPendent()
+        public void MarcarEnviament(int valor)
         {
+            ValorEnviament = valor;
             RespostaPendent = true;
-            Notificar();
+            Changed?.Invoke();
         }
 
         public void ConfirmarResposta()
         {
             RespostaPendent = false;
             RespostaEnviada = true;
-            Notificar();
+            Changed?.Invoke();
         }
 
         public void CancelarRespostaPendent()
         {
             RespostaPendent = false;
-            Notificar();
-        }
-
-        public void GuardarValorEnviament(int valor)
-        {
-            ValorEnviament = valor;
-            Notificar();
+            Changed?.Invoke();
         }
 
         public void AplicarProgres(VoteProgressPayload payload)
         {
             if (payload == null) return;
             Progres = payload;
-            Notificar();
+            Changed?.Invoke();
         }
 
         public void AplicarResultats(RoundResultsPayload payload)
@@ -196,8 +168,6 @@ namespace HowMuch.Managers
             if (payload == null) return;
 
             ResultatsRonda = payload;
-
-            // Es mantenen els punts de la sala al dia amb la classificació oficial.
             if (payload.Classificacio != null)
             {
                 foreach (ClassificationRowDto fila in payload.Classificacio)
@@ -207,7 +177,7 @@ namespace HowMuch.Managers
                 }
             }
 
-            Notificar();
+            Changed?.Invoke();
         }
 
         public void FinalitzarPartida(GameFinishPayload payload)
@@ -224,13 +194,9 @@ namespace HowMuch.Managers
                 if (jugador != null) jugador.Punts = fila.Punts;
             }
 
-            Notificar();
+            Changed?.Invoke();
         }
 
-        /// <summary>
-        /// Prepara el client per entrar a una sala nova (missatge `NEW_GAME`)
-        /// conservant el nom del jugador però netejant ronda i resultats.
-        /// </summary>
         public void PrepararNovaPartida(string codiPartida)
         {
             CodiPartida = codiPartida ?? string.Empty;
@@ -239,29 +205,16 @@ namespace HowMuch.Managers
             Role = string.Empty;
             Listo = false;
             Punts = 0;
-
-            _jugadors.Clear();
-            _classificacioFinal.Clear();
-            PreguntaActual = null;
-            Ronda = 0;
-            NumRondesPartida = 0;
-            Progres = new VoteProgressPayload();
-            ResultatsRonda = null;
-            PartidaFinalitzada = false;
-            RespostaPendent = false;
-            RespostaEnviada = false;
-            ValorEnviament = null;
-
-            Notificar();
+            NetejarRondaIResultats();
+            Changed?.Invoke();
         }
 
         public void MarcarConnectat(bool connectat)
         {
             Connectat = connectat;
-            Notificar();
+            Changed?.Invoke();
         }
 
-        /// <summary>Reinicia tota la sessió (equivalent a `reset()` del store de Vue).</summary>
         public void Reiniciar()
         {
             Nom = string.Empty;
@@ -273,25 +226,23 @@ namespace HowMuch.Managers
             CodiPartida = string.Empty;
             IdCategoria = 8;
             NumRondas = 5;
-            NumRondesPartida = 0;
+            NetejarRondaIResultats();
+            Changed?.Invoke();
+        }
 
+        private void NetejarRondaIResultats()
+        {
             _jugadors.Clear();
             _classificacioFinal.Clear();
             PreguntaActual = null;
             Ronda = 0;
+            NumRondesPartida = 0;
             Progres = new VoteProgressPayload();
             ResultatsRonda = null;
             PartidaFinalitzada = false;
             RespostaPendent = false;
             RespostaEnviada = false;
             ValorEnviament = null;
-
-            Notificar();
-        }
-
-        private void Notificar()
-        {
-            Changed?.Invoke();
         }
     }
 }
