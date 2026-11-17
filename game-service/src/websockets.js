@@ -44,6 +44,7 @@ function connect(server, rooms) {
     payload: {
       codi_partida: sala.codi_partida,
       count: sala.jugadors.size,
+      answered: sala.respostes.size,
       jugadors: [...sala.jugadors.values()].map((j) => ({
         playerId: j.id,
         id_participant: j.id_participant,
@@ -81,7 +82,13 @@ function connect(server, rooms) {
         });
       }
 
-      console.log(`[WS] ${ws.jugador?.id ?? "?"} diu:`, msg);
+      // No imprimim el missatge sencer: les reconnexions inclouen el token
+      // privat i no ha d'acabar als logs.
+      console.log(`[WS] ${ws.jugador?.id ?? "?"} diu:`, {
+        type: msg.type,
+        codi_partida: msg.codi_partida,
+        id_participant: msg.id_participant,
+      });
 
       try {
         if (msg.type === "JOIN_ROOM") return await onJoin(ws, msg);
@@ -120,11 +127,9 @@ function connect(server, rooms) {
       );
     }
 
-    if (sala.estat === "acabada") {
-      return error(ws, "GAME_FINISHED", "La partida ja ha acabat");
-    }
-
     const nom = msg.nom ? String(msg.nom).trim() : "";
+    const token = msg.token ? String(msg.token) : "";
+
     if (!nom && !msg.id_participant) {
       return error(ws, "NAME_REQUIRED", "Cal indicar un nom");
     }
@@ -134,7 +139,7 @@ function connect(server, rooms) {
 
     try {
       if (msg.id_participant) {
-        // El host ja es va crear a POST /api/rooms.
+        // Reconeixement: cal el id I el token privat del participant.
         participant = await participantService.getById(
           Number(msg.id_participant)
         );
@@ -146,33 +151,76 @@ function connect(server, rooms) {
             "El participant no pertany a aquesta sala"
           );
         }
+
+        if (!token) {
+          return error(ws, "TOKEN_REQUIRED", "Cal el token de reconnexió");
+        }
+
+        if (
+          !participant.rejoin_token ||
+          participant.rejoin_token !== token
+        ) {
+          return error(
+            ws,
+            "INVALID_TOKEN",
+            "Token de reconnexió incorrecte"
+          );
+        }
+
         esRejoin = true;
       } else {
-        const existeix = await participantService.getByNom(sala.codi_partida, nom)
+        // Un nom nou només pot entrar mentre la partida no ha començat.
+        if (sala.estat === "acabada") {
+          return error(ws, "GAME_FINISHED", "La partida ja ha acabat");
+        }
+
+        if (sala.estat !== "esperant") {
+          return error(ws, "GAME_STARTED", "La partida ja ha començat");
+        }
+
+        const existeix = await participantService.getByNom(
+          sala.codi_partida,
+          nom
+        );
 
         if (existeix) {
-          participant = existeix
-          esRejoin = true
-        } else {
-          if (sala.estat !== "esperant") {
-            return error(ws, "GAME_STARTED", "La partida ja ha començat")
-          }
-          participant = await participantService.create({
-            nom,
-            codi_partida: sala.codi_partida,
-          });
+          return error(
+            ws,
+            "NAME_IN_USE",
+            "Aquest nom ja està en ús en aquesta sala; usa'n un altre"
+          );
         }
+
+        participant = await participantService.create({
+          nom,
+          codi_partida: sala.codi_partida,
+        });
       }
     } catch (e) {
+      // El participant pot haver estat esborrat (o el token és d'una BD antiga).
+      if (e.status === 404) {
+        return error(
+          ws,
+          "PARTICIPANT_NOT_FOUND",
+          "El participant ja no existeix; torna a entrar amb un nom"
+        );
+      }
+
       return error(ws, "JOIN_ERROR", e.message);
     }
 
-    let anterior = null
+    // Algú ha tornat abans que expiri el període de gràcia de la sala.
+    if (sala.timerBuidor) {
+      clearTimeout(sala.timerBuidor);
+      sala.timerBuidor = null;
+    }
+
+    let anterior = null;
 
     // Si el participant ja tenia una connexió oberta, la substituïm.
     for (const [id, j] of sala.jugadors) {
       if (j.id_participant === participant.id_participant) {
-        anterior = j
+        anterior = j;
         sala.jugadors.delete(id);
         break;
       }
@@ -180,6 +228,42 @@ function connect(server, rooms) {
 
     const role =
       participant.id_participant === sala.hostParticipantId ? "host" : "player";
+    const rondaActual = sala.preguntes?.[sala.ronda] ?? null;
+
+    // Punts consolidats: si el jugador encara és a memòria els conservem;
+    // si ve d'una desconnexió, els reconstruïm de la BD.
+    let punts = anterior?.punts ?? 0;
+    let resposta = anterior?.resposta ?? null;
+    let respostaActual = null;
+
+    if (!anterior && esRejoin) {
+      try {
+        // Si la ronda actual encara és oberta, els seus punts es tornaran
+        // a sumar en tancar-la: els exclouem per no comptar-los dos cops.
+        const idRondaOberta =
+          sala.estat === "en curs" && !sala.rondaTancada && rondaActual
+            ? rondaActual.id_ronda
+            : null;
+
+        punts = await respostaRepository.sumPuntsByParticipant(
+          participant.id_participant,
+          idRondaOberta
+        );
+
+        if (sala.estat === "en curs" && rondaActual) {
+          respostaActual = await respostaRepository.findByParticipantIRonda(
+            participant.id_participant,
+            rondaActual.id_ronda
+          );
+          if (respostaActual) resposta = respostaActual.valor_estimat;
+        }
+      } catch (e) {
+        console.error(
+          "[DB] no s'han pogut recuperar les dades del participant:",
+          e.message
+        );
+      }
+    }
 
     const jugador = {
       id: anterior?.id ?? `p${++contador}`,
@@ -187,24 +271,33 @@ function connect(server, rooms) {
       nom: participant.nom,
       role,
       listo: anterior?.listo ?? false,
-      punts: anterior?.punts ?? 0,
-      resposta: anterior?.resposta ?? null,
+      punts,
+      resposta,
       ws,
     };
 
     sala.jugadors.set(jugador.id, jugador);
     if (role === "host") sala.hostId = jugador.id;
 
+    // Si ja havia respost la ronda oberta, la recuperem a la memòria de la
+    // sala perquè el comptador i el tancament automàtic siguin correctes.
+    if (!anterior && respostaActual) {
+      sala.respostes.set(jugador.id, {
+        valor_estimat: respostaActual.valor_estimat,
+        at: Date.now(),
+      });
+    }
+
     ws.jugador = jugador;
     ws.sala = sala;
 
     // Tanquem la connexió anterior i el canviem pel nou
     if (anterior?.ws && anterior.ws !== ws) {
-      anterior.ws.jugador = null
-      anterior.ws.sala = null
+      anterior.ws.jugador = null;
+      anterior.ws.sala = null;
 
       try {
-        anterior.ws.close()
+        anterior.ws.close();
       } catch {}
     }
 
@@ -212,18 +305,76 @@ function connect(server, rooms) {
       `[${sala.codi_partida}] ${esRejoin ? "reentra" : "entra"} ${jugador.nom} (${jugador.id}) → ${sala.jugadors.size} connectats`
     );
 
+    // Snapshot perquè el frontend pugui reprendre la pantalla correcta
+    // després d'un F5: pregunta oberta, resultats o classificació final.
+    const rondaOberta = sala.estat === "en curs" && !sala.rondaTancada;
+    const pregunta =
+      rondaOberta && rondaActual
+        ? {
+            id_pregunta: rondaActual.id_pregunta,
+            enunciat: rondaActual.enunciat,
+            minimo: rondaActual.minimo,
+            maximo: rondaActual.maximo,
+            unitat: rondaActual.unitat,
+          }
+        : null;
+
+    const resultats =
+      sala.estat === "en curs" && sala.rondaTancada
+        ? sala.ultimsResultats
+        : null;
+
+    const classificacioFinal =
+      sala.estat === "acabada" ? sala.classificacioFinal : null;
+
     enviar(ws, {
       type: "joined",
       payload: {
         playerId: jugador.id,
         id_participant: jugador.id_participant,
+        nom: jugador.nom,
         codi_partida: sala.codi_partida,
         role: jugador.role,
         punts: jugador.punts,
         listo: jugador.listo,
+        // El token només s'envia al propi participant.
+        token: participant.rejoin_token,
+        estat: sala.estat,
+        ronda: sala.estat === "en curs" ? sala.ronda + 1 : 0,
+        num_rondas: sala.preguntes.length,
+        pregunta,
+        jaHaRespost: sala.respostes.has(jugador.id),
+        resultats,
+        classificacioFinal,
       },
     });
     avisar(sala, estat(sala));
+
+    // Si la sala havia quedat buida amb els resultats a la pantalla,
+    // tornem a arrencar el comptador de la ronda següent.
+    if (
+      esRejoin &&
+      sala.estat === "en curs" &&
+      sala.rondaTancada &&
+      sala.ultimsResultats &&
+      !sala.timer
+    ) {
+      sala.timer = setTimeout(() => {
+        seguentRonda(sala).catch((e) =>
+          console.error("[WS] error en la següent ronda:", e.message)
+        );
+      }, TEMPS_RESULTATS);
+    }
+
+    // Si la reconnexió completa la ronda, la tanquem.
+    if (
+      sala.estat === "en curs" &&
+      !sala.rondaTancada &&
+      sala.jugadors.size > 0 &&
+      sala.respostes.size === sala.jugadors.size
+    ) {
+      await finalitzarRonda(sala);
+    }
   }
 
   function onNewGame(ws, msg) {
@@ -245,13 +396,20 @@ function connect(server, rooms) {
     return error(ws, "NEW_ROOM_NOT_FOUND", "La nova sala no existeix");
   }
 
-  avisar(salaAnterior, {
-    type: "NEW_GAME",
-    payload: {
-      codi_partida: nuevoCodigo,
-      id_participant_host: nuevaSala.hostParticipantId
-    }
-  });
+  // Cada jugador rep el codi de la sala nova. L'id i el token del host
+  // només s'envien al host: la resta no els necessita ni els ha de veure.
+  for (const j of salaAnterior.jugadors.values()) {
+    const esHost = j.role === "host";
+
+    enviar(j.ws, {
+      type: "NEW_GAME",
+      payload: {
+        codi_partida: nuevoCodigo,
+        id_participant_host: esHost ? nuevaSala.hostParticipantId : null,
+        token: esHost ? nuevaSala.hostToken : null,
+      },
+    });
+  }
 
   console.log(
     `[${salaAnterior.codi_partida}] nova partida creada: ${nuevoCodigo}`
@@ -319,7 +477,11 @@ function connect(server, rooms) {
   }
 
   async function seguentRonda(sala) {
+    // La sala pot haver desaparegut mentre el timer de resultats esperava.
+    if (sala.estat === "acabada" || !rooms.has(sala.codi_partida)) return;
+
     sala.ronda++;
+    sala.ultimsResultats = null;
 
     if (sala.ronda >= sala.preguntes.length) {
       return acabarPartida(sala);
@@ -391,6 +553,11 @@ function connect(server, rooms) {
       return error(ws, "ANSWER_ERROR", e.message);
     }
 
+    // El jugador pot haver-se desconnectat mentre es desava la resposta.
+    // En aquest cas no la tornem a comptar a la sala: queda a la BD i es
+    // recuperarà si es reconnecta.
+    if (sala.jugadors.get(jugador.id) !== jugador) return;
+
     sala.respostes.set(jugador.id, { valor_estimat, at: Date.now() });
     jugador.resposta = valor_estimat;
 
@@ -459,17 +626,23 @@ function connect(server, rooms) {
       return a.posicio - b.posicio;
     });
 
+    const payloadResultats = {
+      id_ronda: p.id_ronda,
+      nombre_ronda: sala.ronda + 1,
+      enunciat: p.enunciat,
+      resposta_correcta: p.resposta_correcta,
+      unitat: p.unitat,
+      results,
+      classificacio: classificacio(sala),
+    };
+
+    // El guardem per poder-lo reenviar si algú recarrega la pàgina
+    // durant els segons que els resultats són a la pantalla.
+    sala.ultimsResultats = payloadResultats;
+
     avisar(sala, {
       type: "ROUND_RESULTS",
-      payload: {
-        id_ronda: p.id_ronda,
-        nombre_ronda: sala.ronda + 1,
-        enunciat: p.enunciat,
-        resposta_correcta: p.resposta_correcta,
-        unitat: p.unitat,
-        results,
-        classificacio: classificacio(sala),
-      },
+      payload: payloadResultats,
     });
 
     sala.timer = setTimeout(() => {
@@ -480,9 +653,12 @@ function connect(server, rooms) {
   }
 
   async function acabarPartida(sala) {
+    if (sala.estat === "acabada") return;
+
     sala.estat = "acabada";
     clearTimeout(sala.timer);
     sala.timer = null;
+    sala.ultimsResultats = null;
 
     try {
       await partidaService.actualitzarEstat(sala.id_partida, "acabada");
@@ -490,13 +666,17 @@ function connect(server, rooms) {
       console.error("[DB] no s'ha pogut acabar la partida:", e.message);
     }
 
+    // Es conserva per si algú recarrega la pàgina abans que la sala caduqui.
+    sala.classificacioFinal = classificacio(sala);
+
     avisar(sala, {
       type: "GAME_FINISH",
-      payload: { classificacio: classificacio(sala) },
+      payload: { classificacio: sala.classificacioFinal },
     });
   }
 
   const TEMPS_RESULTATS = 8_000; // 8 segons mostrant el resultat de la ronda
+  const TEMPS_GRACIA = 60_000; // 60 segons per reconnectar-se a una sala buida
 
   async function onClose(ws) {
     const { sala, jugador } = ws;
@@ -508,6 +688,11 @@ function connect(server, rooms) {
 
     sala.jugadors.delete(jugador.id);
 
+    // La resposta queda a la BD, però traiem l'entrada en memòria perquè
+    // el comptador només reflecteixi jugadors connectats. Si torna, es
+    // recupera de la BD a onJoin.
+    sala.respostes.delete(jugador.id);
+
     ws.sala = null;
     ws.jugador = null;
 
@@ -516,17 +701,37 @@ function connect(server, rooms) {
     );
 
     if (sala.jugadors.size === 0) {
-      rooms.delete(sala.codi_partida);
+      // No eliminem la sala de seguida: un F5 tanca el socket vell i obre
+      // el nou uns mil·lisegons després. Donem marge per reconnectar-se.
+      clearTimeout(sala.timer);
+      sala.timer = null;
 
-      if (sala.estat !== "acabada" && sala.id_partida) {
-        try {
-          await partidaService.actualitzarEstat(sala.id_partida, "acabada");
-        } catch (e) {
-          console.error("[DB] no s'ha pogut tancar la partida:", e.message);
+      clearTimeout(sala.timerBuidor);
+      sala.timerBuidor = setTimeout(async () => {
+        if (sala.jugadors.size > 0) return;
+
+        const jaAcabada = sala.estat === "acabada";
+        sala.estat = "acabada";
+
+        clearTimeout(sala.timer);
+        sala.timer = null;
+        rooms.delete(sala.codi_partida);
+
+        if (!jaAcabada && sala.id_partida) {
+          try {
+            await partidaService.actualitzarEstat(sala.id_partida, "acabada");
+          } catch (e) {
+            console.error("[DB] no s'ha pogut tancar la partida:", e.message);
+          }
         }
-      }
 
-      return console.log(`[${sala.codi_partida}] sala eliminada (buida)`);
+        console.log(`[${sala.codi_partida}] sala eliminada (buida)`);
+      }, TEMPS_GRACIA);
+
+      console.log(
+        `[${sala.codi_partida}] sala buida; ${TEMPS_GRACIA / 1000}s per reconnectar-se`
+      );
+      return;
     }
 
     if (sala.estat === "en curs" && !sala.rondaTancada) {
