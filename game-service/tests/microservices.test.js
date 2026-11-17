@@ -756,6 +756,62 @@ async function main() {
     }
   });
 
+  await test('WS: F5 de l\'host no li arrabassa el rol durant la gràcia', async () => {
+    const sala = await crearSala('host-f5', 1);
+    const host = new Client('host-f5-original');
+    const player = new Client('host-f5-player');
+
+    try {
+      await host.connect();
+      await player.connect();
+
+      await joinRoom(host, sala, 'host-f5-original', sala.id_participant, sala.token);
+      const joinedPlayer = await joinRoom(player, sala, 'host-f5-player');
+      const idPlayer = joinedPlayer.payload.id_participant;
+
+      player.messages.length = 0;
+      host.close();
+      await sleep(300);
+
+      const senseHost = await player.waitFor(
+        'ROOM_STATE',
+        (m) => m.payload.count === 1
+      );
+      assert.equal(senseHost.payload.jugadors[0].id_participant, idPlayer);
+      assert.ok(
+        !senseHost.payload.jugadors.some((j) => j.role === 'host'),
+        'cap jugador ha de tenir el rol host fins que acabi la gràcia'
+      );
+
+      const host2 = new Client('host-f5-reconnect');
+      try {
+        await host2.connect();
+        player.messages.length = 0;
+
+        const rejoin = await joinRoom(
+          host2,
+          sala,
+          'host-f5-original',
+          sala.id_participant,
+          sala.token
+        );
+        assert.equal(rejoin.payload.role, 'host');
+
+        const ambHost = await player.waitFor(
+          'ROOM_STATE',
+          (m) => m.payload.jugadors.some((j) => j.role === 'host')
+        );
+        const hostActual = ambHost.payload.jugadors.find((j) => j.role === 'host');
+        assert.equal(hostActual.id_participant, sala.id_participant);
+      } finally {
+        host2.close();
+      }
+    } finally {
+      host.close();
+      player.close();
+    }
+  });
+
   console.log('\n=== RESULTADOS ===\n');
   const ok = results.filter((r) => r.ok).length;
   const fail = results.length - ok;
