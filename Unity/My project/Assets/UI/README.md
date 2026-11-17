@@ -147,18 +147,14 @@ El client segueix una separació per capes a `Assets/Scripts/` perquè els contr
 Assets/Scripts/
 ├── Network/
 │   ├── NetworkConfig.cs      (ScriptableObject: Local vs Remot, http/https, ws/wss)
-│   ├── HttpClient.cs         (UnityWebRequest asíncron, timeouts, cancel·lació i errors JSON)
-│   ├── ApiException.cs       (codi HTTP i cos d'error del backend)
+│   ├── HttpClient.cs         (UnityWebRequest asíncron, timeouts, cancel·lació, errors JSON i ApiException)
+│   ├── ApiJson.cs            (Newtonsoft.Json configurat per arrays arrel i camps nullables)
 │   └── WebSocketClient.cs    (NativeWebSocket, DispatchMessageQueue() a Update(), sense duplicats)
 ├── Models/
-│   ├── RoomModels.cs         (CategoryDto, CreateRoomRequest/Response, RoomInfoDto, HealthDto, ServerErrorDto)
-│   ├── PlayerModels.cs       (PlayerDto, JoinedPayload, RoomStatePayload)
-│   ├── QuestionModels.cs     (QuestionDto, RoundStartedPayload, AnswerReceivedPayload, VoteProgressPayload)
-│   └── ResultModels.cs       (RoundResultRowDto, ClassificationRowDto, RoundResultsPayload, GameFinishPayload, NewGamePayload)
+│   └── GameModels.cs         (DTOs REST i payloads WebSocket: sala, jugadors, preguntes i resultats)
 ├── Services/
 │   ├── GameApiService.cs     (REST: /categoria, /rooms, /rooms/:id, /participants/:id, /health)
-│   ├── GameSocketService.cs  (protocol WS: envia i emet esdeveniments tipats)
-│   └── SocketJoinException.cs
+│   └── GameSocketService.cs  (protocol WS: envia i emet esdeveniments tipats + SocketJoinException)
 ├── Managers/
 │   ├── GameState.cs          (única font de veritat de la sessió, sala, ronda i resultats)
 │   └── GameManager.cs        (orquestra API/WS, reconnexió controlada i navegació per esdeveniments)
@@ -168,12 +164,9 @@ Assets/Scripts/
 │   ├── LobbyController.cs    (LobbyScreen.uxml)
 │   ├── QuestionController.cs (QuestionScreen.uxml)
 │   └── ResultsController.cs  (ResultsScreen.uxml)
-├── UI/
-│   ├── ScreenManager.cs      (UIDocument únic + xip de connexió + toasts globals)
-│   ├── UiExtensions.cs       (helpers segurs per Q<T>, format numèric i ordinals)
-│   └── UiTemplates.cs        (referències a PlayerCard, PlayerCardHost, LeaderboardRow, ResultRow)
-└── Utils/
-    ├── ApiJson.cs            (Newtonsoft.Json configurat per arrays arrel i camps nullables)
+└── UI/
+    ├── ScreenManager.cs      (UIDocument únic + xip de connexió + toasts globals)
+    ├── UiExtensions.cs       (helpers segurs per Q<T>, format numèric, ordinals i UiTemplates)
     └── AsyncUtil.cs          (FireAndForget segur per a callbacks d'UI Toolkit)
 ```
 

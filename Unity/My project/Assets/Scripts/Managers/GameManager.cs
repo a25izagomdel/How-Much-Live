@@ -7,7 +7,6 @@ using HowMuch.Models;
 using HowMuch.Network;
 using HowMuch.Services;
 using HowMuch.UI;
-using HowMuch.Utils;
 using NativeWebSocket;
 using UnityEngine;
 using UnityEngine.UIElements;

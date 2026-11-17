@@ -4,7 +4,6 @@ using System.Threading;
 using System.Threading.Tasks;
 using HowMuch.Models;
 using HowMuch.Network;
-using HowMuch.Utils;
 using UnityEngine;
 
 namespace HowMuch.Services

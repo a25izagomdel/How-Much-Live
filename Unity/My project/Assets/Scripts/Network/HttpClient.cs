@@ -163,4 +163,20 @@ namespace HowMuch.Network
             return net.Length <= LongitudMaximaDetall ? net : net.Substring(0, LongitudMaximaDetall) + "…";
         }
     }
+
+    /// <summary>Error HTTP o de xarxa retornat per HttpClient.</summary>
+    public class ApiException : Exception
+    {
+        public long StatusCode { get; }
+        public string CosResposta { get; }
+
+        public bool EsErrorDeXarxa => StatusCode == 0;
+
+        public ApiException(long statusCode, string missatge, string cosResposta = null)
+            : base(missatge)
+        {
+            StatusCode = statusCode;
+            CosResposta = cosResposta;
+        }
+    }
 }

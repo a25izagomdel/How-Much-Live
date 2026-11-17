@@ -2,7 +2,6 @@ using System;
 using System.Threading.Tasks;
 using HowMuch.Models;
 using HowMuch.Network;
-using HowMuch.Utils;
 using NativeWebSocket;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
@@ -290,5 +289,25 @@ namespace HowMuch.Services
             _client.OnError -= HandleTransportError;
             _client.OnMessageReceived -= HandleRawMessage;
         }
+    }
+
+    /// <summary>
+    /// Error rebut en `ERROR` quan el servidor rebutja l'entrada a una sala
+    /// (`join_room`) o l'acció solicitada.
+    /// </summary>
+    public class SocketJoinException : Exception
+    {
+        public string Codi { get; }
+
+        public SocketJoinException(string codi, string missatge) : base(missatge)
+        {
+            Codi = codi;
+        }
+
+        public bool EsDefinitiu =>
+            Codi == "ROOM_NOT_FOUND" ||
+            Codi == "GAME_FINISHED" ||
+            Codi == "PARTICIPANT_MISMATCH" ||
+            Codi == "PARTICIPANT_NOT_FOUND";
     }
 }

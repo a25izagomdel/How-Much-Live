@@ -66,4 +66,13 @@ namespace HowMuch.UI
             }
         }
     }
+
+    /// <summary>Plantilles UXML compartides per generar files i targetes en temps d'execució.</summary>
+    public sealed class UiTemplates
+    {
+        public VisualTreeAsset PlayerCard { get; set; }
+        public VisualTreeAsset PlayerCardHost { get; set; }
+        public VisualTreeAsset LeaderboardRow { get; set; }
+        public VisualTreeAsset ResultRow { get; set; }
+    }
 }

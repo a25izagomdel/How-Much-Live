@@ -2,7 +2,7 @@ using System;
 using System.Threading.Tasks;
 using UnityEngine;
 
-namespace HowMuch.Utils
+namespace HowMuch.UI
 {
     /// <summary>
     /// Llança una tasca sense bloquejar el cridador (callbacks d'UI, per exemple)

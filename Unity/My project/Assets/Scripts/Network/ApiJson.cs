@@ -2,7 +2,7 @@ using System;
 using System.Globalization;
 using Newtonsoft.Json;
 
-namespace HowMuch.Utils
+namespace HowMuch.Network
 {
     /// <summary>
     /// Configuració única de JSON (Newtonsoft.Json).

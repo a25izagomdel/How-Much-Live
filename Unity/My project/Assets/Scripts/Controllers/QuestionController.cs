@@ -2,7 +2,6 @@ using System.Threading.Tasks;
 using HowMuch.Managers;
 using HowMuch.Models;
 using HowMuch.UI;
-using HowMuch.Utils;
 using UnityEngine;
 using UnityEngine.UIElements;
 
