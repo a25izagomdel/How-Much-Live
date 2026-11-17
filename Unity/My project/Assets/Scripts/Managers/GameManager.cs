@@ -196,7 +196,7 @@ namespace HowMuch.Managers
 
         public Task<List<CategoryDto>> CarregarCategoriesAsync()
         {
-            return _api.GetCategoriesAsync(CancellationToken.None);
+            return _api.GetCategoriesAsync(_sessioCts.Token);
         }
 
         /// <summary>Crea la sala per HTTP i entra-hi pel WebSocket, com fa el Vue.</summary>
