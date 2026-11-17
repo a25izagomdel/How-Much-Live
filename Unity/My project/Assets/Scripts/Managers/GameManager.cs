@@ -196,6 +196,8 @@ namespace HowMuch.Managers
 
         public Task<List<CategoryDto>> CarregarCategoriesAsync()
         {
+            ReiniciarCancellacio();
+
             return _api.GetCategoriesAsync(_sessioCts.Token);
         }
 

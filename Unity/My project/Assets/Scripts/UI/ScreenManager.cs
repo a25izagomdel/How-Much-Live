@@ -95,14 +95,6 @@ namespace HowMuch.UI
             _screenHost.style.height = Length.Percent(100);
             arrel.Add(_screenHost);
 
-            _chip = new VisualElement { name = "connection-chip", pickingMode = PickingMode.Ignore };
-            _chip.AddToClassList("connection-chip");
-            _chipLabel = new Label { name = "connection-chip-label", pickingMode = PickingMode.Ignore };
-            _chipLabel.AddToClassList("connection-chip__label");
-            _chip.Add(_chipLabel);
-            _chip.SetVisible(false);
-            arrel.Add(_chip);
-
             _toast = new VisualElement { name = "toast", pickingMode = PickingMode.Ignore };
             _toast.AddToClassList("toast");
             _toastLabel = new Label { name = "toast-text", pickingMode = PickingMode.Ignore };
