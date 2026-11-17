@@ -41,10 +41,15 @@ function crearSala(rooms) {
     config: { category: null },
     hostId: null,
     hostParticipantId: null,
+    // Token privat del host per poder-lo reconnectar a la sala nova.
+    hostToken: null,
     hostName: null,
     id_partida: null,
     timer: null,
+    timerBuidor: null,
     rondaTancada: false,
+    ultimsResultats: null,
+    classificacioFinal: null,
   };
   rooms.set(codi_partida, sala);
   return sala;
@@ -87,6 +92,7 @@ async function crearPartida(body = {}, sala) {
 
   sala.id_partida = partida.id_partida;
   sala.hostParticipantId = partida.host?.id_participant ?? null;
+  sala.hostToken = partida.host?.rejoin_token ?? null;
   sala.hostName = nom;
   sala.num_rondas = partida.num_rondas;
 
@@ -165,6 +171,8 @@ function createRouter(rooms) {
       res.status(201).json({
         codi_partida: sala.codi_partida,
         id_participant: host?.id_participant ?? null,
+        // Token privat per reconnectar-se com a host.
+        token: host?.rejoin_token ?? null,
         partida,
       });
     } catch (error) {

@@ -75,8 +75,11 @@ CREATE TABLE IF NOT EXISTS PARTICIPANTS (
     id_participant INT AUTO_INCREMENT PRIMARY KEY,
     nom VARCHAR(100) NOT NULL,
     codi_partida VARCHAR(50) NOT NULL,
+    -- Token privat per poder reconnectar-se a la partida sense suplantar ningú.
+    rejoin_token VARCHAR(64) NOT NULL,
 
     UNIQUE (codi_partida, nom),
+    UNIQUE (rejoin_token),
 
     FOREIGN KEY (codi_partida)
         REFERENCES PARTIDA(codi_partida)
@@ -89,10 +92,10 @@ CREATE TABLE IF NOT EXISTS PARTICIPANTS (
 CREATE TABLE IF NOT EXISTS PREGUNTA (
     id_pregunta INT AUTO_INCREMENT PRIMARY KEY,
     enunciat VARCHAR(1000) NOT NULL,
-    resposta_correcta INT NOT NULL,
+    resposta_correcta BIGINT NOT NULL,
     unitat VARCHAR(50),
-    minimo INT,
-    maximo INT,
+    minimo BIGINT,
+    maximo BIGINT,
     id_categoria INT NOT NULL,
 
     FOREIGN KEY (id_categoria)

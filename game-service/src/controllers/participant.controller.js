@@ -48,7 +48,12 @@ class ParticipantController {
 
             const participant = await service.create(validation.data);
 
-            res.status(201).json(ParticipantResponseDTO(participant));
+            // El token només es retorna en crear el participant. Els GET
+            // continuen sense exposar-lo.
+            res.status(201).json({
+                ...ParticipantResponseDTO(participant),
+                token: participant.rejoin_token
+            });
 
         } catch (error) {
             enviarError(res, error);

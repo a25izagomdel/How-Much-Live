@@ -30,9 +30,9 @@ jobs:
           printf '%s\n' "$SSH_KNOWN_HOSTS" > ~/.ssh/known_hosts
           chmod 600 ~/.ssh/known_hosts
 
-          # scripts/db-compat.sh fa nullable PARTICIPANTS.rejoin_token si el
-          # volum ve del desplegament del 13/11 (NOT NULL). Sense aquest pas,
-          # el codi actual no podria crear ni unir participants (errno 1364).
+          # scripts/db-compat.sh aplica la migració idempotent de
+          # PARTICIPANTS.rejoin_token (columna, backfill i índex únic) abans de
+          # reconstruir el stack, perquè el codi nou sempre desa el token.
           ssh -i ~/.ssh/deploy_key \
             -p "$SSH_PORT" \
             "$SSH_USER@$SSH_HOST" \

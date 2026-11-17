@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  LeaderboardRow.uxml — fila de la classificació (components/Leaderboard.vue)
+  Es fa servir amb <ui:Instance> i <ui:AttributeOverrides> per canviar
+  #lb-name, #lb-points i #lb-position sense duplicar el markup.
+  Per marcar la fila del jugador actual afegeix la classe lb-card==me al
+  VisualElement #lb-card des de C#.
+-->
+<ui:UXML xmlns:ui="UnityEngine.UIElements">
+    <ui:Style src="../Styles/main.uss" />
+    <ui:VisualElement class="lb-row">
+        <ui:VisualElement name="lb-card" class="lb-card">
+            <ui:VisualElement class="card__seam" picking-mode="Ignore" />
+            <ui:VisualElement class="avatar avatar--sm">
+                <ui:Label name="lb-avatar-initial" text="A" class="avatar__text" picking-mode="Ignore" />
+            </ui:VisualElement>
+            <ui:Label name="lb-name" text="Jugador" class="lb-name" />
+            <ui:Label name="lb-points" text="0p" class="lb-points" />
+        </ui:VisualElement>
+        <ui:Label name="lb-position" text="1r" class="lb-position" />
+    </ui:VisualElement>
+</ui:UXML>

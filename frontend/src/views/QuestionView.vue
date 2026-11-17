@@ -15,10 +15,19 @@ watch(
   (pregunta) => {
     if (pregunta) {
       respuesta.value = pregunta.minimo
-      respuestaEnviada.value = false
+      // Si ja havia respost abans de recarregar, el botó queda desactivat.
+      respuestaEnviada.value = Boolean(game.partida.jaHaRespost)
     }
   },
   { immediate: true }
+)
+
+// Si el servidor rebutja la resposta (fora de rang, etc.), permet reintentar.
+watch(
+  () => game.errorSeq,
+  () => {
+    respuestaEnviada.value = false
+  }
 )
 
 // Quan arriben els resultats de la ronda, passa a la pantalla de resultats.
@@ -65,7 +74,7 @@ const respondre = () => {
       <h1 class="titol">HOW MUCH LIVE</h1>
 
       <div v-if="game.partida.ronda > 0" class="contador-ronda">
-        RONDA {{ game.partida.ronda }} / {{ game.configuracio.numQuestions }}
+        RONDA {{ game.partida.ronda }} / {{ game.partida.num_rondas }}
       </div>
 
     </div>

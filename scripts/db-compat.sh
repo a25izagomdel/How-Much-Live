@@ -1,14 +1,15 @@
 #!/bin/sh
-# Compatibilitat d'esquema per al desplegament.
+# Migració d'esquema per al desplegament.
 #
-# El codi de main (posterior al revert del 15/11/2026) no omple
-# PARTICIPANTS.rejoin_token. Si el volum de MySQL ve del desplegament del 13/11,
-# la columna és NOT NULL sense valor per defecte i l'INSERT de participants
-# falla amb errno 1364: la web carrega, però no es pot crear ni entrar a cap
-# sala.
+# El volum de MySQL pot venir de qualsevol estat anterior:
+#   - abans del 13/11/2026: PARTICIPANTS no té rejoin_token;
+#   - 13/11/2026: la té NOT NULL i amb índex únic;
+#   - després del revert del 15/11: la pot tenir nullable gràcies a l'antic
+#     pas de compatibilitat.
 #
-# Aquest script fa la columna nullable abans de reconstruir el stack, així que
-# l'ordre entre el desplegament i l'esquema ja no importa.
+# El codi actual sempre genera i desa un rejoin_token, així que el desplegament
+# aplica la migració definitiva: afegeix la columna si falta, omple els
+# participants antics amb UUID(), la deixa NOT NULL i crea l'índex únic.
 #
 # L'executa .github/workflows/deploy.yml al servidor, des de l'arrel del
 # repositori:
@@ -19,7 +20,7 @@
 
 set -u
 
-SQL="database/migrations/2026-11-15_compat_rejoin_token_nullable.sql"
+SQL="database/migrations/2026-11-17_rejoin_token.sql"
 CONTENIDOR="xampp_container2"
 
 if [ ! -f "$SQL" ]; then
@@ -28,8 +29,9 @@ if [ ! -f "$SQL" ]; then
 fi
 
 # Volum nou o primer desplegament: no hi ha contenidor i, per tant, res a migrar.
+# `docker compose up` ja executarà init.sql si el volum és nou (manual al README).
 if ! docker inspect "$CONTENIDOR" >/dev/null 2>&1; then
-    echo "==> $CONTENIDOR no existeix: compatibilitat no necessària."
+    echo "==> $CONTENIDOR no existeix: migració no necessària."
     exit 0
 fi
 
@@ -48,13 +50,11 @@ while ! docker exec -i "$CONTENIDOR" /opt/lampp/bin/mysqladmin -u root ping >/de
 done
 
 if docker exec -i "$CONTENIDOR" /opt/lampp/bin/mysql -u root < "$SQL"; then
-    echo "==> Compatibilitat d'esquema aplicada."
+    echo "==> Migració de rejoin_token aplicada."
     exit 0
 fi
 
 echo "ERROR: no s'ha pogut aplicar $SQL." >&2
-echo "       El codi desplegat no omple PARTICIPANTS.rejoin_token; si la columna" >&2
-echo "       és NOT NULL, crear sala i entrar fallaran (errno 1364)." >&2
 echo "       Aplica'l a mà i torna a llançar el desplegament:" >&2
 echo "         docker exec -i $CONTENIDOR /opt/lampp/bin/mysql -u root < $SQL" >&2
 exit 1

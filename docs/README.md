@@ -18,8 +18,12 @@ més l'auditoria de l'estat real i el pla de treball.
 | [`05-product-backlog.md`](05-product-backlog.md) | Històries d'usuari prioritzades, àmbits i dependències |
 | [`06-desplegament-i-operacions.md`](06-desplegament-i-operacions.md) | Desplegament automàtic, migracions, rollback, verificació i stack de demo |
 
+**Client Unity:** Unity 6.3 LTS (`6000.3.28f1`), projecte a `Unity/My project/`; la interfície
+(UXML/USS) ja és a `Assets/UI/` (vegeu [`02-ux-ui.md`](02-ux-ui.md) §4).
+
 ## Estat en una línia
 
-El joc web (Vue + WebSocket + MySQL) funciona de cap a cap; falten els clients Unity i
-Electron, la capa Sequelize (RAD-2), la importació/exportació de fitxers (RAD-5) i les eines
-del gestor de microserveis (M9). Detall i prioritats a `00-auditoria-i-pla.md`.
+El joc web (Vue + WebSocket + MySQL) funciona de cap a cap, amb reconnexió per token i traspàs
+d'amfitrió diferit; el client Unity està implementat (pendent de validar en Play) i Electron encara
+falta. També queden la capa Sequelize (RAD-2), la importació/exportació de fitxers (RAD-5) i les
+eines del gestor de microserveis (M9). Detall i prioritats a `00-auditoria-i-pla.md`.

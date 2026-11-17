@@ -13,17 +13,19 @@ the file you edit.
   `game-service/`, and `service-manager/` adds the service registry.
 - The functional and infrastructure work committed on 13 November was **reverted** on 15 November
   (`86cce07`): `develop` is back to the code and schema of `71d0bb2` (Merge PR #3), plus the
-  documentation in `docs/`. Reconnection with a private token, host transfer, the DB check in
-  `/health`, automatic migrations and the enlarged test suite are gone. State of truth:
-  `docs/00-auditoria-i-pla.md`.
+  documentation in `docs/`. Host transfer, the DB check in `/health`, automatic migrations and the
+  enlarged test suite are gone. **Reconnection with a private token was reimplemented on
+  17 November** (working tree): `PARTICIPANTS.rejoin_token`, `sessionStorage`, `router.beforeEach`,
+  snapshot on `joined` and a 60 s room grace period. State of truth: `docs/00-auditoria-i-pla.md`.
 - `docs/` holds the project deliverables (vision, UX/UI, architecture and protocol, data access,
   backlog) plus the audit and roadmap in `docs/00-auditoria-i-pla.md`. `doc/` holds older
   operational docs (Docker guide, service-manager notes, Penpot wireframes, DB screenshots).
 - `.github/workflows/deploy.yml` is the only CI: on push to `main` it SSHes to the server and runs
   `git pull origin main && sh scripts/db-compat.sh && docker-compose up -d --build`.
-  `db-compat.sh` is the single exception to "migrations are manual": it only makes
-  `PARTICIPANTS.rejoin_token` nullable, so the post-revert code can insert participants on a volume
-  migrated on 13 November. It applies nothing else and runs no tests.
+  `db-compat.sh` is the single exception to "migrations are manual": it applies the idempotent
+  `database/migrations/2026-11-17_rejoin_token.sql` (column, `UUID()` backfill, `NOT NULL`, unique
+  index), so the current code can always insert participants. It applies nothing else and runs no
+  tests.
 
 | Path | Role / entrypoint |
 |---|---|
@@ -31,10 +33,10 @@ the file you edit.
 | `game-service/` | Realtime game API + WS server. Entrypoint `src/server.js`, HTTP routes in `src/routes.js`, game flow in `src/websockets.js`. CommonJS. |
 | `service-manager/` | In-memory service registry + health checks. Entrypoint `src/index.js`, HTTP on port 4000. CommonJS. **Registry only**: no auth, no start/stop, no logs, no error alerts. |
 | `database/` | MySQL schema, seed data and migrations. `init.sql` is the source of truth. |
-| `scripts/` | `db-compat.sh`, run by the deploy workflow: makes the leftover `PARTICIPANTS.rejoin_token` nullable before rebuilding the stack. |
+| `scripts/` | `db-compat.sh`, run by the deploy workflow: applies the idempotent `PARTICIPANTS.rejoin_token` migration before rebuilding the stack. |
 | `docs/` | Kick-off deliverables and project audit/roadmap. |
 | `doc/` | Pre-existing operational docs, Penpot wireframes and DB diagrams. |
-| `unity/` | **Absent.** Unity + UI Toolkit client (UXML/USS, `UnityWebRequest`, WS). Mandatory. |
+| `Unity/My project/` | Unity 6.3 LTS (**`6000.3.28f1`**, see `ProjectSettings/ProjectVersion.txt`) + UI Toolkit client (`Assets/UI/` 4 screens, 4 components, 5 USS files) + full C# client (`Assets/Scripts/` with `UnityWebRequest`, `NativeWebSocket`, `GameManager`, `GameState`, screen controllers) + `GameApp` wired in `Assets/Scenes/SampleScene.unity` and `Assets/UI/NetworkConfig.asset`. Needs manual Play verification inside Unity Hub `6000.3.28f1`. Setup and UXML/protocol mapping in `Assets/UI/README.md`. `Library/`, `Temp/`, `Logs/`, `UserSettings/` and generated `.slnx`/`.csproj` are gitignored (`.gitignore`, Unity block). |
 | `electron/` | **Absent.** Electron wrapper for `frontend/` (window, title, icon, executable). Mandatory. |
 | `prueba/` | Legacy DB diagnostic scripts, outside the app; not runnable as-is. |
 
@@ -58,7 +60,7 @@ cd service-manager && npm start   # PORT defaults to 4000
 
 # Integration tests (need MySQL + the running stack)
 cd game-service
-npm test    # 25 tests; defaults to API_BASE_TEST=http://localhost:8080
+npm test    # 33 tests; defaults to API_BASE_TEST=http://localhost:8080
 # If :8080 is not serving, use the Vite proxy:
 API_BASE_TEST=http://localhost:5173 WS_URL_TEST=ws://localhost:5173/ws \
 MANAGER_VIA_NGINX=http://localhost:5173/manager npm test
@@ -87,11 +89,14 @@ docker exec -i xampp_container2 /opt/lampp/bin/mysql -u root < database/init.sql
   constraints), categories, and 15 seed questions.
 - `.env_example` matches `init.sql` (`HowMuch` / `node_user` / `node_pass`, `NODE_ENV=production`).
   Never commit `.env`.
-- `database/init.sql` only runs on a fresh volume; a running `xampp_mysql` never re-reads it. No
-  migration is pending after the revert: a volume that was already migrated on 13 November needs
-  `database/migrations/2026-11-15_rollback_rejoin_token.sql` **once**, run by hand. It drops
-  `PARTICIPANTS.rejoin_token` and its unique index and restores `RESPUESTA.id_participant` to
-  `RESTRICT`; it is idempotent.
+- `database/init.sql` only runs on a fresh volume; a running `xampp_mysql` never re-reads it. The
+  current schema requires `PARTICIPANTS.rejoin_token VARCHAR(64) NOT NULL` with a unique index: a
+  volume created before 17 November needs `database/migrations/2026-11-17_rejoin_token.sql`
+  **once**, run by hand (or let `scripts/db-compat.sh` apply it). It is idempotent. Do **not** apply
+  `2026-11-15_rollback_rejoin_token.sql` while this code is deployed. `PREGUNTA.resposta_correcta`,
+  `minimo` and `maximo` are `BIGINT` in `init.sql`; a volume created before 17 November also needs
+  `database/migrations/2026-11-17_bigint_preguntas.sql` once, by hand (`db-compat.sh` does not apply
+  it). That migration is idempotent too.
 - `DB_HOST=xampp_container` inside Compose; `DB_HOST=127.0.0.1` when running `game-service` on the
   host (MySQL is published on `127.0.0.1:3306`).
 - Ignore `database/datos_prueba.sql` (stale columns `num_ronda_total`, `num_ronda`) and
@@ -111,40 +116,53 @@ docker exec -i xampp_container2 /opt/lampp/bin/mysql -u root < database/init.sql
   `enviarError`) → `services/` (transactions and rules) → `repositories/` (raw SQL through the
   single pool in `utils/pool.js`) → MySQL. Follow this shape for new endpoints.
 - The in-memory `rooms` Map is authoritative for live room state; important steps are persisted on
-  create/join/round-open/answer/round-close. Rooms disappear when the last socket leaves, and all
-  state is lost if the process restarts.
+  create/join/round-open/answer/round-close. When the last socket leaves, the room survives
+  `TEMPS_GRACIA` (60 s) before being deleted, so an F5 can reconnect; all state is still lost if the
+  process restarts.
 - `POST /api/rooms` atomically creates `PARTIDA` + `RONDA` rows + host `PARTICIPANT`, returning a
-  4-character `codi_partida` and the host `id_participant`. `JOIN_ROOM` with an `id_participant`
-  reconnects that participant; joining with a name reuses the row with the same
-  `(codi_partida, nom)` or creates a new participant while the room is `esperant`. There is **no**
-  private token: knowing an `id_participant` is enough to impersonate a player.
-- If the host disconnects, the room keeps `hostParticipantId` but nobody holds the host role. The
-  remaining players can still answer, but no new round can be started and the room is stuck. There
-  is no host transfer (it was part of the reverted work).
+  4-character `codi_partida`, the host `id_participant` and its `token`. `JOIN_ROOM` with an
+  `id_participant` requires that private `token` (server-generated `crypto.randomUUID()`, stored in
+  `PARTICIPANTS.rejoin_token`, never accepted from the client and never exposed by participant
+  `GET`s). Joining by name only creates a new participant while the room is `esperant`; if the name
+  already exists, it returns `NAME_IN_USE` instead of reusing the row.
+- If the host disconnects, `onClose` starts a 60 s (`TEMPS_GRACIA`) timer. If the original host
+  rejoins with its token first, `onJoin` cancels the timer and keeps the role; otherwise
+  `transferirHost()` gives the role to the first connected player and broadcasts a new
+  `ROOM_STATE` with the updated `role`. During that 60 s window no new round can be started.
+  The F5-inside-the-grace case is covered by a test; the full transfer is manual.
 - Each room selects questions without repetition: `partida.service.js` fetches the category's
   question IDs, shuffles them, and fails with HTTP 400 if the category has fewer questions than
   requested rounds.
 - A round closes only when every currently-connected player has answered; results automatically
   advance after 8 seconds (`TEMPS_RESULTATS` in `src/websockets.js`). There is no host
-  `CLOSE_ROUND` and no voting timeout yet.
+  `CLOSE_ROUND` and no voting timeout yet. The results timer is paused while the room is empty and
+  restarted when someone reconnects.
+- On rejoin, `joined` carries a snapshot (`estat`, `ronda`, `num_rondas`, `pregunta`, `jaHaRespost`,
+  `resultats`, `classificacioFinal`). Points and the open-round answer are rebuilt from the DB
+  (`sumPuntsByParticipant` / `findByParticipantIRonda`), excluding the still-open round so points are
+  not counted twice.
 - Scoring (`game-service/src/utils/puntuacio.js`): rank by absolute distance from
   `resposta_correcta`; 3/2/1 points for 1st/2nd/3rd; exact answer +2; ties share position and points.
 - `/api/preguntes` serves static `game-service/src/data/questions.json` (answer stripped), but
   actual rounds select random rows from the MySQL `PREGUNTA` table. To change playable questions,
   update `database/init.sql` (or the RAD-5 importer once it exists), not that JSON.
-- WebSocket protocol: client sends `JOIN_ROOM`, `ready`/`READY`, `START_ROUND`, `SUBMIT_ANSWER`,
-  `NEW_GAME`; server sends `joined`, `ROOM_STATE`, `ROUND_STARTED`, `ANSWER_RECEIVED`,
-  `VOTE_PROGRESS`, `ROUND_RESULTS`, `GAME_FINISH`, `NEW_GAME`, `ERROR`. Payload fields are Catalan
-  (`codi_partida`, `punts`, `valor_estimat`). Full tables in `docs/03-arquitectura-i-protocol.md`.
+- WebSocket protocol: client sends `JOIN_ROOM` (with `id_participant` + `token` when rejoining),
+  `ready`/`READY`, `START_ROUND`, `SUBMIT_ANSWER`, `NEW_GAME`; server sends `joined`, `ROOM_STATE`
+  (with `answered`), `ROUND_STARTED`, `ANSWER_RECEIVED`, `VOTE_PROGRESS`, `ROUND_RESULTS`,
+  `GAME_FINISH`, `NEW_GAME`, `ERROR`. Payload fields are Catalan (`codi_partida`, `punts`,
+  `valor_estimat`). Full tables in `docs/03-arquitectura-i-protocol.md`. The Unity client follows the
+  same contract: `JoinedPayload` stores the token and `GameSocketService.UnirSeAsync` resends it on
+  reconnection; `SliderInt` is still limited to `int` even though the DTOs use `long` for `BIGINT`.
 - Frontend uses relative `/api/...` fetches and a protocol-aware `WS_URL` (`ws:`/`wss:`) from
   `src/config.js`. This requires the Vite/nginx proxy; outside Compose, change the proxy targets in
   `frontend/vite.config.js` from `game-service:3000` to `localhost:3000` (and `service-manager:4000`
   to `localhost:4000`).
 - Navigation is event-driven: watchers in `LobbyView`, `QuestionView`, and `ResultsView` change
-  routes when `preguntaActual` / `resultadosRonda` change. `restaurarSession()` exists in the store
-  but **nothing calls it**: there is no `router.beforeEach`, so F5 mid-game loses the player even
-  though the server would accept a rejoin with the stored `id_participant`. Refreshing also loses
-  the socket if the process restarted, because rooms are in memory.
+  routes when `preguntaActual` / `resultadosRonda` change. `router.beforeEach` calls
+  `restaurarSession()`: the session (`codi_partida`, `nom`, `id_participant`, `rejoin_token`) lives
+  in `sessionStorage` (`howmuch:session`), so F5 and in-app navigation keep the player, but closing
+  the tab does not. Home stays reachable and offers “Tornar a la partida”. Refreshing still loses the
+  socket if the process restarted, because rooms are in memory.
 - `service-manager` exposes `POST /services/register`, `GET /services`, `GET /services/:name`,
   `DELETE /services/:name`, and `GET /health`. `game-service` registers on startup if
   `SERVICE_MANAGER_URL` is set and advertises `http://game-service:<port>`.
@@ -157,7 +175,7 @@ Do not claim any of the ❌ rows exists. Source of truth: `docs/00-auditoria-i-p
 |---|---|
 | DI — Vue + Vuetify + Pinia | 🟡 Works; mixed hand-written CSS/HTML, no transitions, `alert()` for errors |
 | DI — Electron | ❌ No `electron/` dir, no dependency |
-| Unity + UI Toolkit | ❌ No `unity/` dir |
+| Unity + UI Toolkit | 🟡 UI Toolkit + C# HTTP/WS client (`NativeWebSocket`) + `SampleScene.unity` wired; pending manual Play verification in Unity Hub `6000.3.28f1` |
 | M9 — REST + native WS | 🟡 Works; missing host round-close and voting timeout |
 | M9 — Microservices | 🟡 Only one business service (`game-service`) |
 | M9 — Manager tool (password, start/stop, logs, alerts) | ❌ Registry + health only |
@@ -185,11 +203,12 @@ Do not claim any of the ❌ rows exists. Source of truth: `docs/00-auditoria-i-p
    memory, so finished games cannot be queried without a live room.
 6. **No `CHECK` constraints** (`num_rondas > 0`, `minimo <= maximo`, `posicio >= 0`, …).
 7. **Manager is not the M9 tool** (no password, start/stop, logs, alerts).
-8. **The 25 tests do not run in CI.** They need MySQL and both services, and the deploy workflow
+8. **The 33 tests do not run in CI.** They need MySQL and both services, and the deploy workflow
    does not even hit `/health`; a regression can reach production unnoticed.
-9. **No reconnection token.** Any client that knows an `id_participant` can rejoin as that
-   participant, and the frontend never calls `restaurarSession()`, so F5 mid-game drops the player.
-10. **No host transfer.** If the host disconnects the room can no longer open rounds.
+9. **Deferred host transfer has a 60 s window.** A disconnecting host keeps the role if it rejoins
+   with its token inside `TEMPS_GRACIA`; only after that interval does the role move to the first
+   connected player. Until then no new round can be started. The full 60 s handover is only verified
+   manually (the test covers the F5-inside-the-grace case).
 
 ## Conventions
 
@@ -199,10 +218,9 @@ Do not claim any of the ❌ rows exists. Source of truth: `docs/00-auditoria-i-p
   enum strings are part of the API/SQL contract — do not "fix" or rename them.
 - Services throw `AppError(status, message)`; `utils/http-error.js` also maps MySQL error codes to
   HTTP statuses. Controllers are static classes.
-- **Never log full WebSocket messages.** `JOIN_ROOM` carries `id_participant`, which is enough to
-  impersonate a player now that there is no token; log only `type`, `codi_partida`, and
-  `id_participant` (see `websockets.js`).
-- Tests: `game-service/tests/microservices.test.js` (25 integration tests, `npm test`) is the only
+- **Never log full WebSocket messages.** `JOIN_ROOM` carries `id_participant` and the private
+  `token`; log only `type`, `codi_partida`, and `id_participant` (see `websockets.js`).
+- Tests: `game-service/tests/microservices.test.js` (33 integration tests, `npm test`) is the only
   suite; there is no linter, formatter, or typecheck config. Verify frontend changes with
   `npm run build`, service modules with `node --check <file>` or
   `node -e "require('./src/routes.js')"`. Full game verification needs MySQL, both services, and
@@ -212,20 +230,21 @@ Do not claim any of the ❌ rows exists. Source of truth: `docs/00-auditoria-i-p
 ## Current constraints
 
 - Rooms live in the in-memory `rooms` Map; a process restart loses every room even though `PARTIDA`
-  rows remain. There is no persistence of live room state.
+  rows remain. There is no persistence of live room state. An empty room only lives 60 s more.
 - Categories with fewer questions than requested rounds are rejected with HTTP 400. Art, Esports,
   and Entertainment currently have only one question each; General has 15.
 - `/api/preguntes` is static `src/data/questions.json`; rounds still read `PREGUNTA` rows from
   MySQL. Update `database/init.sql` for playable questions.
 - The `RESPUESTA.id_participant` FK is `RESTRICT` (no cascade), so `DELETE /api/participants/:id`
-  fails once that participant has answered something. The frontend calls that DELETE when leaving
-  the lobby, not on the final results screen.
+  fails once that participant has answered something. The frontend calls that DELETE only when
+  leaving the lobby; `ResultsView` just calls `reset()` and does not delete the participant.
 - Dockerfiles use `npm install` (not `npm ci`), so fresh clones build without committed lockfiles.
 - Migrations are **manual** (`docker exec -i xampp_container2 ...`), with one exception:
-  `scripts/db-compat.sh` runs on every deploy and makes `PARTICIPANTS.rejoin_token` nullable if the
-  volume still has it as `NOT NULL`. Anything added to `database/migrations/` must be idempotent
-  anyway. `init.sql` only runs on a fresh volume; a running XAMPP container never re-reads it. The
-  deployment runbook (reset, rollback, demo stack) is `docs/06-desplegament-i-operacions.md`.
+  `scripts/db-compat.sh` runs on every deploy and applies
+  `database/migrations/2026-11-17_rejoin_token.sql` (column, backfill, `NOT NULL`, unique index).
+  Anything added to `database/migrations/` must be idempotent anyway. `init.sql` only runs on a fresh
+  volume; a running XAMPP container never re-reads it. The deployment runbook (reset, rollback, demo
+  stack) is `docs/06-desplegament-i-operacions.md`.
 - `service-manager/dockerfile` is lowercase; Compose names it explicitly via `dockerfile: dockerfile`.
 - Leftovers still tracked/present: empty `backend/`, `prueba/`, `game-service/src/utils/db.js`,
   `game-service/src/utils/errors.js`, `game-service/src/diagnostic.js`, and unused Vue starter

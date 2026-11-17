@@ -42,6 +42,21 @@ class RespostaRepository {
         return rows[0] || null;
     }
 
+    // Punts ja consolidats d'un participant. Si es reconecta a mitja ronda,
+    // se n'exclou la ronda oberta perquè encara es tornarà a sumar.
+    async sumPuntsByParticipant(id_participant, rondaExclosa = null, conn = null) {
+        const rows = await consulta(
+            `SELECT COALESCE(SUM(punts), 0) AS total
+             FROM RESPUESTA
+             WHERE id_participant = ?
+               AND (? IS NULL OR id_ronda <> ?)`,
+            [id_participant, rondaExclosa, rondaExclosa],
+            conn
+        );
+
+        return Number(rows[0]?.total ?? 0);
+    }
+
     async create(data, conn = null) {
         const result = await consulta(
             `INSERT INTO RESPUESTA
