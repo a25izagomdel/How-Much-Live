@@ -11,6 +11,7 @@ const name = ref('')
 const code = ref('')
 const mostrarUnirse = ref(false)
 const mostrarCrear = ref(false)
+const potReprendre = ref(false)
 
 const categories = ref([])
 const idCategoria = ref(8) // General
@@ -41,6 +42,9 @@ watch([idCategoria, rondesOptions], () => {
 })
 
 onMounted(async () => {
+  // Si aquesta pestanya té una partida guardada, oferim tornar-hi.
+  potReprendre.value = game.hiHaSessio()
+
   try {
     const res = await fetch(`${API_BASE}/categoria`)
     if (res.ok) categories.value = await res.json()
@@ -54,6 +58,15 @@ onMounted(async () => {
   }
 })
 
+const reprendre = async () => {
+  const ok = await game.restaurarSession()
+  if (ok) {
+    router.push(game.rutaActual)
+  } else {
+    potReprendre.value = false
+  }
+}
+
 const crear = async () => {
   if (!name.value.trim()) return alert('Escriu un nom!')
   try {
@@ -63,7 +76,7 @@ const crear = async () => {
       num_rondas: numRondas.value,
       num_participants: 5
     })
-    await game.unirseSala(data.codi_partida, name.value.trim(), data.id_participant)
+    await game.unirseSala(data.codi_partida, name.value.trim(), data.id_participant, data.token)
     router.push('/lobby')
   } catch (e) { alert(e.message) }
 }
@@ -90,6 +103,14 @@ const unirse = async () => {
           placeholder="Introdueix el teu username"
           class="camp-text"
         />
+      </div>
+
+      <!-- Partida en curs en aquesta pestanya -->
+      <div v-if="potReprendre && !mostrarCrear && !mostrarUnirse" class="form__section">
+        <p class="text-reprendre">Tens una partida en curs.</p>
+        <button class="boto-fosc" @click="reprendre">
+          Tornar a la partida
+        </button>
       </div>
 
       <!-- Botons d'Inici -->
@@ -164,6 +185,13 @@ const unirse = async () => {
   gap: var(--space-3);
   padding-top: var(--space-2);
   border-top: 1px solid rgba(197, 160, 89, 0.22);
+}
+
+.text-reprendre {
+  margin: 0;
+  text-align: center;
+  font-weight: 600;
+  color: var(--color-text-dark-muted);
 }
 
 @media (max-width: 480px) {

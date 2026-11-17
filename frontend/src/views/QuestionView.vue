@@ -15,10 +15,19 @@ watch(
   (pregunta) => {
     if (pregunta) {
       respuesta.value = pregunta.minimo
-      respuestaEnviada.value = false
+      // Si ja havia respost abans de recarregar, el botó queda desactivat.
+      respuestaEnviada.value = Boolean(game.partida.jaHaRespost)
     }
   },
   { immediate: true }
+)
+
+// Si el servidor rebutja la resposta (fora de rang, etc.), permet reintentar.
+watch(
+  () => game.errorSeq,
+  () => {
+    respuestaEnviada.value = false
+  }
 )
 
 // Quan arriben els resultats de la ronda, passa a la pantalla de resultats.
