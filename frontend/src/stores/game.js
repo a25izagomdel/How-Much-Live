@@ -171,6 +171,7 @@ const salirSala = async () => {
       else if (msg.type === 'ROUND_STARTED') {
         preguntaActual.value = msg.payload.question
         partida.value.ronda = msg.payload.nombre_ronda
+        partida.value.num_rondas = msg.payload.num_rondas
         resultadosRonda.value = null
         progresoRespuestas.value = {
           answered: 0,

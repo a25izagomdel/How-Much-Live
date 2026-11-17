@@ -65,7 +65,7 @@ const respondre = () => {
       <h1 class="titol">HOW MUCH LIVE</h1>
 
       <div v-if="game.partida.ronda > 0" class="contador-ronda">
-        RONDA {{ game.partida.ronda }} / {{ game.configuracio.numQuestions }}
+        RONDA {{ game.partida.ronda }} / {{ game.partida.num_rondas }}
       </div>
 
     </div>

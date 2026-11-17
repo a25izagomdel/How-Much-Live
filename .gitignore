@@ -15,3 +15,80 @@ game-service/src/node_modules
 
 service-manager/node_modules
 service-manager/package-lock.json
+
+game-service/node_modules
+game-service/src/node_modules
+game-service/package-lock.json
+frontend/node_modules
+frontend/package-lock.json
+frontend/dist
+.env
+backend/.env
+node_modules/zod
+
+game-service/node_modules
+game-service/package-lock.json
+game-service/.env
+game-service/src/node_modules
+
+service-manager/node_modules
+service-manager/package-lock.json
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Unity — client Unity 6.3 LTS (6000.3.28f1), projecte a Unity/My project/
+# Només s'envien a GitHub Assets/, Packages/ i ProjectSettings/.
+# Referència: https://github.com/github/gitignore/blob/main/Unity.gitignore
+# ─────────────────────────────────────────────────────────────────────────────
+
+# Carpetes generades per l'editor (es regeneren en obrir el projecte)
+Unity/**/[Ll]ibrary/
+Unity/**/[Tt]emp/
+Unity/**/[Oo]bj/
+Unity/**/[Bb]uild/
+Unity/**/[Bb]uilds/
+Unity/**/[Ll]ogs/
+Unity/**/[Uu]ser[Ss]ettings/
+Unity/**/[Mm]emoryCaptures/
+Unity/**/[Rr]ecordings/
+Unity/**/[Ee]xported[Oo]bj/
+
+# Fitxers de solució/projecte generats per Unity o per l'IDE
+Unity/**/*.csproj
+Unity/**/*.unityproj
+Unity/**/*.sln
+Unity/**/*.slnx
+Unity/**/*.suo
+Unity/**/*.user
+Unity/**/*.userprefs
+Unity/**/*.pidb
+Unity/**/*.booproj
+Unity/**/*.svd
+Unity/**/*.pdb
+Unity/**/*.mdb
+Unity/**/*.opendb
+Unity/**/*.VC.db
+
+# Fitxers de debug i bolcats
+Unity/**/*.pidb.meta
+Unity/**/*.pdb.meta
+Unity/**/*.mdb.meta
+Unity/**/sysinfo.txt
+Unity/**/csc.rsp.bak
+Unity/**/crashlytics-build.properties
+
+# Artefactes de compilació (APK/AAB, ejecutables, paquets)
+Unity/**/*.apk
+Unity/**/*.aab
+Unity/**/*.unitypackage
+Unity/**/*.app
+
+# Preferències d'IDE i de l'Asset Store
+Unity/**/.vs/
+Unity/**/.idea/
+Unity/**/.gradle/
+Unity/**/[Aa]ssets/[Aa]ssetStoreTools*
+Unity/**/[Aa]ssets/[Pp]lugins/[Ee]ditor/JetBrains*
+
+# Fitxers del sistema operatiu
+Unity/**/.DS_Store
+Unity/**/Thumbs.db
