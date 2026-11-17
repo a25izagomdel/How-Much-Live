@@ -115,12 +115,13 @@ class Client {
   }
 }
 
-async function joinRoom(client, sala, nom, idParticipant) {
+async function joinRoom(client, sala, nom, idParticipant, token) {
   client.send({
     type: 'JOIN_ROOM',
     codi_partida: sala.codi_partida,
     nom,
-    id_participant: idParticipant
+    id_participant: idParticipant,
+    token
   });
   return client.waitFor('joined');
 }
@@ -357,7 +358,7 @@ async function main() {
       await host.connect();
       await player.connect();
 
-      const joinedHost = await joinRoom(host, sala, 'ws-host', sala.id_participant);
+      const joinedHost = await joinRoom(host, sala, 'ws-host', sala.id_participant, sala.token);
       assert.equal(joinedHost.payload.role, 'host');
       assert.equal(joinedHost.payload.codi_partida, sala.codi_partida);
 
@@ -441,8 +442,8 @@ async function main() {
       await clientA.connect();
       await clientB.connect();
 
-      await joinRoom(clientA, salaA, 'iso-a-host', salaA.id_participant);
-      await joinRoom(clientB, salaB, 'iso-b-host', salaB.id_participant);
+      await joinRoom(clientA, salaA, 'iso-a-host', salaA.id_participant, salaA.token);
+      await joinRoom(clientB, salaB, 'iso-b-host', salaB.id_participant, salaB.token);
 
       clientA.send({ type: 'START_ROUND' });
       await clientA.waitFor('ROUND_STARTED');
@@ -465,7 +466,7 @@ async function main() {
       await host.connect();
       await player.connect();
 
-      await joinRoom(host, sala, 'disc-host', sala.id_participant);
+      await joinRoom(host, sala, 'disc-host', sala.id_participant, sala.token);
       await joinRoom(player, sala, 'disc-player');
 
       await host.waitFor('ROOM_STATE', (m) => m.payload.count === 2);
@@ -490,7 +491,7 @@ async function main() {
       await cliente.waitFor('ERROR', (m) => m.payload.code === 'ROOM_NOT_FOUND');
 
       const sala = await crearSala('ws-errors', 1);
-      await joinRoom(cliente, sala, 'ws-errors', sala.id_participant);
+      await joinRoom(cliente, sala, 'ws-errors', sala.id_participant, sala.token);
 
       cliente.send({ type: 'TIPO_INVALIDO' });
       await cliente.waitFor('ERROR', (m) => m.payload.code === 'MESSAGE_TYPE_ERROR');
@@ -516,6 +517,242 @@ async function main() {
       await cliente.waitFor('ERROR', (m) => m.payload.code === 'PARTICIPANT_MISMATCH');
     } finally {
       cliente.close();
+    }
+  });
+
+  await test('POST /api/rooms devuelve token de reconexión', async () => {
+    const sala = await crearSala('token-room', 1);
+
+    assert.equal(typeof sala.token, 'string');
+    assert.ok(sala.token.length >= 32, 'el token debe ser un UUID');
+  });
+
+  await test('GET /api/participants no expone rejoin_token', async () => {
+    const sala = await crearSala('token-hidden', 1);
+
+    const lista = await http(
+      'GET',
+      `${API}/api/participants?codi_partida=${sala.codi_partida}`
+    );
+    assert.equal(lista.status, 200);
+    assert.ok(Array.isArray(lista.body) && lista.body.length > 0);
+    assert.equal(lista.body[0].rejoin_token, undefined);
+    assert.equal(lista.body[0].token, undefined);
+
+    const detalle = await http(
+      'GET',
+      `${API}/api/participants/${sala.id_participant}`
+    );
+    assert.equal(detalle.status, 200);
+    assert.equal(detalle.body.rejoin_token, undefined);
+    assert.equal(detalle.body.token, undefined);
+  });
+
+  await test('WS: reconexión exige token válido', async () => {
+    const sala = await crearSala('token-required', 1);
+    const cliente = new Client('token-required');
+
+    try {
+      await cliente.connect();
+
+      cliente.send({
+        type: 'JOIN_ROOM',
+        codi_partida: sala.codi_partida,
+        nom: 'token-required',
+        id_participant: sala.id_participant
+      });
+      await cliente.waitFor('ERROR', (m) => m.payload.code === 'TOKEN_REQUIRED');
+
+      cliente.send({
+        type: 'JOIN_ROOM',
+        codi_partida: sala.codi_partida,
+        nom: 'token-required',
+        id_participant: sala.id_participant,
+        token: 'token-invalido'
+      });
+      await cliente.waitFor('ERROR', (m) => m.payload.code === 'INVALID_TOKEN');
+
+      const joined = await joinRoom(
+        cliente,
+        sala,
+        'token-required',
+        sala.id_participant,
+        sala.token
+      );
+
+      assert.equal(joined.payload.role, 'host');
+      assert.equal(joined.payload.token, sala.token);
+    } finally {
+      cliente.close();
+    }
+  });
+
+  await test('WS: nombre repetido sin token → NAME_IN_USE', async () => {
+    const sala = await crearSala('name-use', 1);
+    const host = new Client('name-use-host');
+    const intruso = new Client('name-use-intruso');
+
+    try {
+      await host.connect();
+      await intruso.connect();
+
+      await joinRoom(host, sala, 'name-use', sala.id_participant, sala.token);
+
+      intruso.send({
+        type: 'JOIN_ROOM',
+        codi_partida: sala.codi_partida,
+        nom: 'name-use'
+      });
+      await intruso.waitFor('ERROR', (m) => m.payload.code === 'NAME_IN_USE');
+    } finally {
+      host.close();
+      intruso.close();
+    }
+  });
+
+  await test('WS: reconexión a mitad de ronda recupera pregunta y respuesta', async () => {
+    const sala = await crearSala('rejoin-round', 2);
+    const host = new Client('rejoin-host');
+    let player = new Client('rejoin-player');
+
+    try {
+      await host.connect();
+      await player.connect();
+
+      await joinRoom(host, sala, 'rejoin-host', sala.id_participant, sala.token);
+      const joinedPlayer = await joinRoom(player, sala, 'rejoin-player');
+
+      const idPlayer = joinedPlayer.payload.id_participant;
+      const tokenPlayer = joinedPlayer.payload.token;
+
+      host.send({ type: 'ready', ready: true });
+      player.send({ type: 'ready', ready: true });
+
+      const inicio = await host.waitFor('ROUND_STARTED');
+      const { minimo, maximo } = inicio.payload.question;
+      const valor = Math.round((minimo + maximo) / 2);
+
+      player.send({ type: 'SUBMIT_ANSWER', valor_estimat: valor });
+      await player.waitFor('ANSWER_RECEIVED');
+
+      player.close();
+      await sleep(300);
+
+      player = new Client('rejoin-player-2');
+      await player.connect();
+
+      const rejoin = await joinRoom(
+        player,
+        sala,
+        'rejoin-player',
+        idPlayer,
+        tokenPlayer
+      );
+
+      assert.equal(rejoin.payload.estat, 'en curs');
+      assert.ok(rejoin.payload.pregunta, 'debe recibir la pregunta abierta');
+      assert.equal(
+        rejoin.payload.pregunta.id_pregunta,
+        inicio.payload.question.id_pregunta
+      );
+      assert.equal(rejoin.payload.jaHaRespost, true);
+      assert.equal(rejoin.payload.ronda, 1);
+      assert.equal(rejoin.payload.punts, 0);
+
+      // El host responde y la ronda se cierra con la respuesta recuperada.
+      host.send({ type: 'SUBMIT_ANSWER', valor_estimat: minimo });
+      const resultados = await host.waitFor('ROUND_RESULTS');
+      assert.equal(resultados.payload.results.length, 2);
+    } finally {
+      host.close();
+      player.close();
+    }
+  });
+
+  await test('WS: reconexión durante los resultados reenvía el marcador', async () => {
+    const sala = await crearSala('rejoin-results', 2);
+    const host = new Client('res-host');
+    const player = new Client('res-player');
+
+    try {
+      await host.connect();
+      await player.connect();
+
+      await joinRoom(host, sala, 'res-host', sala.id_participant, sala.token);
+      const joinedPlayer = await joinRoom(player, sala, 'res-player');
+
+      const idPlayer = joinedPlayer.payload.id_participant;
+      const tokenPlayer = joinedPlayer.payload.token;
+
+      host.send({ type: 'ready', ready: true });
+      player.send({ type: 'ready', ready: true });
+
+      const inicio = await host.waitFor('ROUND_STARTED');
+      const { minimo, maximo } = inicio.payload.question;
+
+      host.send({ type: 'SUBMIT_ANSWER', valor_estimat: minimo });
+      player.send({ type: 'SUBMIT_ANSWER', valor_estimat: maximo });
+
+      const resultados = await player.waitFor('ROUND_RESULTS');
+
+      player.close();
+      await sleep(300);
+
+      const reconnect = new Client('res-player-2');
+      try {
+        await reconnect.connect();
+
+        const rejoin = await joinRoom(
+          reconnect,
+          sala,
+          'res-player',
+          idPlayer,
+          tokenPlayer
+        );
+
+        assert.equal(rejoin.payload.estat, 'en curs');
+        assert.ok(rejoin.payload.resultats, 'debe recibir los resultados actuales');
+        assert.equal(
+          rejoin.payload.resultats.id_ronda,
+          resultados.payload.id_ronda
+        );
+      } finally {
+        reconnect.close();
+      }
+    } finally {
+      host.close();
+      player.close();
+    }
+  });
+
+  await test('WS: sala vacía da margen para reconectar', async () => {
+    const sala = await crearSala('grace-room', 1);
+    const host = new Client('grace-host');
+
+    try {
+      await host.connect();
+      await joinRoom(host, sala, 'grace-host', sala.id_participant, sala.token);
+    } finally {
+      host.close();
+    }
+
+    await sleep(400);
+
+    const revivido = new Client('grace-revive');
+    try {
+      await revivido.connect();
+
+      const joined = await joinRoom(
+        revivido,
+        sala,
+        'grace-host',
+        sala.id_participant,
+        sala.token
+      );
+
+      assert.equal(joined.payload.role, 'host');
+    } finally {
+      revivido.close();
     }
   });
 
