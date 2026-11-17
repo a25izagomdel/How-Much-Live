@@ -1,0 +1,58 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  AccessScreen.uxml — pantalla d'accés (frontend/src/views/HomeView.vue)
+  ===========================================================================
+  Sub-pantalles (com al `v-if` del Vue, només una visible alhora):
+    #menu-panel    → botons CREAR SALA / UNIR-SE A SALA
+    #create-panel  → categoria + nombre de rondes + CREAR SALA / ENRERE
+    #join-panel    → codi de sala + ENTRAR / ENRERE
+  Per canviar de sub-pantalla des de C#:
+    root.Q("menu-panel").style.display = DisplayStyle.None;
+-->
+<ui:UXML xmlns:ui="UnityEngine.UIElements" editor-extension-mode="False">
+    <ui:Style src="../Styles/main.uss" />
+    <ui:VisualElement name="access-screen" class="screen">
+        <ui:Label name="app-title" text="HOW MUCH LIVE" class="title" />
+
+        <ui:VisualElement class="form-card">
+            <ui:Label text="USERNAME" class="field-label" />
+            <ui:TextField name="username" class="field" placeholder-text="Introdueix el teu username" max-length="20" />
+
+            <!-- Missatge d'error en línia (substitueix l'alert() del Vue) -->
+            <ui:Label name="error-label" text="" class="error-label" style="display: none;" />
+
+            <!-- MENÚ PRINCIPAL -->
+            <ui:VisualElement name="menu-panel" class="panel">
+                <ui:VisualElement class="button-row">
+                    <ui:Button name="btn-create" text="CREAR SALA" class="btn" />
+                    <ui:Button name="btn-join" text="UNIR-SE A SALA" class="btn" />
+                </ui:VisualElement>
+            </ui:VisualElement>
+
+            <!-- CREAR SALA -->
+            <ui:VisualElement name="create-panel" class="panel" style="display: none;">
+                <ui:Label text="CATEGORIA" class="field-label" />
+                <ui:DropdownField name="category-select" class="field" />
+
+                <ui:Label text="NOMBRE DE RONDES" class="field-label" />
+                <ui:DropdownField name="rounds-select" class="field" />
+
+                <ui:VisualElement class="button-row">
+                    <ui:Button name="btn-confirm-create" text="CREAR SALA" class="btn" />
+                    <ui:Button name="btn-back-create" text="ENRERE" class="btn btn--outline" />
+                </ui:VisualElement>
+            </ui:VisualElement>
+
+            <!-- UNIR-SE AMB CODI -->
+            <ui:VisualElement name="join-panel" class="panel" style="display: none;">
+                <ui:Label text="CODI DE LA SALA" class="field-label" />
+                <ui:TextField name="room-code-input" class="field" placeholder-text="Ex: 12345" max-length="5" />
+
+                <ui:VisualElement class="button-row">
+                    <ui:Button name="btn-enter" text="ENTRAR" class="btn" />
+                    <ui:Button name="btn-back-join" text="ENRERE" class="btn btn--outline" />
+                </ui:VisualElement>
+            </ui:VisualElement>
+        </ui:VisualElement>
+    </ui:VisualElement>
+</ui:UXML>

@@ -1,0 +1,9 @@
+/* ============================================================================
+ * main.uss — full d'estils que carreguen les pantalles
+ * Cada UXML fa:  <ui:Style src="../Styles/main.uss" />
+ * ==========================================================================*/
+
+@import url("theme.uss");
+@import url("components.uss");
+@import url("screens.uss");
+@import url("status.uss");

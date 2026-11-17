@@ -238,6 +238,7 @@ const salirSala = async () => {
         partida.value.ronda = payload.ronda ?? 0
         partida.value.jaHaRespost = Boolean(payload.jaHaRespost)
 
+        partida.value.num_rondas = payload.num_rondas ?? partida.value.num_rondas
         configuracio.value.numQuestions = payload.num_rondas ?? configuracio.value.numQuestions
 
         // Snapshot per reprendre la pantalla correcta després d'un F5.
@@ -271,9 +272,12 @@ const salirSala = async () => {
       else if (msg.type === 'ROUND_STARTED') {
         preguntaActual.value = msg.payload.question
         partida.value.ronda = msg.payload.nombre_ronda
+        // QuestionView llegeix partida.num_rondas; ResultsView encara fa
+        // servir configuracio.numQuestions en demanar la nova partida.
+        partida.value.num_rondas = msg.payload.num_rondas
+        configuracio.value.numQuestions = msg.payload.num_rondas ?? configuracio.value.numQuestions
         partida.value.estat = 'en curs'
         partida.value.jaHaRespost = false
-        configuracio.value.numQuestions = msg.payload.num_rondas ?? configuracio.value.numQuestions
         resultadosRonda.value = null
         partidaFinalizada.value = false
         progresoRespuestas.value = {

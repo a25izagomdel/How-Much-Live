@@ -33,7 +33,7 @@ buits funcionals al flux de joc.
 |---|---|---|
 | **DI — Vue + Vuetify + Pinia** | 🟡 | `frontend/src/views/{Home,Lobby,Question,Results}View.vue` i `components/Leaderboard.vue` funcionen; estat centralitzat a `stores/game.js`. Forats: UI barreja HTML/CSS propi amb Vuetify, sense transicions/animacions, errors amb `alert()`. |
 | **DI — Electron** | ❌ | No hi ha `electron/` ni dependència `electron` a `frontend/package.json`. |
-| **Unity + UI Toolkit** | ❌ | No hi ha `unity/`. És el bloc més gran i de més risc. |
+| **Unity + UI Toolkit** | 🟡 | Client implementat a `Unity/My project/` (**Unity 6.3 LTS `6000.3.28f1`**): `Assets/UI/` (4 pantalles UXML + 4 components + 5 USS), `Assets/Scripts/` (HTTP `UnityWebRequest`, WS `NativeWebSocket`, `GameManager`, `GameState`, controladors), `NetworkConfig.asset` i `SampleScene.unity` connectada. Pendent de provar en Play dins d'Unity Hub. |
 | **M9 — API REST** | ✅ | `game-service/src/routes.js` + `src/routes/*.js`, validació zod, `enviarError`. |
 | **M9 — WebSocket** | 🟡 | `game-service/src/websockets.js` amb `ws`, sales aïllades, broadcast per sala, reconnnexió amb token i snapshot d'estat. Falta tancament de ronda per l'amfitrió i temps límit. |
 | **M9 — Microserveis** | 🟡 | `game-service/` + `service-manager/`, però només **un** servei de negoci. L'enunciat en demana diversos amb criteri semàntic. |
@@ -118,8 +118,9 @@ Ordre pensat per risc i per pes a la rúbrica.
 ### Bloc D — Clients
 
 11. Electron: wrapper, finestra, títol, icona i executable reutilitzant `frontend/`.
-12. Unity: projecte UI Toolkit (UXML/USS, `UnityWebRequest`, client WS, cinc pantalles).
-    No es pot compilar ni provar des d'aquest entorn: cal validar-ho a Unity Hub.
+12. Unity: projecte UI Toolkit (UXML/USS, `UnityWebRequest`, `NativeWebSocket`, controladors,
+    `SampleScene.unity` connectada). Codi C# i escena fets a `Unity/My project/` amb **Unity 6.3 LTS (`6000.3.28f1`)**;
+    pendent de validar en execució dins d'Unity Hub.
 
 ### Bloc E — Documentació i entrega
 

@@ -114,42 +114,65 @@ Regles:
 
 ## 4. Unity + UI Toolkit
 
-Estructura prevista del projecte `unity/`:
+**Versió de treball: Unity 6.3 LTS (`6000.3.28f1`)** — es pot comprovar a
+`Unity/My project/ProjectSettings/ProjectVersion.txt`. El projecte viu a `Unity/My project/`
+(cal obrir aquesta carpeta des de Unity Hub). L'escena és l'exemple de l'editor (URP 2D +
+Input System).
+
+**Client implementat (UXML/USS + C#)**: les quatre pantalles del client web estan replicades amb
+UI Toolkit a `Assets/UI/` i connectades als scripts C# de `Assets/Scripts/` (`NetworkConfig`,
+`HttpClient`, `WebSocketClient` amb `NativeWebSocket`, `GameApiService`, `GameSocketService`,
+`GameManager`, `GameState`, `ScreenManager` i els controladors per pantalla). L'escena
+`Assets/Scenes/SampleScene.unity` ja inclou el GameObject `GameApp` amb el `UIDocument` i tots
+els referents enllaçats. Detall i taula de connexions a `Unity/My project/Assets/UI/README.md`.
+
+Estructura implementada:
 
 ```text
-unity/
-├── Assets/
-│   ├── UI/
-│   │   ├── Screens/        Access.uxml, Lobby.uxml, Question.uxml, Results.uxml, Leaderboard.uxml
-│   │   └── Styles/         main.uss, colors.uss, animations.uss
-│   ├── Scripts/
-│   │   ├── Screens/        AccessController.cs, LobbyController.cs, QuestionController.cs,
-│   │   │                   ResultsController.cs, LeaderboardController.cs
-│   │   ├── Services/       ApiClient.cs (UnityWebRequest), SocketClient.cs (ClientWebSocket)
-│   │   ├── Models/         RoomState.cs, Question.cs, RoundResult.cs, PlayerScore.cs
-│   │   └── App/            GameSession.cs (estat compartit), MainThreadDispatcher.cs
-│   └── Scenes/             Main.unity
-└── ProjectSettings/
+Unity/My project/Assets/
+├── UI/                         ✅ UXML + USS + NetworkConfig.asset
+│   ├── Screens/                AccessScreen, LobbyScreen, QuestionScreen, ResultsScreen (.uxml)
+│   ├── Components/             PlayerCard, PlayerCardHost, LeaderboardRow, ResultRow (.uxml)
+│   ├── Styles/                 main.uss, theme.uss, components.uss, screens.uss, status.uss
+│   ├── Textures/               bg-gradient.png (radial #18283a → #0d1622)
+│   ├── NetworkConfig.asset     Local / Remot (HTTP i WS)
+│   └── README.md               guia d'ús, arquitectura i taula UXML → backend
+├── Scripts/                    ✅ implementat (pendent de provar en Play a Unity Hub)
+│   ├── Network/                NetworkConfig.cs, HttpClient.cs, ApiException.cs, WebSocketClient.cs
+│   ├── Models/                 RoomModels.cs, PlayerModels.cs, QuestionModels.cs, ResultModels.cs
+│   ├── Services/               GameApiService.cs, GameSocketService.cs, SocketJoinException.cs
+│   ├── Managers/               GameManager.cs, GameState.cs
+│   ├── Controllers/            ScreenController.cs, AccessController.cs, LobbyController.cs,
+│   │                           QuestionController.cs, ResultsController.cs
+│   ├── UI/                     ScreenManager.cs, UiExtensions.cs, UiTemplates.cs
+│   └── Utils/                  ApiJson.cs, AsyncUtil.cs
+└── Scenes/                     ✅ SampleScene.unity amb GameApp (UIDocument + GameManager + WebSocketClient)
 ```
 
 Pantalles i elements:
 
 | Pantalla | UXML | Contingut |
 |---|---|---|
-| Accés | `Access.uxml` | `TextField` nom, `TextField` codi, `Button` connectar, `Label` d'error |
-| Lobby | `Lobby.uxml` | Codi de sala, `ListView` de participants, indicador d'espera, botó d'inici (host) |
-| Pregunta | `Question.uxml` | `Label` enunciat, `TextField` numèric, `Button` enviar, `ProgressBar` de votació |
-| Resultats | `Results.uxml` | Correcta, `ListView` amb estimació/diferència/punts, barres, botó següent |
-| Classificació | `Leaderboard.uxml` | Rànquing per ronda i final |
+| Accés | `Screens/AccessScreen.uxml` | `TextField` username, panells `menu`/`create`/`join`, `DropdownField` categoria i rondes, `Label` d'error |
+| Lobby | `Screens/LobbyScreen.uxml` | Xip del codi, llista de `PlayerCard`/`PlayerCardHost` amb `Toggle` LISTO, botons INICIAR i SALIR |
+| Pregunta | `Screens/QuestionScreen.uxml` | Enunciat, `Image` de la pregunta, `SliderInt` de resposta, botó RESPONDRE, `ProgressBar` de votació opcional |
+| Resultats | `Screens/ResultsScreen.uxml` | Resposta correcta, files `ResultRow`, classificació `LeaderboardRow`, botó TORNAR A SALA |
+| Classificació | `Components/LeaderboardRow.uxml` | Fila reutilitzable (nom, punts, posició); al web viu dins de `ResultsView` |
 
-Comunicació:
+Cada pantalla és una rèplica del Vue corresponent (`HomeView`, `LobbyView`, `QuestionView`,
+`ResultsView` + `Leaderboard.vue`). USS no suporta gradients, `box-shadow`, `gap` ni
+`border-style: dashed`, així que el fons radial és un PNG i la costura de les targetes es
+dibuixa amb un fill de 1 px (vegeu la taula de diferències a `Assets/UI/README.md`).
 
-- `ApiClient` fa servir `UnityWebRequest` per `GET /api/categoria`, `GET /api/rooms/{codi}` i
-  `POST /api/rooms`; parseja JSON amb `JsonUtility` o `System.Text.Json` i tracta errors HTTP.
-- `SocketClient` encapsula `ClientWebSocket`, reconnecta amb backoff i exposa esdeveniments
-  (`OnRoomState`, `OnRoundStarted`, `OnResults`, `OnFinish`).
-- Els missatges es reben en un fil de fons: `MainThreadDispatcher` encua l'actualització de la UI
-  i l'executa a `Update()` del fil principal.
+Comunicació implementada:
+
+- `HttpClient` + `GameApiService` fan servir `UnityWebRequest` per `GET /api/health`, `GET /api/categoria`,
+  `POST /api/rooms`, `GET /api/rooms/:codi` i `DELETE /api/participants/:id`; parsegen JSON amb `Newtonsoft.Json`
+  (`ApiJson`) i tradueixen errors a `ApiException`.
+- `WebSocketClient` encapsula `NativeWebSocket` (`DispatchMessageQueue()` a `Update()`), i `GameSocketService`
+  emet esdeveniments tipats (`Joined`, `RoomState`, `RoundStarted`, `AnswerReceived`, `VoteProgress`,
+  `RoundResults`, `GameFinished`, `NewGame`, `ServerError`, `ConnectionChanged`, `Disconnected`).
+- `GameManager` centralitza `GameState`, la navegació de `ScreenManager` i fins a 3 reintents controlats de reconnexió.
 
 Animacions previstes: transició d'opacitat i desplaçament entre pantalles, comptador animat de
 punts i barres que creixen en mostrar els resultats.

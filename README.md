@@ -27,7 +27,7 @@ L'abast del projecte inclou **dues aplicacions client** (Unity amb UI Toolkit i 
 |---|---|
 | Aplicació web (Vue 3 + Vuetify + Pinia) | ✅ Funcional: crear/entrar a sala, lobby, rondes, votació en directe, resultats i classificació. Reconnexió amb token i restauració després d'un F5: fetes (17/11) |
 | Aplicació Electron | ❌ Pendent: encara no hi ha carpeta `electron/` |
-| Aplicació Unity + UI Toolkit | ❌ Pendent: encara no hi ha carpeta `unity/` |
+| Aplicació Unity + UI Toolkit | 🟡 Client implementat a `Unity/My project/` (Unity 6.3 LTS `6000.3.28f1`): UI Toolkit + capa HTTP (`UnityWebRequest`) + WebSocket (`NativeWebSocket`), controladors i escena configurada; pendent de provar en Play dins d'Unity Hub |
 | Servidor (Express + `ws`) | 🟡 Funcional; falten tancament de ronda per l'amfitrió, temps límit i endpoint de classificació per SQL |
 | Gestor de microserveis | 🟡 Registre i salut; falten password, start/stop, logs i alertes |
 | Base de dades | 🟡 Esquema operatiu; falten restriccions `CHECK`, RAD-2 (Sequelize) i RAD-5 (importació/exportació) |
@@ -41,7 +41,7 @@ L'abast del projecte inclou **dues aplicacions client** (Unity amb UI Toolkit i 
 |---|---|
 | DI — Vue + Vuetify + Pinia | 🟡 Falten animacions, diferència/gràfic als resultats i missatges d'error no bloquejants |
 | DI — Electron | ❌ |
-| Unity + UI Toolkit | ❌ |
+| Unity + UI Toolkit | 🟡 UI Toolkit + scripts C# (HTTP/WebSocket, `GameManager`, controladors) i `SampleScene.unity` configurada; pendent de validar en Play amb Unity Hub |
 | M9 — API REST + WebSocket | 🟡 Falta `CLOSE_ROUND` i timeout |
 | M9 — Microserveis | 🟡 Només un servei de negoci |
 | M9 — Eina de gestió | ❌ |
@@ -139,12 +139,28 @@ El gestor és un **registre**, no un proxy: no enruta el tràfic del joc. Nginx 
 
 Pendent per complir M9: autenticació per password, arrencada/aturada de serveis, consulta de logs i alertes d'error (vegeu [`docs/00-auditoria-i-pla.md`](docs/00-auditoria-i-pla.md), bloc C).
 
-### 4.4. Aplicació Unity (planificada)
+### 4.4. Aplicació Unity (implementat, pendent de validació a Unity Hub)
 
-Encara no hi ha cap carpeta `unity/` al repositori. El disseny de pantalles, l'estructura
-UXML/USS i l'estratègia de comunicació (`UnityWebRequest` + WebSocket) són a
-[`docs/02-ux-ui.md`](docs/02-ux-ui.md). Quan existeixi: obrir-la amb Unity Hub
-(`Add project from disk`) i executar amb `Play`.
+Projecte a `Unity/My project/`, creat amb **Unity 6.3 LTS (`6000.3.28f1`)**; la versió exacta és
+a `Unity/My project/ProjectSettings/ProjectVersion.txt`. Inclou:
+
+- **Interfície UI Toolkit (`Assets/UI/`)**: quatre pantalles (`AccessScreen`, `LobbyScreen`,
+  `QuestionScreen`, `ResultsScreen`), quatre components reutilitzables i fulls USS.
+- **Lògica i comunicació (`Assets/Scripts/`)**: configuració centralitzada (`NetworkConfig`),
+  HTTP (`HttpClient` + `GameApiService`), WebSocket (`WebSocketClient` amb `NativeWebSocket` +
+  `GameSocketService`), estat i navegació (`GameState`, `GameManager`, `ScreenManager`) i
+  controladors per pantalla.
+- **Escena preparada (`Assets/Scenes/SampleScene.unity`)**: GameObject `GameApp` amb `UIDocument`,
+  `WebSocketClient`, `GameManager` i `Assets/UI/NetworkConfig.asset` enllaçats.
+
+Per obrir-lo: Unity Hub → `Add project from disk` → seleccionar `Unity/My project`, obrir
+`Assets/Scenes/SampleScene.unity`, revisar l'entorn a `Assets/UI/NetworkConfig.asset` (`Local` o
+`Remot`) i prémer `Play`. Les instruccions detallades, dependències, taula UXML → endpoints i
+limitacions del backend són a [`Unity/My project/Assets/UI/README.md`](Unity/My%20project/Assets/UI/README.md);
+el disseny, a [`docs/02-ux-ui.md`](docs/02-ux-ui.md).
+
+Carpetes com `Library/`, `Temp/`, `Logs/` i `UserSettings/` estan al `.gitignore` (es regeneren
+soles), i només es versionen `Assets/`, `Packages/` i `ProjectSettings/`.
 
 ### 4.5. Aplicació Electron (planificada)
 
@@ -269,6 +285,7 @@ tr1-dam-equip2/
 │   ├── Dockerfile
 │   └── Dockerfile.dev
 ├── database/             # Esquema, migracions i dades de prova (MySQL)
+├── Unity/My project/     # Client Unity 6.3 LTS (6000.3.28f1) + UI Toolkit
 ├── docs/                 # Entregables del projecte i auditoria
 ├── doc/                  # Guies operatives, wireframes i esquema de BBDD
 ├── prueba/               # Scripts de prova antics (fora de l'aplicació)
@@ -278,8 +295,8 @@ tr1-dam-equip2/
 └── README.md
 ```
 
-**Components planificats (encara no presents):** `unity/` (client Unity + UI Toolkit) i `electron/`
-(client d'escriptori). Tots dos consumeixen el mateix protocol WebSocket documentat a
+**Components planificats (encara no presents):** `electron/` (client d'escriptori). El client
+Unity + UI Toolkit és a `Unity/My project/` i consumeix el mateix protocol WebSocket documentat a
 [`docs/03-arquitectura-i-protocol.md`](docs/03-arquitectura-i-protocol.md).
 
 ---

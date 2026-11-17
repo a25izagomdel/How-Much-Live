@@ -1,0 +1,350 @@
+/* ============================================================================
+ * components.uss — botons, camps, targetes, avatar i llistes
+ * Equivalents a les classes .boto-*, .camp-*, .targeta-*, .avatar-* del CSS de
+ * frontend/src/assets/estilo.css
+ * ==========================================================================*/
+
+/* ---------------------------------------------------------------------------
+ * Botons  (.boto-fosc / .boto-iniciar / .boto-respondre)
+ * -------------------------------------------------------------------------*/
+.btn {
+    flex-grow: 1;
+    padding: 13px 26px;
+    background-color: var(--c-green);
+    color: var(--c-cream);
+    border-width: 1.5px;
+    border-color: var(--c-gold);
+    border-radius: var(--radius-pill);
+    font-size: var(--fs-small);
+    -unity-font-style: bold;
+    letter-spacing: 1.5px;
+    -unity-text-align: middle-center;
+    transition-property: background-color;
+    transition-duration: 0.15s;
+    transition-timing-function: ease-out;
+}
+
+.btn:hover {
+    background-color: var(--c-gold);
+    color: var(--c-bg-deep);
+    translate: 0 -3px;
+}
+
+/* El text del botó es pinta amb el seu propi color perquè el tema per defecte
+ * d'UI Toolkit també en defineix un. */
+.btn .unity-text-element,
+.btn .unity-button__text {
+    color: var(--c-cream);
+}
+
+.btn:hover .unity-text-element,
+.btn:hover .unity-button__text {
+    color: var(--c-bg-deep);
+}
+
+.btn:active {
+    scale: 0.97;
+}
+
+.btn:disabled {
+    background-color: var(--c-disabled);
+    opacity: 0.5;
+}
+
+/* .boto-enrere — contorn daurat, fons transparent. */
+.btn--outline {
+    flex-grow: 0;
+    padding: 13px 20px;
+    background-color: rgba(0, 0, 0, 0);
+    color: var(--c-gold);
+}
+
+.btn--outline .unity-text-element,
+.btn--outline .unity-button__text {
+    color: var(--c-gold);
+}
+
+.btn--outline:hover {
+    background-color: rgba(197, 160, 89, 0.18);
+    color: var(--c-gold);
+    translate: 0 -3px;
+}
+
+.btn--outline:hover .unity-text-element,
+.btn--outline:hover .unity-button__text {
+    color: var(--c-gold);
+}
+
+/* Fila de botons (.fila-botons / .botones). */
+.button-row {
+    flex-direction: row;
+    width: 100%;
+    margin-top: 12px;
+}
+
+.button-row .btn {
+    margin-right: 12px;
+}
+
+/* ---------------------------------------------------------------------------
+ * Camps de text, selects i sliders  (.camp-text / .camp-select / .slider)
+ * El TextField / DropdownField sencer fa de càpsula perquè és molt més estable
+ * que intentar estilitzar els elements interns.
+ * -------------------------------------------------------------------------*/
+.field {
+    padding: 12px 20px;
+    margin-bottom: 14px;
+    background-color: var(--c-card);
+    color: var(--c-ink);
+    border-width: 1.5px;
+    border-color: var(--c-gold-dark);
+    border-radius: var(--radius-pill);
+}
+
+.field:hover {
+    border-color: var(--c-gold);
+}
+
+/* Input intern: transparent, sense border ni padding propi. */
+.field .unity-base-field__input,
+.field .unity-base-text-field__input,
+.field .unity-text-field__input,
+.field .unity-base-popup-field__input,
+.field .unity-dropdown-field__input {
+    padding: 0;
+    background-color: rgba(0, 0, 0, 0);
+    border-width: 0;
+    color: var(--c-ink);
+    font-size: var(--fs-body);
+}
+
+.field .unity-base-text-field__input--placeholder {
+    color: rgba(17, 30, 43, 0.45);
+}
+
+/* Slider (.slider-resposta) */
+.slider {
+    flex-grow: 1;
+    margin-left: 12px;
+    margin-right: 12px;
+}
+
+.slider .unity-base-slider__tracker {
+    height: 8px;
+    border-radius: 4px;
+    background-color: rgba(197, 160, 89, 0.3);
+}
+
+.slider .unity-base-slider__fill {
+    background-color: var(--c-gold);
+    border-radius: 4px;
+}
+
+.slider .unity-base-slider__dragger {
+    width: 18px;
+    height: 18px;
+    border-radius: 9px;
+    background-color: var(--c-gold);
+    border-width: 0;
+}
+
+/* ---------------------------------------------------------------------------
+ * Targetes (.targeta-pregunta / .targeta-jugador / .tarjeta)
+ * El CSS original porta un `outline: 1px dashed gold` interior; USS no suporta
+ * dashed, així que la costura es dibuixa amb un fill absolut (.card__seam).
+ * -------------------------------------------------------------------------*/
+.card {
+    padding: 14px 18px;
+    background-color: var(--c-card);
+    border-width: 2px;
+    border-color: var(--c-gold-dark);
+    border-radius: var(--radius-card);
+}
+
+.card__seam {
+    position: absolute;
+    top: 5px;
+    left: 5px;
+    right: 5px;
+    bottom: 5px;
+    border-width: 1px;
+    border-color: rgba(197, 160, 89, 0.6);
+    border-radius: 8px;
+}
+
+/* Targeta de jugador del lobby. */
+.player-card {
+    flex-direction: row;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 14px;
+    transition-property: border-color;
+    transition-duration: 0.15s;
+}
+
+.player-card:hover {
+    border-color: var(--c-gold);
+    translate: 0 -4px;
+}
+
+.player-info {
+    flex-direction: row;
+    align-items: center;
+    flex-grow: 1;
+}
+
+/* Avatar circular (.avatar-cercle) */
+.avatar {
+    width: 38px;
+    height: 38px;
+    flex-shrink: 0;
+    justify-content: center;
+    align-items: center;
+    margin-right: 12px;
+    background-color: var(--c-brown);
+    border-width: 1px;
+    border-color: var(--c-gold);
+    border-radius: 19px;
+    transition-property: background-color;
+    transition-duration: 0.15s;
+}
+
+.player-card:hover .avatar {
+    rotate: 8deg;
+    scale: 1.1;
+    background-color: var(--c-green);
+}
+
+.avatar__text {
+    color: var(--c-card);
+    font-size: 16px;
+    -unity-font-style: bold;
+    -unity-text-align: middle-center;
+}
+
+/* Avatar petit de la classificació (32 px al Vue). */
+.avatar--sm {
+    width: 32px;
+    height: 32px;
+    border-radius: 16px;
+    margin-right: 10px;
+}
+
+.avatar--sm .avatar__text {
+    font-size: 13px;
+}
+
+.avatar__image {
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    border-radius: 19px;
+    -unity-background-scale-mode: scale-and-crop;
+}
+
+.player-name {
+    color: var(--c-ink);
+    font-size: var(--fs-body);
+    -unity-font-style: bold;
+}
+
+/* Insígnia d'amfitrió (👑 Host al Vue). */
+.host-badge {
+    margin-left: 10px;
+    padding: 2px 10px;
+    background-color: var(--c-gold);
+    color: var(--c-ink);
+    border-radius: 10px;
+    font-size: 11px;
+    -unity-font-style: bold;
+    letter-spacing: 1px;
+}
+
+/* Toggle "Listo" (.checkbox-listo) */
+.ready {
+    flex-direction: row;
+    align-items: center;
+    flex-shrink: 0;
+}
+
+.ready .unity-toggle__checkmark {
+    width: 18px;
+    height: 18px;
+    background-color: var(--c-card);
+    border-width: 1.5px;
+    border-color: var(--c-brown);
+    border-radius: 4px;
+}
+
+.ready:checked .unity-toggle__checkmark {
+    background-color: var(--c-brown);
+}
+
+.ready .unity-toggle__label {
+    color: var(--c-ink-soft);
+    font-size: var(--fs-minmax);
+    -unity-font-style: bold;
+    margin-left: 8px;
+}
+
+/* ---------------------------------------------------------------------------
+ * Classificació (Leaderboard.vue)
+ * -------------------------------------------------------------------------*/
+.leaderboard {
+    width: 100%;
+    max-width: 420px;
+}
+
+.lb-row {
+    flex-direction: row;
+    align-items: center;
+    margin-bottom: 14px;
+}
+
+.lb-card {
+    flex-grow: 1;
+    flex-direction: row;
+    justify-content: space-between;
+    align-items: center;
+    padding: 10px 14px;
+    background-color: #ffffff;
+    border-width: 2px;
+    border-color: var(--c-ink-soft);
+    border-radius: 8px;
+}
+
+.lb-card--me {
+    background-color: var(--c-me);
+}
+
+.lb-name {
+    flex-grow: 1;
+    color: var(--c-ink-soft);
+    font-size: var(--fs-body);
+    -unity-font-style: bold;
+}
+
+.lb-points {
+    color: var(--c-ink-soft);
+    font-size: var(--fs-small);
+    -unity-font-style: bold;
+    margin-right: 4px;
+}
+
+.lb-position {
+    width: 32px;
+    margin-left: 14px;
+    color: var(--c-gold);
+    font-size: var(--fs-small);
+    -unity-font-style: bold;
+}
+
+.lb-empty {
+    color: var(--c-gold);
+    font-size: var(--fs-body);
+    -unity-font-style: bold;
+    -unity-text-align: middle-center;
+    white-space: normal;
+}

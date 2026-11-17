@@ -36,7 +36,7 @@ the file you edit.
 | `scripts/` | `db-compat.sh`, run by the deploy workflow: applies the idempotent `PARTICIPANTS.rejoin_token` migration before rebuilding the stack. |
 | `docs/` | Kick-off deliverables and project audit/roadmap. |
 | `doc/` | Pre-existing operational docs, Penpot wireframes and DB diagrams. |
-| `unity/` | **Absent.** Unity + UI Toolkit client (UXML/USS, `UnityWebRequest`, WS). Mandatory. |
+| `Unity/My project/` | Unity 6.3 LTS (**`6000.3.28f1`**, see `ProjectSettings/ProjectVersion.txt`) + UI Toolkit client (`Assets/UI/` 4 screens, 4 components, 5 USS files) + full C# client (`Assets/Scripts/` with `UnityWebRequest`, `NativeWebSocket`, `GameManager`, `GameState`, screen controllers) + `GameApp` wired in `Assets/Scenes/SampleScene.unity` and `Assets/UI/NetworkConfig.asset`. Needs manual Play verification inside Unity Hub `6000.3.28f1`. Setup and UXML/protocol mapping in `Assets/UI/README.md`. `Library/`, `Temp/`, `Logs/`, `UserSettings/` and generated `.slnx`/`.csproj` are gitignored (`.gitignore`, Unity block). |
 | `electron/` | **Absent.** Electron wrapper for `frontend/` (window, title, icon, executable). Mandatory. |
 | `prueba/` | Legacy DB diagnostic scripts, outside the app; not runnable as-is. |
 
@@ -168,7 +168,7 @@ Do not claim any of the ❌ rows exists. Source of truth: `docs/00-auditoria-i-p
 |---|---|
 | DI — Vue + Vuetify + Pinia | 🟡 Works; mixed hand-written CSS/HTML, no transitions, `alert()` for errors |
 | DI — Electron | ❌ No `electron/` dir, no dependency |
-| Unity + UI Toolkit | ❌ No `unity/` dir |
+| Unity + UI Toolkit | 🟡 UI Toolkit + C# HTTP/WS client (`NativeWebSocket`) + `SampleScene.unity` wired; pending manual Play verification in Unity Hub `6000.3.28f1` |
 | M9 — REST + native WS | 🟡 Works; missing host round-close and voting timeout |
 | M9 — Microservices | 🟡 Only one business service (`game-service`) |
 | M9 — Manager tool (password, start/stop, logs, alerts) | ❌ Registry + health only |
