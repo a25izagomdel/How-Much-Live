@@ -51,6 +51,7 @@ function connect(server, rooms) {
         role: j.role,
         listo: j.listo ?? false,
         punts: j.punts ?? 0,
+        haRespost: j.resposta != null
       })),
     },
   });
@@ -330,6 +331,9 @@ function connect(server, rooms) {
 
     for (const j of sala.jugadors.values()) j.resposta = null;
 
+    // Avisem al front que tornem a estar en "pendents" abans de la nova pregunta
+    avisar(sala, estat(sala));
+
     const p = sala.preguntes[sala.ronda];
 
     try {
@@ -403,6 +407,8 @@ function connect(server, rooms) {
       type: "VOTE_PROGRESS",
       payload: { answered: sala.respostes.size, total: sala.jugadors.size },
     });
+    // Tothom rep qui ha respost
+    avisar(sala, estat(sala));
 
     if (sala.respostes.size === sala.jugadors.size) {
       await finalitzarRonda(sala);

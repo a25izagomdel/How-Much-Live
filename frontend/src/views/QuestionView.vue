@@ -81,6 +81,7 @@ const respondre = () => {
             v-for="p in game.jugadores"
             :key="p.playerId"
             class="participants-table__row"
+            :class="{ 'participants-table__row--answered': p.haRespost }"
           >
             <span class="participants-table__name">{{ p.nom }}</span>
             <span
@@ -211,10 +212,21 @@ const respondre = () => {
   border-radius: var(--radius-sm);
   background-color: var(--color-surface-soft);
   border: 1px solid rgba(142, 101, 60, 0.22);
+  opacity: 0.55;
+  transition: opacity 0.25s ease, background-color 0.25s ease,
+    border-color 0.25s ease, box-shadow 0.25s ease;
 }
 
 .participants-table__row:nth-child(even) {
   background-color: var(--color-surface-alt);
+}
+
+.participants-table__row--answered,
+.participants-table__row:nth-child(even).participants-table__row--answered {
+  opacity: 1;
+  background-color: var(--color-surface);
+  border-color: var(--color-success-border);
+  box-shadow: 0 0 0 1px var(--color-success-soft), 0 6px 14px rgba(46, 158, 91, 0.18);
 }
 
 .participants-table__name {
