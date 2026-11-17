@@ -277,7 +277,13 @@ function connect(server, rooms) {
     };
 
     sala.jugadors.set(jugador.id, jugador);
-    if (role === "host") sala.hostId = jugador.id;
+    if (role === "host") {
+      sala.hostId = jugador.id;
+      // Si el host torna dins del període de gràcia, conserva el rol i
+      // cancel·la la transferència que podia haver programat en tancar.
+      clearTimeout(sala.timerHost);
+      sala.timerHost = null;
+    }
 
     // Si ja havia respost la ronda oberta, la recuperem a la memòria de la
     // sala perquè el comptador i el tancament automàtic siguin correctes.
@@ -349,6 +355,18 @@ function connect(server, rooms) {
       },
     });
     avisar(sala, estat(sala));
+
+    // Si el host havia marxat sent l'únic jugador, la sala pot tornar a
+    // tenir gent dins del període de gràcia sense cap host connectat.
+    if (
+      !sala.timerHost &&
+      ![...sala.jugadors.values()].some((j) => j.role === "host")
+    ) {
+      sala.timerHost = setTimeout(() => {
+        sala.timerHost = null;
+        transferirHost(sala);
+      }, TEMPS_GRACIA);
+    }
 
     // Si la sala havia quedat buida amb els resultats a la pantalla,
     // tornem a arrencar el comptador de la ronda següent.
@@ -678,6 +696,23 @@ function connect(server, rooms) {
   const TEMPS_RESULTATS = 8_000; // 8 segons mostrant el resultat de la ronda
   const TEMPS_GRACIA = 60_000; // 60 segons per reconnectar-se a una sala buida
 
+  // Si el host no torna dins del període de gràcia, el rol passa al primer
+  // jugador connectat perquè la sala no quedi bloquejada (ningú podria
+  // iniciar la partida ni crear-ne una de nova).
+  function transferirHost(sala) {
+    const [nouHost] = sala.jugadors.values();
+    if (!nouHost) return;
+
+    sala.hostParticipantId = nouHost.id_participant;
+    sala.hostId = nouHost.id;
+    nouHost.role = "host";
+
+    console.log(
+      `[${sala.codi_partida}] host transferit a ${nouHost.nom} (${nouHost.id})`
+    );
+    avisar(sala, estat(sala));
+  }
+
   async function onClose(ws) {
     const { sala, jugador } = ws;
     if (!sala || !jugador) return;
@@ -703,6 +738,9 @@ function connect(server, rooms) {
     if (sala.jugadors.size === 0) {
       // No eliminem la sala de seguida: un F5 tanca el socket vell i obre
       // el nou uns mil·lisegons després. Donem marge per reconnectar-se.
+      clearTimeout(sala.timerHost);
+      sala.timerHost = null;
+
       clearTimeout(sala.timer);
       sala.timer = null;
 
@@ -732,6 +770,17 @@ function connect(server, rooms) {
         `[${sala.codi_partida}] sala buida; ${TEMPS_GRACIA / 1000}s per reconnectar-se`
       );
       return;
+    }
+
+    // El tancament també pot ser un F5: esperem el mateix marge que per a
+    // una sala buida abans de donar el rol a un altre jugador. Si el host
+    // original reentra, onJoin cancel·la aquest temporitzador.
+    if (jugador.role === "host") {
+      clearTimeout(sala.timerHost);
+      sala.timerHost = setTimeout(() => {
+        sala.timerHost = null;
+        transferirHost(sala);
+      }, TEMPS_GRACIA);
     }
 
     if (sala.estat === "en curs" && !sala.rondaTancada) {

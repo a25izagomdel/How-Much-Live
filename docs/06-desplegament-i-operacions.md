@@ -101,7 +101,7 @@ curs queden sense files a la BD. No fer-ho amb gent jugant.
 | El deploy falla durant el `build` o el `up` | `docker compose up -d` al servidor arrenca amb les imatges anteriors si encara existeixen; si no, cal tornar a construir des del commit anterior |
 | El deploy falla a `db-compat.sh` | El stack **no** s'ha reconstruït i el codi vell continua servint. Arreglar MySQL (`docker start xampp_container2`, comprovar que root no demana contrasenya) i tornar a llançar el workflow |
 | Cal tornar a una versió anterior del codi | `git revert` (o `git reset` sobre `main`) i deixar que el workflow desplegui. Revisa si la reversió toca `database/init.sql`; la migració del token no es desfà sola |
-| Vols recuperar el traspàs d'amfitrió | La reconnexió amb token ja és al codi actual (17/11). El traspàs d'amfitrió era als commits `44dca52` i `8aaa838`/`9f674c0`; `git revert 86cce07` restaura el conjunt revertit, però barreja molt més que el traspàs |
+| Host desconnectat i sala bloquejada | El codi actual transfereix el rol al primer jugador connectat al cap de 60 s (`TEMPS_GRACIA`). Si l'host original torna abans, conserva el rol. No cal cap acció manual |
 | Vols l'esquema igual que `init.sql` | Executar `database/migrations/2026-11-15_rollback_rejoin_token.sql` (§3.1) |
 
 Regla: **les migracions no s'esborren mai**; es corregeixen amb una de nova.

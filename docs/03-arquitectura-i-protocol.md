@@ -110,6 +110,10 @@ client ni surt als `GET` de participants. Per reprendre una partida, el client e
 - Quan l'últim socket marxa, la sala no s'esborra de seguida: es dona un marge de 60 s
   (`TEMPS_GRACIA` a `websockets.js`) per reconnectar-se. Si el procés reinicia, les sales vives es
   perden igualment.
+- Si qui marxa és l'amfitrió i queden jugadors, el rol es transfereix al primer connectat **al cap
+  de 60 s**, no abans: així un F5 no li arrabassa el rol a l'host original, que el conserva si torna
+  dins del marge. El canvi arriba a tothom en un `ROOM_STATE` nou amb el `role` actualitzat. Si la
+  sala havia quedat buida i entra un jugador nou dins del marge, també rep el rol passats els 60 s.
 - El frontend desa la sessió a `sessionStorage` (`howmuch:session`): sobreviu a F5 i a navegar per
   l'app, però no a tancar la pestanya. `router.beforeEach` restaura la sessió i redirigeix a la
   vista que correspongui.

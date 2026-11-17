@@ -37,7 +37,7 @@ Prioritat: **P0** imprescindible per a l'MVP · **P1** ampliació o millora · *
 | US-28 | Com a jugador, vull comodins (pista, interval, doblar punts) per tenir avantatges limitats. | Servidor, DI, Unity | P1 | US-07 | ❌ |
 | US-29 | Com a jugador, vull un mode espectador per projectar la partida en una pantalla gran. | DI | P1 | US-02 | ❌ |
 | US-30 | Com a jugador, vull consultar el meu historial i estadístiques entre partides. | Servidor, Accés a dades | P1 | US-14 | ❌ |
-| US-31 | Com a jugador, vull que la sala continuï si l'amfitrió es desconnecta (traspàs d'amfitrió). | Servidor, DI | P0 | US-03 | ❌ |
+| US-31 | Com a jugador, vull que la sala continuï si l'amfitrió es desconnecta (traspàs d'amfitrió). | Servidor, DI | P0 | US-03 | ✅ |
 
 Llegenda: ✅ fet · 🟡 parcial · ❌ pendent.
 
@@ -56,9 +56,8 @@ US-01..US-15 ─> US-25, US-26
 
 - **US-09/10** és la dependència més urgent: sense tancament manual ni temps límit, una partida
   real es pot quedar encallada i arruïna la demostració.
-- **US-31** és una regressió coneguda: el traspàs d'amfitrió es va implementar i es va revertir el
-  15/11. **US-16 (reconnexió) ja s'ha recuperat** amb token privat i `router.beforeEach`; queda
-  pendent el traspàs.
+- **US-31** també s'ha recuperat el 17/11: si l'host no reentra en 60 s (`TEMPS_GRACIA`), el rol
+  passa al primer jugador connectat. El retard evita que un F5 li arrabassi el rol a l'host original.
 - **US-21 (Sequelize)** bloqueja l'eina d'administració de preguntes que necessita la vista Vue.
 - **US-25/26** no poden començar fins que el contracte WS estigui congelat (ja ho està) i el
   backend estable.

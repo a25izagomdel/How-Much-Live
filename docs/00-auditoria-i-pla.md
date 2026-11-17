@@ -68,8 +68,10 @@ Llegenda: ✅ complert · 🟡 parcial · ❌ absent.
 6. **Sense `CHECK` a l'esquema.** Falten `num_rondas > 0`, `num_participants > 0`,
    `minimo <= maximo`, `posicio >= 0`, `punts >= 0`, coherència de `valor_estimat`.
 7. **Gestor M9 incomplet.** Sense password, sense start/stop/restart, sense logs ni alertes.
-8. **Sense traspàs d'amfitrió.** Si l'amfitrió es desconnecta, la sala conserva `hostParticipantId`
-   però ningú no pot obrir la ronda següent; la partida queda encallada.
+8. **Traspàs d'amfitrió diferit.** Si l'amfitrió es desconnecta, un altre jugador rep el rol al cap
+   de 60 s (`TEMPS_GRACIA`), no immediatament: cal donar temps a un F5 perquè l'host original
+   reentri amb el seu token i conservi el rol. Durant aquest marge la sala segueix sense host i
+   ningú pot obrir la ronda següent.
 9. **Sense migracions automàtiques ni proves al CI.** El desplegament fa `git pull`, aplica només
    la migració de `scripts/db-compat.sh` i `docker compose up -d --build`. Les 32 proves s'han de
    llançar a mà.
@@ -98,8 +100,8 @@ Ordre pensat per risc i per pes a la rúbrica.
 3. RAD-4: `FOR UPDATE` a la ronda en respondre i comprovació d'`estat` a l'alta per REST.
 4. Endpoint de classificació amb `JOIN`/`SUM`/`GROUP BY` i `distancia` a `ROUND_RESULTS`.
 5. Flux de joc: missatge `CLOSE_ROUND` per a l'amfitrió i temps límit configurable.
-6. Traspàs d'amfitrió en desconnectar i `ON DELETE CASCADE` de `RESPUESTA` → `PARTICIPANTS`
-   perquè baixar un participant no falli. La reconnnexió amb token ja està feta (17/11).
+6. `ON DELETE CASCADE` de `RESPUESTA` → `PARTICIPANTS` perquè baixar un participant no falli.
+   La reconnnexió amb token i el traspàs d'amfitrió (diferit 60 s) ja són al codi (17/11).
 
 ### Bloc B — RAD-1 i neteja
 

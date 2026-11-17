@@ -81,7 +81,8 @@ Motius:
 un F5 no expulsés ningú de la partida. Està **implementada des del 17/11**: el participant rep un
 token privat, `JOIN_ROOM` l'exigeix per reprendre'l i `router.beforeEach` restaura la sessió de
 `sessionStorage` i torna a la vista correcta. Les sales buides esperen 60 s abans d'esborrar-se.
-El traspàs d'amfitrió continua pendent (bloc A de `00-auditoria-i-pla.md`).
+El traspàs d'amfitrió també està implementat: si l'host no torna en 60 s, el rol passa al primer
+jugador connectat, i si torna abans conserva el rol.
 
 ## 5. Criteris d'acceptació de l'MVP
 
