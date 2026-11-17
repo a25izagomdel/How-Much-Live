@@ -1,7 +1,9 @@
 # HOW MUCH?! LIVE — Código y tecnologías del proyecto
 
 Documento de lectura técnica: **qué código hay, dónde está y con qué tecnologías está hecho**.
-Describe el estado real del repositorio a 18 de noviembre de 2026, no el estado deseado.
+Describe el estado real del repositorio a 22 de noviembre de 2026, tras integrar `develop` en
+`integration/cambios-varios` (podio y gráfico final, imágenes por pregunta y capa visual `app-bubble`),
+no el estado deseado.
 
 > **State of truth:** [`00-auditoria-i-pla.md`](00-auditoria-i-pla.md) — matriz de cumplimiento, bugs
 > conocidos y prioridades. Cuando este documento y la auditoría discrepen, manda la auditoría.
@@ -109,6 +111,8 @@ ronda y final.
 | `@vitejs/plugin-vue` | `^6.0.8` | Compilación de `.vue` |
 | `vite-plugin-vue-devtools` | `^8.2.1` | Depuración en desarrollo |
 | `ws` | `^8.22.1` | Dependencia declarada; el store usa el `WebSocket` nativo del navegador |
+| `chart.js` | `^4.6.1` | Gráfico de barras de la clasificación final (`FinalPointsChart.vue`) |
+| `vue-chartjs` | `^5.3.4` | Puente Vue para `chart.js` |
 
 Requisito declarado: Node `^22.18.0 || >=24.12.0`. El CI usa **Node 24.12** para alinearse con las
 imágenes `node:24-alpine` de los Dockerfiles.
@@ -180,8 +184,10 @@ tr1-dam-equip2/
 │   │   ├── router/index.js      4 rutas + beforeEach de sesión
 │   │   ├── stores/game.js       Toda la lógica de cliente y el socket
 │   │   ├── views/               Home, Lobby, Question, Results
-│   │   ├── components/          Leaderboard (+ restos del starter de Vue)
+│   │   ├── components/          Leaderboard, TimerBar, FinalPointsChart
+│   │   │                       (+ restos del starter de Vue)
 │   │   └── assets/              estilo.css, base.css, logo
+│   ├── public/characters/       PNG decorativos de la capa visual
 │   ├── nginx.conf               Proxy inverso dentro del contenedor
 │   ├── Dockerfile / Dockerfile.dev
 │   └── vite.config.js           Proxy a game-service:3000 y manager:4000
@@ -189,10 +195,10 @@ tr1-dam-equip2/
 │   ├── src/
 │   │   ├── server.js            Entrypoint (Express + http + ws + rooms)
 │   │   ├── routes.js            Router raíz /api + crearSala()
-│   │   ├── routes/              Subrouters de partidas/rondas/participants/respostes
+│   │   ├── routes/              Subrouters de partidas/rondas/participants/respostes/images
 │   │   ├── controllers/         Manejo HTTP, zod y enviarError
 │   │   ├── dtos/                Esquemas zod y DTOs de respuesta
-│   │   ├── services/            Reglas de negocio y transacciones
+│   │   ├── services/            Reglas de negocio, transacciones y UnsplashService
 │   │   ├── repositories/        SQL crudo contra MySQL
 │   │   ├── utils/               pool, puntuación, errores
 │   │   ├── config/database.js   Config desde variables de entorno
@@ -204,9 +210,10 @@ tr1-dam-equip2/
 ├── service-manager/             Registro de microservicios
 │   └── src/{index.js,routes,controllers,registry,health}
 ├── database/
-│   ├── init.sql                 Esquema + categorías + 15 preguntas (fuente de verdad)
-│   ├── migrations/              4 scripts SQL (2 vigentes, 2 históricos)
-│   └── preguntas.sql            70 preguntas opcionales (no se aplican en deploy)
+│   ├── init.sql                 Esquema + categorías + 15 preguntas con imagen
+│   │                            (imagen_url/keyword/alt; fuente de verdad)
+│   ├── migrations/              5 scripts SQL (3 vigentes, 2 históricos)
+│   └── preguntas.sql            467 preguntas opcionales (no se aplican en deploy)
 ├── Unity/My project/
 │   ├── Assets/UI/               Screens/, Components/, Styles/, Textures/, NetworkConfig.asset
 │   ├── Assets/Scripts/          Network/, Models/, Services/, Managers/, Controllers/, UI/
@@ -216,7 +223,7 @@ tr1-dam-equip2/
 ├── docs/                        Entregables y auditoría (esta carpeta)
 ├── doc/                         Documentación operativa anterior y wireframes
 ├── scripts/
-│   ├── db-compat.sh             Migraciones automáticas del 17/11 en deploy (token + BIGINT)
+│   ├── db-compat.sh             Migraciones automáticas en deploy (token, BIGINT e imágenes)
 │   └── health-check.sh          Verificación post-deploy (/api, /manager, /ws)
 ├── .github/workflows/
 │   ├── ci.yml                   node --check, build y 38 pruebas con MySQL efímero
@@ -290,8 +297,17 @@ socket (que se mantiene fuera de la reactividad, en una variable local).
 
 - `HomeView.vue` — formularios de creación/unirse; ofrece «Tornar a la partida» si hay sesión.
 - `LobbyView.vue` — lista de jugadores con estado *listo*; solo el host ve activo el inicio.
-- `QuestionView.vue` — slider entre `minimo` y `maximo`, envío único por ronda y barra de progreso.
-- `ResultsView.vue` + `Leaderboard.vue` — resultados por ronda y clasificación final.
+- `QuestionView.vue` — slider entre `minimo` y `maximo`, envío único por ronda, `TimerBar` con el
+  deadline del servidor, `v-alert` de errores, botón de cierre del host y foto de la pregunta
+  (`imagen_url` de Unsplash, con `imatge` como alternativa local).
+- `ResultsView.vue` — resultados por ronda con barras de `distancia`, `puntsRonda`, `TimerBar` de la
+  siguiente pregunta y, al terminar, corona/podio animado con puntos contados.
+- `Leaderboard.vue` — tabla de clasificación por ronda y final.
+- `TimerBar.vue` — barra de tiempo derivada de los deadlines absolutos enviados por el servidor.
+- `FinalPointsChart.vue` — gráfico `chart.js` de la clasificación final; usa
+  `game.clasificacionFinal` y resalta al jugador local mediante `playerId`. Convive con el
+  `Leaderboard` final, que conserva los `puntsRonda`.
+- `estilo.css` incluye la capa visual `app-bubble` (burbuja, personajes decorativos y podio).
 - `src/components/` aún conserva componentes sin usar del starter de Vue (`TheWelcome.vue`,
   `WelcomeItem.vue`, iconos).
 
@@ -365,6 +381,7 @@ Endpoints REST de los subrouters:
 | `/api/rondes` | CRUD de rondas |
 | `/api/participants` | Alta (bloquea `PARTIDA`, exige `esperant`, **sin token** en la respuesta), consulta y baja; `PATCH`/`DELETE` requieren `x-rejoin-token` |
 | `/api/respostes` | Consulta por ronda/participante y creación transaccional (`FOR UPDATE` sobre `RONDA`) |
+| `/api/images/search?q=` | Búsqueda de imágenes en Unsplash (sin clave en la respuesta; sin autenticación ni *rate limit*) |
 
 `RondaService.tancar()` cierra la ronda en una transacción con el orden de bloqueo
 `RONDA → PARTIDA → RESPUESTA`, valida `oberta → tancada`, recalcula puntos y devuelve las filas
@@ -394,7 +411,7 @@ persiste cada paso.
 |---|---|
 | `joined` | Identidad, `role`, `token` y snapshot de reconexión |
 | `ROOM_STATE` | Jugadores (con `haRespost`), `answered`, roles y estado de la sala |
-| `ROUND_STARTED` | Pregunta, `minimo`, `maximo`, `unitat`, número de ronda y deadline de votación |
+| `ROUND_STARTED` | Pregunta, `minimo`, `maximo`, `unitat`, `imagen_url`/`imagen_alt` (aditivos), número de ronda y deadline de votación |
 | `ANSWER_RECEIVED` | Confirmación al jugador |
 | `VOTE_PROGRESS` | `answered` / `total` en directo y deadline de votación |
 | `ROUND_RESULTS` | Respuesta correcta, posiciones, puntos y deadline de la siguiente pregunta |
@@ -476,7 +493,7 @@ docker exec -i xampp_container2 /opt/lampp/bin/mysql -u root < database/init.sql
 | `CATEGORIA` | `id_categoria`, `nom_categoria` | — |
 | `PARTIDA` | `estat` enum, `codi_partida` **UNIQUE**, `id_categoria`, `num_rondas` | → `CATEGORIA` |
 | `PARTICIPANTS` | `nom`, `codi_partida`, `rejoin_token` **UNIQUE** | → `PARTIDA(codi_partida)`; único `(codi_partida, nom)` |
-| `PREGUNTA` | `enunciat`, `resposta_correcta BIGINT`, `minimo/maximo BIGINT`, `unitat` | → `CATEGORIA` |
+| `PREGUNTA` | `enunciat`, `resposta_correcta BIGINT`, `minimo/maximo BIGINT`, `unitat`, `imagen_url`, `imagen_keyword`, `imagen_alt` | → `CATEGORIA` |
 | `RONDA` | `nombre_ronda`, `estat` enum, `codi_partida`, `id_pregunta` | → `PARTIDA`, → `PREGUNTA` |
 | `RESPUESTA` | `valor_estimat`, `posicio`, `punts` | → `PARTICIPANTS`, → `RONDA`; único `(id_participant, id_ronda)` |
 
@@ -492,6 +509,7 @@ respondido (por eso el frontend solo hace el `DELETE` al salir del lobby).
 |---|---|
 | `2026-11-17_rejoin_token.sql` | **Vigente e idempotente.** Añade `rejoin_token`, rellena con `UUID()`, `NOT NULL` e índice único. Lo aplica `scripts/db-compat.sh` en cada deploy |
 | `2026-11-17_bigint_preguntas.sql` | **Vigente e idempotente.** Amplía a `BIGINT` los campos de `PREGUNTA`. Lo aplica `scripts/db-compat.sh` en cada deploy, después del token |
+| `2026-11-19_pregunta_imagen.sql` | **Vigente e idempotente.** Añade `imagen_url`, `imagen_keyword` e `imagen_alt` y rellena metadatos de las 15 preguntas iniciales. Lo aplica `scripts/db-compat.sh` en tercer lugar |
 | `2026-11-15_compat_rejoin_token_nullable.sql` | Histórico; no aplicar con el código actual |
 | `2026-11-15_rollback_rejoin_token.sql` | Histórico; **no aplicar**, dejaría al código sin columna donde guardar el token |
 
@@ -644,8 +662,9 @@ cd "$DEPLOY_PATH" && git sparse-checkout set --no-cone '/*' '!/Unity/' \
   && docker-compose up -d --build && sh scripts/health-check.sh
 ```
 
-`scripts/db-compat.sh` aplica, en orden y con fail-fast, `2026-11-17_rejoin_token.sql` y
-`2026-11-17_bigint_preguntas.sql`; las demás migraciones siguen siendo manuales. `scripts/health-check.sh` verifica con reintentos `/api/health`, `/health`,
+`scripts/db-compat.sh` aplica, en orden y con fail-fast, `2026-11-17_rejoin_token.sql`,
+`2026-11-17_bigint_preguntas.sql` y `2026-11-19_pregunta_imagen.sql`; las dos migraciones históricas
+del 15/11 siguen sin aplicarse. `scripts/health-check.sh` verifica con reintentos `/api/health`, `/health`,
 `/manager/health` y el handshake `/ws` (HTTP 101); si falla, el deploy falla visiblemente. Las 38
 pruebas se ejecutaron el 18/11 en el stack de desarrollo local con **38/38 OK**; el CI las volverá
 a ejecutar cuando corra. No se ha validado el despliegue en producción.
@@ -679,8 +698,10 @@ Máquina de estados: partida `esperant → en curs → acabada`; ronda `en esper
 3. Jugadores: ready {ready:true}  →  ROOM_STATE con `answered`/lista de listos.
 
 4. Host: START_ROUND
-   ← ROUND_STARTED {pregunta, minimo, maximo, unitat, ronda, deadline_vot, durada_vot_ms, ara_servidor_ms}
-   BD: ronda pasa a `oberta`.
+   BD: ronda pasa a `oberta`. Si no hay `imagen_url`, se intenta resolver con Unsplash
+   (best-effort, máximo 4 s); el deadline se fija **después** de esa espera.
+   ← ROUND_STARTED {pregunta (con imagen_url/imagen_alt), minimo, maximo, unitat, ronda,
+                     deadline_vot, durada_vot_ms, ara_servidor_ms}
 
 5. Jugadores: SUBMIT_ANSWER {valor_estimat}  (o host: CLOSE_ROUND)
    → ANSWER_RECEIVED + VOTE_PROGRESS {answered, total, deadline_vot, durada_vot_ms, ara_servidor_ms}
@@ -759,7 +780,8 @@ No dar por hechas estas filas. Detalle y plan en
 | Gestor M9 completo | ❌ | Solo registro + health; faltan password, start/stop, logs y alertas |
 | Clasificación SQL (RAD-3) | ❌ | Se calcula en memoria; no se puede consultar una partida acabada |
 | Restricciones `CHECK` (RAD-1) | ❌ | Faltan validaciones a nivel de esquema |
-| Distancia y gráfico en resultados | ✅ | `ROUND_RESULTS` envía `distancia`; `ResultsView.vue` pinta barras y `Leaderboard` muestra `puntsRonda` |
+| Distancia, gráfico y podio en resultados | ✅ | `ROUND_RESULTS` envía `distancia`; `ResultsView.vue` pinta barras, `puntsRonda`, podio y `FinalPointsChart` |
+| Imágenes por pregunta (Unsplash) | 🟡 | Columnas `imagen_*`, `UnsplashService` best-effort y foto en `QuestionView`; sin `UNSPLASH_ACCESS_KEY` la ronda sigue sin foto. `/api/images/search` queda público |
 | `BIGINT` / `SliderInt` en Unity | 🟡 | DTO con `long`, slider limitado a `int`; el controlador recorta el rango |
 | Validación de Unity en Play | 🟡 | Código, escena y snapshot implementados; requiere Unity Hub `6000.3.28f1` |
 
@@ -777,9 +799,11 @@ ejecutado aquí. Orden pendiente: **RAD-2 → RAD-5 y Electron → gestor M9 →
   HTTP. Los controladores son clases estáticas.
 - **Nunca registrar mensajes WebSocket completos.** `JOIN_ROOM` lleva `id_participant` y el token
   privado; solo se registran `type`, `codi_partida` e `id_participant`.
-- `.env` nunca se versiona; `.env_example` coincide con `init.sql`.
-- Migraciones manuales e idempotentes; la única automática es `db-compat.sh`, que aplica las dos del
-  17/11 (token y `BIGINT`). No aplicar la migración de *rollback* del 15/11.
+- `.env` nunca se versiona; `.env_example` coincide con `init.sql` e incluye `UNSPLASH_ACCESS_KEY`.
+  La clave es privada del servidor: `UnsplashService` la usa con `fetch` y timeout de 4 s; sin clave
+  o sin red la imagen se omite y la ronda continúa. Nunca loguear la clave ni los headers.
+- Migraciones idempotentes; `db-compat.sh` aplica en deploy las tres vigentes (token del 17/11,
+  `BIGINT` del 17/11 e imágenes del 19/11). No aplicar la migración de *rollback* del 15/11.
 - Un `POST /api/rooms` solo devuelve el token una vez; ni las consultas de participantes ni
   `POST /api/participants` lo exponen. `PATCH`/`DELETE` requieren `x-rejoin-token`.
 - Verificar siempre en servidor el estado de la partida, el rol del host y el permiso del token: la
