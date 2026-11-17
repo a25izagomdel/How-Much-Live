@@ -3,6 +3,7 @@ using System.Threading.Tasks;
 using HowMuch.Managers;
 using HowMuch.Models;
 using HowMuch.UI;
+using HowMuch.Utils;
 using UnityEngine;
 using UnityEngine.UIElements;
 
@@ -66,7 +67,7 @@ namespace HowMuch.Controllers
             if (!finalitzada && resultats != null)
             {
                 _correctAnswer.SetText(
-                    $"RESPOSTA CORRECTA: {UiHelpers.FormatNombre(resultats.RespostaCorrecta)} {resultats.Unitat}");
+                    $"RESPOSTA CORRECTA: {UiExtensions.FormatNombre(resultats.RespostaCorrecta)} {resultats.Unitat}");
                 RefrescarResultats(resultats.Results);
             }
 
@@ -93,7 +94,7 @@ namespace HowMuch.Controllers
                 Label text = element.Q<Label>("result-text");
 
                 string valor = fila.ValorEstimat.HasValue
-                    ? UiHelpers.FormatNombre(fila.ValorEstimat.Value)
+                    ? UiExtensions.FormatNombre(fila.ValorEstimat.Value)
                     : "—";
 
                 text.SetText($"{fila.Nom}: {valor} → {fila.Punts} punts (total {fila.Total})");
@@ -125,9 +126,9 @@ namespace HowMuch.Controllers
                 TemplateContainer element = plantilla.Instantiate();
 
                 element.Q<Label>("lb-name").SetText(fila.Nom);
-                element.Q<Label>("lb-avatar-initial").SetText(UiHelpers.Inicial(fila.Nom));
+                element.Q<Label>("lb-avatar-initial").SetText(UiExtensions.Inicial(fila.Nom));
                 element.Q<Label>("lb-points").SetText($"{fila.Punts}p");
-                element.Q<Label>("lb-position").SetText(UiHelpers.Ordinal(fila.Posicio));
+                element.Q<Label>("lb-position").SetText(UiExtensions.Ordinal(fila.Posicio));
 
                 // Diferencia el jugador actual, com .tarjeta--yo al Vue.
                 VisualElement targeta = element.Q<VisualElement>("lb-card");
@@ -140,7 +141,7 @@ namespace HowMuch.Controllers
 
         private void OnNovaPartida()
         {
-            UiHelpers.FireAndForget(NovaPartidaAsync());
+            AsyncUtil.FireAndForget(NovaPartidaAsync());
         }
 
         private async Task NovaPartidaAsync()
@@ -160,7 +161,7 @@ namespace HowMuch.Controllers
 
         private void OnSortir()
         {
-            UiHelpers.FireAndForget(Game.SortirSalaAsync());
+            AsyncUtil.FireAndForget(Game.SortirSalaAsync());
         }
     }
 }

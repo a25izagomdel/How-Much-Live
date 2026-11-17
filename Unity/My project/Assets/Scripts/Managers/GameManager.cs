@@ -5,24 +5,28 @@ using System.Threading.Tasks;
 using HowMuch.Controllers;
 using HowMuch.Models;
 using HowMuch.Network;
+using HowMuch.Services;
 using HowMuch.UI;
+using HowMuch.Utils;
 using NativeWebSocket;
-using Newtonsoft.Json;
-using Newtonsoft.Json.Linq;
 using UnityEngine;
 using UnityEngine.UIElements;
 
 namespace HowMuch.Managers
 {
     /// <summary>
-    /// Orquestrador central del client (equivalent a `stores/game.js` del Vue):
-    /// inicialitza API + WebSocket, interpreta els missatges del servidor,
-    /// actualitza <see cref="GameState"/> i decideix el canvi de pantalla.
+    /// Punt central del client: construeix la infraestructura de xarxa, manté
+    /// l'estat compartit, decideix la navegació a partir dels esdeveniments del
+    /// servidor i exposa les accions que criden els controladors.
+    ///
+    /// A l'escena hi ha d'haver un GameObject amb aquest component, el
+    /// <see cref="UIDocument"/> i (opcionalment) un <see cref="WebSocketClient"/>.
+    /// Si no s'assigna NetworkConfig, es fa servir el preset local.
     /// </summary>
     [DisallowMultipleComponent]
     public sealed class GameManager : MonoBehaviour
     {
-        private static readonly TimeSpan TempsUnio = TimeSpan.FromSeconds(15);
+        private static readonly int[] EsperesReconnexioMs = { 1000, 2000, 4000 };
 
         [Header("Interfície (UI Toolkit)")]
         [SerializeField] private UIDocument document;
@@ -43,27 +47,41 @@ namespace HowMuch.Managers
         [SerializeField] private int httpTimeoutSegons = 10;
 
         [Header("Comportament")]
+        [SerializeField] private bool reconnectarAutomaticament = true;
         [SerializeField] private bool comprovarApiEnArrencar = true;
 
-        private ApiClient _api;
+        private HttpClient _http;
+        private GameApiService _api;
+        private GameSocketService _socket;
         private ScreenManager _screens;
-        private ScreenController _actiu;
+        private UiTemplates _templates;
+
         private AccessController _access;
         private LobbyController _lobby;
         private QuestionController _question;
         private ResultsController _results;
+        private ScreenController _actiu;
 
         private CancellationTokenSource _sessioCts = new CancellationTokenSource();
-        private TaskCompletionSource<bool> _unioTcs;
-        private string _unioError;
+        private bool _destruit;
+        private bool _reconnectant;
         private bool _canviDeSala;
         private bool _creantNovaPartida;
-        private bool _destruit;
+        private int? _idHostNovaSala;
 
         public GameState State { get; } = new GameState();
-        public UiTemplates Templates { get; private set; }
 
+        public UiTemplates Templates => _templates;
+
+        /// <summary>Missatge destinat al controlador actiu (error inline a l'accés).</summary>
         public event Action<string> ErrorSollicitat;
+
+        /// <summary>Missatge informatiu global.</summary>
+        public event Action<string> AvisSollicitat;
+
+        // ------------------------------------------------------------------
+        // Cicle de vida
+        // ------------------------------------------------------------------
 
         private void Start()
         {
@@ -72,22 +90,34 @@ namespace HowMuch.Managers
             Navegar(GameScreen.Access);
 
             if (comprovarApiEnArrencar)
-                UiHelpers.FireAndForget(ComprovarApiAsync());
+                AsyncUtil.FireAndForget(ComprovarApiAsync());
         }
 
         private bool Inicialitzar()
         {
-            if (document == null || accessScreen == null || lobbyScreen == null ||
-                questionScreen == null || resultsScreen == null ||
-                playerCardTemplate == null || playerCardHostTemplate == null ||
-                leaderboardRowTemplate == null || resultRowTemplate == null)
+            if (document == null)
             {
-                Debug.LogError("[Game] Falten referències d'UI Toolkit a l'Inspector del GameManager.");
+                Debug.LogError("[Game] Cal assignar el UIDocument al GameManager.");
                 enabled = false;
                 return false;
             }
 
-            Templates = new UiTemplates
+            if (accessScreen == null || lobbyScreen == null || questionScreen == null || resultsScreen == null)
+            {
+                Debug.LogError("[Game] Falten pantalles UXML al GameManager (Access/Lobby/Question/Results).");
+                enabled = false;
+                return false;
+            }
+
+            if (playerCardTemplate == null || playerCardHostTemplate == null ||
+                leaderboardRowTemplate == null || resultRowTemplate == null)
+            {
+                Debug.LogError("[Game] Falten les plantilles de components al GameManager.");
+                enabled = false;
+                return false;
+            }
+
+            _templates = new UiTemplates
             {
                 PlayerCard = playerCardTemplate,
                 PlayerCardHost = playerCardHostTemplate,
@@ -96,18 +126,34 @@ namespace HowMuch.Managers
             };
 
             if (networkConfig == null)
+            {
                 networkConfig = NetworkConfig.CrearPerDefecte();
+                Debug.LogWarning("[Game] Sense NetworkConfig assignat: es fa servir el preset local (http://localhost:5173/api · ws://localhost:5173/ws).");
+            }
 
             if (socketClient == null) socketClient = GetComponent<WebSocketClient>();
             if (socketClient == null) socketClient = gameObject.AddComponent<WebSocketClient>();
 
-            _api = new ApiClient(networkConfig, httpTimeoutSegons);
-            _screens = new ScreenManager(document, accessScreen, lobbyScreen, questionScreen, resultsScreen);
+            _http = new HttpClient(httpTimeoutSegons);
+            _api = new GameApiService(_http, networkConfig);
+            _socket = new GameSocketService(socketClient, networkConfig.WsUrl);
 
-            socketClient.OnConnectionStateChanged += OnConnectionStateChanged;
-            socketClient.OnMessageReceived += OnWsMessageReceived;
-            socketClient.OnError += OnWsTransportError;
-            socketClient.OnDisconnected += OnWsDisconnected;
+            _socket.Joined += OnJoined;
+            _socket.RoomState += OnRoomState;
+            _socket.RoundStarted += OnRoundStarted;
+            _socket.AnswerReceived += OnAnswerReceived;
+            _socket.VoteProgress += OnVoteProgress;
+            _socket.RoundResults += OnRoundResults;
+            _socket.GameFinished += OnGameFinished;
+            _socket.NewGame += OnNewGame;
+            _socket.ServerError += OnServerError;
+            _socket.ConnectionChanged += OnConnectionChanged;
+            _socket.Disconnected += OnDisconnected;
+
+            AvisSollicitat += OnAvisGlobal;
+            ErrorSollicitat += OnErrorGlobal;
+
+            _screens = new ScreenManager(document, accessScreen, lobbyScreen, questionScreen, resultsScreen);
 
             _access = new AccessController(this);
             _lobby = new LobbyController(this);
@@ -120,14 +166,25 @@ namespace HowMuch.Managers
         private void OnDestroy()
         {
             _destruit = true;
+            AvisSollicitat -= OnAvisGlobal;
+            ErrorSollicitat -= OnErrorGlobal;
+
             _actiu?.Unbind();
 
-            if (socketClient != null)
+            if (_socket != null)
             {
-                socketClient.OnConnectionStateChanged -= OnConnectionStateChanged;
-                socketClient.OnMessageReceived -= OnWsMessageReceived;
-                socketClient.OnError -= OnWsTransportError;
-                socketClient.OnDisconnected -= OnWsDisconnected;
+                _socket.Joined -= OnJoined;
+                _socket.RoomState -= OnRoomState;
+                _socket.RoundStarted -= OnRoundStarted;
+                _socket.AnswerReceived -= OnAnswerReceived;
+                _socket.VoteProgress -= OnVoteProgress;
+                _socket.RoundResults -= OnRoundResults;
+                _socket.GameFinished -= OnGameFinished;
+                _socket.NewGame -= OnNewGame;
+                _socket.ServerError -= OnServerError;
+                _socket.ConnectionChanged -= OnConnectionChanged;
+                _socket.Disconnected -= OnDisconnected;
+                _socket.Dispose();
             }
 
             _sessioCts.Cancel();
@@ -135,7 +192,7 @@ namespace HowMuch.Managers
         }
 
         // ------------------------------------------------------------------
-        // Accions cridades pels controladors
+        // Accions públiques (les criden els controladors)
         // ------------------------------------------------------------------
 
         public Task<List<CategoryDto>> CarregarCategoriesAsync()
@@ -143,9 +200,11 @@ namespace HowMuch.Managers
             return _api.GetCategoriesAsync(CancellationToken.None);
         }
 
+        /// <summary>Crea la sala per HTTP i entra-hi pel WebSocket, com fa el Vue.</summary>
         public async Task<bool> CrearPartidaAsync(string nom, int idCategoria, int numRondas)
         {
             ReiniciarCancellacio();
+
             State.EstablirNom(nom);
             State.ConfigurarSessio(idCategoria, numRondas);
 
@@ -161,50 +220,75 @@ namespace HowMuch.Managers
                     },
                     _sessioCts.Token);
 
-                if (_destruit) return false;
-
                 if (!sala.IdParticipant.HasValue)
                 {
                     MostrarError("El servidor no ha retornat l'identificador del participant.");
                     return false;
                 }
 
-                return await ConnectarIEntrarAsync(sala.CodiPartida, nom, sala.IdParticipant);
+                return await UnirSeAsync(sala.CodiPartida, nom, sala.IdParticipant);
             }
             catch (OperationCanceledException)
             {
                 return false;
             }
+            catch (ApiException e)
+            {
+                MostrarError(e.Message);
+                return false;
+            }
             catch (Exception e)
             {
-                if (!_destruit) MostrarError(e.Message);
+                MostrarError($"No s'ha pogut crear la sala: {e.Message}");
                 return false;
             }
         }
 
-        public Task<bool> UnirSeSalaAsync(string nom, string codiPartida)
+        /// <summary>Entra en una sala existent amb el codi indicat.</summary>
+        public async Task<bool> UnirSeSalaAsync(string nom, string codiPartida)
         {
             ReiniciarCancellacio();
             State.EstablirNom(nom);
-            return ConnectarIEntrarAsync(codiPartida, nom, null);
+            return await UnirSeAsync(codiPartida, nom, null);
         }
 
         public async Task<bool> CanviarPreparatAsync(bool preparat)
         {
-            return await EnviarWsAsync(new { type = "ready", ready = preparat }, "ready", "enviar l'estat");
+            if (!ComprovarConnexio()) return false;
+
+            try
+            {
+                await _socket.EnviarPreparatAsync(preparat);
+                return true;
+            }
+            catch (Exception e)
+            {
+                if (!_destruit) MostrarError($"No s'ha pogut enviar l'estat de preparació: {e.Message}");
+                return false;
+            }
         }
 
-        public Task<bool> IniciarPartidaAsync()
+        public async Task IniciarPartidaAsync()
         {
             if (!State.EsHost)
             {
                 MostrarError("Només l'amfitrió pot iniciar la partida.");
-                return Task.FromResult(false);
+                return;
             }
 
-            return EnviarWsAsync(new { type = "START_ROUND" }, "START_ROUND", "iniciar la partida");
+            if (!ComprovarConnexio()) return;
+
+            try
+            {
+                await _socket.EnviarIniciarRondaAsync();
+            }
+            catch (Exception e)
+            {
+                MostrarError($"No s'ha pogut iniciar la partida: {e.Message}");
+            }
         }
 
+        /// <summary>Envia la resposta de la ronda actual. Retorna cert si ha sortit.</summary>
         public async Task<bool> EnviarRespostaAsync(int valorEstimat)
         {
             if (!ComprovarConnexio()) return false;
@@ -215,25 +299,39 @@ namespace HowMuch.Managers
                 return false;
             }
 
-            State.MarcarEnviament(valorEstimat);
+            State.GuardarValorEnviament(valorEstimat);
+            State.MarcarRespostaPendent();
 
-            bool enviat = await EnviarWsAsync(
-                new { type = "SUBMIT_ANSWER", valor_estimat = valorEstimat },
-                "SUBMIT_ANSWER",
-                "enviar la resposta");
-
-            if (!enviat) State.CancelarRespostaPendent();
-            return enviat;
+            try
+            {
+                await _socket.EnviarRespostaAsync(valorEstimat);
+                return true;
+            }
+            catch (Exception e)
+            {
+                State.CancelarRespostaPendent();
+                MostrarError($"No s'ha pogut enviar la resposta: {e.Message}");
+                return false;
+            }
         }
 
+        /// <summary>
+        /// Surt de la sala: intenta esborrar el participant (com el Vue) i tanca
+        /// la connexió. Si el DELETE falla (409 perquè ja ha respost), es continua.
+        /// </summary>
         public Task SortirSalaAsync()
         {
             return TancarSessioAsync(eliminarParticipant: true);
         }
 
+        /// <summary>
+        /// `NEW_GAME`: només l'amfitrió crea la sala nova per HTTP i avisa la
+        /// resta pel WebSocket. El servidor respon amb `NEW_GAME` a tothom.
+        /// </summary>
         public async Task TornarASalaAsync()
         {
-            if (!State.EsHost || _creantNovaPartida || !ComprovarConnexio()) return;
+            if (!State.EsHost || _creantNovaPartida) return;
+            if (!ComprovarConnexio()) return;
 
             _creantNovaPartida = true;
             try
@@ -248,16 +346,22 @@ namespace HowMuch.Managers
                     },
                     _sessioCts.Token);
 
-                if (_destruit || !ComprovarConnexio()) return;
+                if (_destruit) return;
 
-                await EnviarWsAsync(
-                    new { type = "NEW_GAME", codi_partida = nova.CodiPartida },
-                    "NEW_GAME",
-                    "iniciar una nova partida");
+                _idHostNovaSala = nova.IdParticipant;
+
+                if (!ComprovarConnexio()) return;
+
+                await _socket.EnviarNovaPartidaAsync(nova.CodiPartida);
                 if (!_destruit) MostrarAvis("S'està preparant la nova sala…");
             }
             catch (OperationCanceledException)
             {
+                // L'usuari ha sortit o s'ha destruït l'escena.
+            }
+            catch (ApiException e)
+            {
+                if (!_destruit) MostrarError(e.Message);
             }
             catch (Exception e)
             {
@@ -270,172 +374,104 @@ namespace HowMuch.Managers
         }
 
         // ------------------------------------------------------------------
-        // Connexió WebSocket i processament de missatges
+        // Handshake de sala
         // ------------------------------------------------------------------
 
-        private async Task<bool> ConnectarIEntrarAsync(string codiPartida, string nom, int? idParticipant)
+        private async Task<bool> UnirSeAsync(string codiPartida, string nom, int? idParticipant)
         {
-            if (string.IsNullOrWhiteSpace(codiPartida))
-            {
-                MostrarError("Escriu el codi de la sala.");
-                return false;
-            }
-
-            _unioTcs = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
-            _unioError = null;
-
             try
             {
-                await socketClient.ConnectAsync(networkConfig.WsUrl);
-                if (_destruit) return false;
-
-                string codi = codiPartida.Trim().ToUpperInvariant();
-                await socketClient.SendJsonAsync(new
-                {
-                    type = "JOIN_ROOM",
-                    codi_partida = codi,
-                    nom,
-                    id_participant = idParticipant,
-                });
-                Debug.Log($"[WS] → JOIN_ROOM [{codi}]");
-
-                Task completat = await Task.WhenAny(_unioTcs.Task, Task.Delay(TempsUnio));
-                if (completat != _unioTcs.Task)
-                {
-                    await socketClient.CloseAsync();
-                    MostrarError("El servidor no ha confirmat l'entrada a la sala.");
-                    return false;
-                }
-
-                if (!await _unioTcs.Task)
-                {
-                    await socketClient.CloseAsync();
-                    MostrarError(_unioError ?? "No s'ha pogut entrar a la sala.");
-                    return false;
-                }
-
+                await _socket.UnirSeAsync(codiPartida, nom, idParticipant);
                 return true;
+            }
+            catch (SocketJoinException e)
+            {
+                MostrarError(e.Message);
+                return false;
+            }
+            catch (OperationCanceledException)
+            {
+                return false;
             }
             catch (Exception e)
             {
-                if (!_destruit) MostrarError($"No s'ha pogut connectar amb la sala: {e.Message}");
+                MostrarError($"No s'ha pogut connectar amb la sala: {e.Message}");
                 return false;
             }
         }
 
-        private async Task<bool> EnviarWsAsync(object missatge, string tipus, string accio)
-        {
-            if (!ComprovarConnexio()) return false;
+        // ------------------------------------------------------------------
+        // Esdeveniments del WebSocket
+        // ------------------------------------------------------------------
 
-            try
-            {
-                await socketClient.SendJsonAsync(missatge);
-                Debug.Log($"[WS] → {tipus}");
-                return true;
-            }
-            catch (Exception e)
-            {
-                if (!_destruit) MostrarError($"No s'ha pogut {accio}: {e.Message}");
-                return false;
-            }
+        private void OnJoined(JoinedPayload payload)
+        {
+            State.AplicarJoined(payload, State.Nom);
+            _reconnectant = false;
+            _canviDeSala = false;
+            _idHostNovaSala = null;
+
+            Navegar(PantallaSegonsEstat());
         }
 
-        private void OnWsMessageReceived(string json)
+        private void OnRoomState(RoomStatePayload payload)
         {
-            JObject sobre;
-            try
-            {
-                sobre = JObject.Parse(json);
-            }
-            catch (JsonException e)
-            {
-                Debug.LogWarning($"[WS] JSON invàlid: {e.Message}");
-                return;
-            }
-
-            string tipus = sobre.Value<string>("type");
-            JToken payload = sobre["payload"];
-            if (string.IsNullOrEmpty(tipus)) return;
-
-            switch (tipus)
-            {
-                case "joined":
-                    JoinedPayload joined = Llegir<JoinedPayload>(payload);
-                    if (joined == null) return;
-                    Debug.Log($"[WS] ← joined [{joined.CodiPartida}]");
-                    State.AplicarJoined(joined, State.Nom);
-                    _canviDeSala = false;
-                    _unioTcs?.TrySetResult(true);
-                    Navegar(GameScreen.Lobby);
-                    break;
-
-                case "ROOM_STATE":
-                    Debug.Log("[WS] ← ROOM_STATE");
-                    State.AplicarRoomState(Llegir<RoomStatePayload>(payload));
-                    break;
-
-                case "ROUND_STARTED":
-                    if (!TeSessio) return;
-                    Debug.Log("[WS] ← ROUND_STARTED");
-                    State.IniciarRonda(Llegir<RoundStartedPayload>(payload));
-                    Navegar(GameScreen.Question);
-                    break;
-
-                case "ANSWER_RECEIVED":
-                    AnswerReceivedPayload ack = Llegir<AnswerReceivedPayload>(payload);
-                    if (ack != null && ack.Accepted) State.ConfirmarResposta();
-                    else State.CancelarRespostaPendent();
-                    break;
-
-                case "VOTE_PROGRESS":
-                    State.AplicarProgres(Llegir<VoteProgressPayload>(payload));
-                    break;
-
-                case "ROUND_RESULTS":
-                    Debug.Log("[WS] ← ROUND_RESULTS");
-                    State.AplicarResultats(Llegir<RoundResultsPayload>(payload));
-                    Navegar(GameScreen.Results);
-                    break;
-
-                case "GAME_FINISH":
-                    Debug.Log("[WS] ← GAME_FINISH");
-                    State.FinalitzarPartida(Llegir<GameFinishPayload>(payload));
-                    Navegar(GameScreen.Results);
-                    break;
-
-                case "NEW_GAME":
-                    NewGamePayload nova = Llegir<NewGamePayload>(payload);
-                    if (nova == null || string.IsNullOrWhiteSpace(nova.CodiPartida)) return;
-                    Debug.Log($"[WS] ← NEW_GAME [{nova.CodiPartida}]");
-                    _canviDeSala = true;
-                    int? idHost = State.EsHost ? nova.IdParticipantHost : null;
-                    UiHelpers.FireAndForget(CanviDeSalaAsync(nova.CodiPartida, State.Nom, idHost));
-                    break;
-
-                case "ERROR":
-                    HandleServerError(Llegir<ServerErrorDto>(payload));
-                    break;
-            }
+            State.AplicarRoomState(payload);
         }
 
-        private void HandleServerError(ServerErrorDto error)
+        private void OnRoundStarted(RoundStartedPayload payload)
+        {
+            if (!TeSessio) return;
+
+            State.IniciarRonda(payload);
+            Navegar(GameScreen.Question);
+        }
+
+        private void OnAnswerReceived(AnswerReceivedPayload payload)
+        {
+            if (payload != null && payload.Accepted) State.ConfirmarResposta();
+            else State.CancelarRespostaPendent();
+        }
+
+        private void OnVoteProgress(VoteProgressPayload payload)
+        {
+            State.AplicarProgres(payload);
+        }
+
+        private void OnRoundResults(RoundResultsPayload payload)
+        {
+            State.AplicarResultats(payload);
+            Navegar(GameScreen.Results);
+        }
+
+        private void OnGameFinished(GameFinishPayload payload)
+        {
+            State.FinalitzarPartida(payload);
+            Navegar(GameScreen.Results);
+        }
+
+        private void OnNewGame(NewGamePayload payload)
+        {
+            if (payload == null || string.IsNullOrWhiteSpace(payload.CodiPartida)) return;
+
+            int? idHost = State.EsHost
+                ? payload.IdParticipantHost ?? _idHostNovaSala
+                : null;
+
+            _canviDeSala = true;
+            AsyncUtil.FireAndForget(CanviDeSalaAsync(payload.CodiPartida, State.Nom, idHost));
+        }
+
+        private void OnServerError(ServerErrorDto error)
         {
             if (error == null) return;
-            Debug.Log($"[WS] ← ERROR {error.Code}");
-
-            if (_unioTcs != null && !_unioTcs.Task.IsCompleted)
-            {
-                _unioError = error.Message;
-                _unioTcs.TrySetResult(false);
-                return;
-            }
 
             switch (error.Code)
             {
                 case "MUST_ROOM":
                 case "NOT_IN_ROOM":
                     MostrarError(error.Message);
-                    UiHelpers.FireAndForget(TancarSessioAsync(eliminarParticipant: false));
+                    AsyncUtil.FireAndForget(TancarSessioAsync(eliminarParticipant: false));
                     break;
 
                 case "ALREADY_ANSWERED":
@@ -457,60 +493,143 @@ namespace HowMuch.Managers
             }
         }
 
-        private void OnConnectionStateChanged(bool connectat)
+        private void OnConnectionChanged(bool connectat)
         {
             State.MarcarConnectat(connectat);
-            ActualitzarXip();
+            _screens.ActualitzarConnexio(EstatActual(), State.CodiPartida);
         }
 
-        private void OnWsTransportError(string missatge)
-        {
-            Debug.LogWarning($"[WS] error de transport: {missatge}");
-        }
-
-        private void OnWsDisconnected(WebSocketCloseCode _)
+        private void OnDisconnected(WebSocketCloseCode codi)
         {
             State.MarcarConnectat(false);
-            ActualitzarXip();
+            _screens.ActualitzarConnexio(EstatActual(), State.CodiPartida);
 
-            if (_unioTcs != null && !_unioTcs.Task.IsCompleted)
+            // Tancament demanat pel client (sortir, canvi de sala) o sessió ja neta.
+            if (_socket.IsClosing || _canviDeSala || !TeSessio) return;
+
+            if (!reconnectarAutomaticament)
             {
-                _unioError = "S'ha tancat la connexió abans de confirmar l'entrada.";
-                _unioTcs.TrySetResult(false);
+                MostrarAvis("S'ha perdut la connexió amb el servidor.");
+                _screens.ActualitzarConnexio(EstatConnexio.Desconnectat, State.CodiPartida);
+                return;
             }
 
-            if (!socketClient.IsClosing && !_canviDeSala && TeSessio)
-                MostrarError("S'ha perdut la connexió amb el servidor.");
+            AsyncUtil.FireAndForget(ReconnectarAsync());
+        }
+
+        // ------------------------------------------------------------------
+        // Reconnexió
+        // ------------------------------------------------------------------
+
+        /// <summary>
+        /// Reintents limitats (1 s, 2 s, 4 s) amb `JOIN_ROOM` i l'id_participant
+        /// desat. Si el servidor diu que la sala no existeix o que la partida ha
+        /// acabat, no es reintenta: es neteja la sessió.
+        /// </summary>
+        private async Task ReconnectarAsync()
+        {
+            if (_reconnectant) return;
+            _reconnectant = true;
+
+            CancellationToken token = _sessioCts.Token;
+
+            try
+            {
+                for (int intent = 0; intent < EsperesReconnexioMs.Length; intent++)
+                {
+                    token.ThrowIfCancellationRequested();
+
+                    _screens.ActualitzarConnexio(EstatConnexio.Reconnectant, State.CodiPartida);
+                    MostrarAvis($"Connexió perduda. Reintent {intent + 1}/{EsperesReconnexioMs.Length}…");
+
+                    await Task.Delay(EsperesReconnexioMs[intent], token);
+
+                    if (!TeSessio) return;
+
+                    try
+                    {
+                        await _socket.UnirSeAsync(State.CodiPartida, State.Nom, State.IdParticipant);
+                        MostrarAvis("Connexió restablerta.");
+                        return;
+                    }
+                    catch (SocketJoinException e) when (e.EsDefinitiu)
+                    {
+                        MostrarError(e.Message);
+                        await TancarSessioAsync(eliminarParticipant: false);
+                        return;
+                    }
+                    catch (Exception e)
+                    {
+                        Debug.LogWarning($"[WS] reintent {intent + 1} fallit: {e.Message}");
+                    }
+                }
+
+                MostrarError("No s'ha pogut restablir la connexió amb el servidor.");
+                await TancarSessioAsync(eliminarParticipant: false);
+            }
+            catch (OperationCanceledException)
+            {
+                // L'usuari ha sortit o s'ha canviat de sala.
+            }
+            finally
+            {
+                _reconnectant = false;
+                _screens.ActualitzarConnexio(EstatActual(), State.CodiPartida);
+            }
         }
 
         private async Task CanviDeSalaAsync(string codiPartida, string nom, int? idParticipant)
         {
             State.PrepararNovaPartida(codiPartida);
-            await socketClient.CloseAsync();
+
+            try
+            {
+                await _socket.TancarAsync();
+            }
+            catch (Exception e)
+            {
+                Debug.LogWarning($"[WS] error tancant per canvi de sala: {e.Message}");
+            }
+
             if (_destruit) return;
 
-            bool ok = await ConnectarIEntrarAsync(codiPartida, nom, idParticipant);
-            if (!_destruit && !ok)
+            bool ok = await UnirSeAsync(codiPartida, nom, idParticipant);
+            if (_destruit) return;
+
+            if (!ok)
             {
                 _canviDeSala = false;
                 await TancarSessioAsync(eliminarParticipant: false);
             }
         }
 
+        // ------------------------------------------------------------------
+        // Tancament de sessió
+        // ------------------------------------------------------------------
+
         private async Task TancarSessioAsync(bool eliminarParticipant)
         {
+            _reconnectant = false;
             _canviDeSala = false;
-            _sessioCts.Cancel();
 
-            if (eliminarParticipant && State.IdParticipant.HasValue)
+            if (_sessioCts != null && !_sessioCts.IsCancellationRequested)
+            {
+                try { _sessioCts.Cancel(); } catch (ObjectDisposedException) { }
+            }
+
+            int? idParticipant = State.IdParticipant;
+
+            if (eliminarParticipant && idParticipant.HasValue)
             {
                 try
                 {
-                    await _api.DeleteParticipantAsync(State.IdParticipant.Value, CancellationToken.None);
+                    await _api.DeleteParticipantAsync(idParticipant.Value, CancellationToken.None);
                 }
                 catch (ApiException e) when (e.StatusCode == 409 || e.StatusCode == 404)
                 {
-                    // El participant ja té respostes (FK RESTRICT) o ja no existeix.
+                    // 409: el participant ja té respostes (FK RESTRICT) i no es pot
+                    // esborrar. 404: la fila ja no existeix. En tots dos casos el
+                    // client pot sortir igualment.
                 }
                 catch (Exception e)
                 {
@@ -518,79 +637,104 @@ namespace HowMuch.Managers
                 }
             }
 
-            await socketClient.CloseAsync();
+            try
+            {
+                await _socket.TancarAsync();
+            }
+            catch (Exception e)
+            {
+                Debug.LogWarning($"[WS] error en tancar la sessió: {e.Message}");
+            }
+
             if (_destruit) return;
 
             State.Reiniciar();
-            ActualitzarXip();
+            _screens.ActualitzarConnexio(EstatConnexio.SenseSessio, null);
             Navegar(GameScreen.Access);
         }
 
         // ------------------------------------------------------------------
-        // Utilitats internes
+        // Utilitats
         // ------------------------------------------------------------------
 
         private bool TeSessio => !string.IsNullOrEmpty(State.CodiPartida);
 
         private bool ComprovarConnexio()
         {
-            if (State.Connectat && socketClient.IsOpen) return true;
+            if (State.Connectat && _socket.IsOpen) return true;
+
             MostrarError("No hi ha connexió amb el servidor.");
             return false;
         }
 
-        private void ActualitzarXip()
+        private EstatConnexio EstatActual()
         {
-            if (_screens == null) return;
-            EstatConnexio estat = !TeSessio
-                ? EstatConnexio.SenseSessio
-                : (State.Connectat ? EstatConnexio.Connectat : EstatConnexio.Desconnectat);
-            _screens.ActualitzarConnexio(estat, State.CodiPartida);
+            if (!TeSessio) return EstatConnexio.SenseSessio;
+            if (_reconnectant) return EstatConnexio.Reconnectant;
+            return State.Connectat ? EstatConnexio.Connectat : EstatConnexio.Desconnectat;
+        }
+
+        private GameScreen PantallaSegonsEstat()
+        {
+            if (State.PartidaFinalitzada) return GameScreen.Results;
+            if (State.ResultatsRonda != null) return GameScreen.Results;
+            if (State.PreguntaActual != null) return GameScreen.Question;
+            return GameScreen.Lobby;
         }
 
         private void Navegar(GameScreen pantalla)
         {
             if (_screens == null) return;
+
             VisualElement arrel = _screens.Mostrar(pantalla);
             if (arrel == null) return;
 
             _actiu?.Unbind();
-            _actiu = pantalla switch
+            _actiu = ControladorDe(pantalla);
+            _actiu?.Bind(arrel);
+
+            _screens.ActualitzarConnexio(EstatActual(), State.CodiPartida);
+        }
+
+        private ScreenController ControladorDe(GameScreen pantalla)
+        {
+            switch (pantalla)
             {
-                GameScreen.Lobby => _lobby,
-                GameScreen.Question => _question,
-                GameScreen.Results => _results,
-                _ => _access,
-            };
-            _actiu.Bind(arrel);
-            ActualitzarXip();
+                case GameScreen.Lobby: return _lobby;
+                case GameScreen.Question: return _question;
+                case GameScreen.Results: return _results;
+                default: return _access;
+            }
         }
 
         private void ReiniciarCancellacio()
         {
-            if (!_sessioCts.IsCancellationRequested) return;
-            _sessioCts.Dispose();
-            _sessioCts = new CancellationTokenSource();
-        }
+            if (_sessioCts != null && !_sessioCts.IsCancellationRequested) return;
 
-        private static T Llegir<T>(JToken payload) where T : class
-        {
-            return payload == null ? null : payload.ToObject<T>();
+            _sessioCts?.Dispose();
+            _sessioCts = new CancellationTokenSource();
         }
 
         public void MostrarError(string missatge)
         {
-            if (string.IsNullOrWhiteSpace(missatge)) return;
-            ErrorSollicitat?.Invoke(missatge);
-
-            if (_screens != null && _screens.Actual != GameScreen.Access)
-                _screens.MostrarToast(missatge, error: true);
+            if (!string.IsNullOrWhiteSpace(missatge)) ErrorSollicitat?.Invoke(missatge);
         }
 
         public void MostrarAvis(string missatge)
         {
-            if (!string.IsNullOrWhiteSpace(missatge))
-                _screens?.MostrarToast(missatge, error: false);
+            if (!string.IsNullOrWhiteSpace(missatge)) AvisSollicitat?.Invoke(missatge);
+        }
+
+        private void OnErrorGlobal(string missatge)
+        {
+            // A la pantalla d'accés l'error surt en línia (#error-label), sense toast.
+            if (_screens != null && _screens.Actual != GameScreen.Access)
+                _screens.MostrarToast(missatge, error: true);
+        }
+
+        private void OnAvisGlobal(string missatge)
+        {
+            _screens?.MostrarToast(missatge, error: false);
         }
 
         private async Task ComprovarApiAsync()
@@ -598,15 +742,21 @@ namespace HowMuch.Managers
             try
             {
                 HealthDto salut = await _api.GetHealthAsync(_sessioCts.Token);
-                if (!_destruit && (salut == null || !salut.Ok))
-                    MostrarError("L'API no ha confirmat l'estat correcte.");
+                if (salut == null || !salut.Ok)
+                    MostrarError("L'API ha respost, però no ha confirmat l'estat correcte.");
             }
             catch (OperationCanceledException)
             {
+                // Sortida de l'aplicació.
+            }
+            catch (ApiException e)
+            {
+                MostrarError($"No s'ha pogut contactar amb l'API: {e.Message}");
+                Debug.LogWarning($"[API] comprovació inicial fallida: {e.Message}");
             }
             catch (Exception e)
             {
-                if (!_destruit) MostrarError($"No s'ha pogut contactar amb l'API: {e.Message}");
+                MostrarError($"No s'ha pogut contactar amb l'API: {e.Message}");
             }
         }
     }

@@ -144,28 +144,40 @@ responsiu per flex (les pantalles fan servir `max-width` de 420/540/740 px), com
 El client segueix una separació per capes a `Assets/Scripts/` perquè els controladors de pantalla no coneguin detalls d'HTTP ni de WebSocket:
 
 ```text
-Assets/Scripts/                    (13 scripts C# simplificats en 5 carpetes)
+Assets/Scripts/
 ├── Network/
 │   ├── NetworkConfig.cs      (ScriptableObject: Local vs Remot, http/https, ws/wss)
-│   ├── ApiClient.cs          (UnityWebRequest + Newtonsoft.Json + ApiException en un sol arxiu)
-│   └── WebSocketClient.cs    (NativeWebSocket, DispatchMessageQueue() a Update(), events C#)
+│   ├── HttpClient.cs         (UnityWebRequest asíncron, timeouts, cancel·lació i errors JSON)
+│   ├── ApiException.cs       (codi HTTP i cos d'error del backend)
+│   └── WebSocketClient.cs    (NativeWebSocket, DispatchMessageQueue() a Update(), sense duplicats)
 ├── Models/
-│   └── GameModels.cs         (tots els DTOs JSON del protocol HTTP i WebSocket)
+│   ├── RoomModels.cs         (CategoryDto, CreateRoomRequest/Response, RoomInfoDto, HealthDto, ServerErrorDto)
+│   ├── PlayerModels.cs       (PlayerDto, JoinedPayload, RoomStatePayload)
+│   ├── QuestionModels.cs     (QuestionDto, RoundStartedPayload, AnswerReceivedPayload, VoteProgressPayload)
+│   └── ResultModels.cs       (RoundResultRowDto, ClassificationRowDto, RoundResultsPayload, GameFinishPayload, NewGamePayload)
+├── Services/
+│   ├── GameApiService.cs     (REST: /categoria, /rooms, /rooms/:id, /participants/:id, /health)
+│   ├── GameSocketService.cs  (protocol WS: envia i emet esdeveniments tipats)
+│   └── SocketJoinException.cs
 ├── Managers/
 │   ├── GameState.cs          (única font de veritat de la sessió, sala, ronda i resultats)
-│   └── GameManager.cs        (orquestra ApiClient, WebSocketClient, GameState i navegació)
+│   └── GameManager.cs        (orquestra API/WS, reconnexió controlada i navegació per esdeveniments)
+├── Controllers/
+│   ├── ScreenController.cs   (Bind / Unbind / Render base sense fugues d'esdeveniments)
+│   ├── AccessController.cs   (AccessScreen.uxml)
+│   ├── LobbyController.cs    (LobbyScreen.uxml)
+│   ├── QuestionController.cs (QuestionScreen.uxml)
+│   └── ResultsController.cs  (ResultsScreen.uxml)
 ├── UI/
 │   ├── ScreenManager.cs      (UIDocument únic + xip de connexió + toasts globals)
-│   └── UiHelpers.cs          (UiTemplates + helpers Q<T>, format numèric, ordinals i FireAndForget)
-└── Controllers/
-    ├── ScreenController.cs   (Bind / Unbind / Render base sense fugues d'esdeveniments)
-    ├── AccessController.cs   (AccessScreen.uxml)
-    ├── LobbyController.cs    (LobbyScreen.uxml)
-    ├── QuestionController.cs (QuestionScreen.uxml)
-    └── ResultsController.cs  (ResultsScreen.uxml)
+│   ├── UiExtensions.cs       (helpers segurs per Q<T>, format numèric i ordinals)
+│   └── UiTemplates.cs        (referències a PlayerCard, PlayerCardHost, LeaderboardRow, ResultRow)
+└── Utils/
+    ├── ApiJson.cs            (Newtonsoft.Json configurat per arrays arrel i camps nullables)
+    └── AsyncUtil.cs          (FireAndForget segur per a callbacks d'UI Toolkit)
 ```
 
-### Funcionament HTTP (`ApiClient`)
+### Funcionament HTTP (`HttpClient` + `GameApiService`)
 
 - Utilitza `UnityWebRequest` amb `TaskCompletionSource<bool>` i `CancellationToken` (no bloqueja el fil principal).
 - Capçaleres `Accept: application/json` i `Content-Type: application/json; charset=utf-8`.
@@ -176,13 +188,13 @@ Assets/Scripts/                    (13 scripts C# simplificats en 5 carpetes)
   - `POST /api/rooms` (crea sala + partida + rondes + participant host, retorna `codi_partida` i `id_participant`)
   - `DELETE /api/participants/:id` (baixa al sortir de la sala; si el backend retorna `409` perquè ja ha respost una ronda o `404`, permet sortir igualment)
 
-### Funcionament WebSocket (`WebSocketClient` + `GameManager`)
+### Funcionament WebSocket (`WebSocketClient` + `GameSocketService`)
 
 - Empra `NativeWebSocket` (`WebSocketClient.Update()` executa `_socket.DispatchMessageQueue()` perquè els callbacks arribin al fil principal d'Unity i puguin actualitzar la UI directament).
 - Evita connexions duplicades (`IsOpen || IsConnecting` a la mateixa URL) i bloqueja enviaments si el socket no està obert.
 - Mai no escriu payloads sencers als logs (només direcció, tipus i codi de sala) per no exposar `id_participant`.
-- `GameManager` escolta directament `OnMessageReceived` (mateix patró que `stores/game.js` a Vue i `GameController` al projecte de xat) i processa `joined`, `ROOM_STATE`, `ROUND_STARTED`, `ANSWER_RECEIVED`, `VOTE_PROGRESS`, `ROUND_RESULTS`, `GAME_FINISH`, `NEW_GAME` i `ERROR`.
 - Missatges enviats pel client: `JOIN_ROOM`, `ready`, `START_ROUND`, `SUBMIT_ANSWER`, `NEW_GAME`.
+- Missatges processats del servidor: `joined`, `ROOM_STATE`, `ROUND_STARTED`, `ANSWER_RECEIVED`, `VOTE_PROGRESS`, `ROUND_RESULTS`, `GAME_FINISH`, `NEW_GAME`, `ERROR`.
 
 ---
 
@@ -242,9 +254,9 @@ Si crees una escena nova: afegeix un GameObject amb `UIDocument`, `WebSocketClie
 ## 12. Identificació d'errors de connexió
 
 - **Pantalla d'accés (`#error-label`)**: mostra en línia errors de validació local, connexió HTTP (`ApiException`: servidor caigut, timeout, `400` per poques preguntes) o errors de `JOIN_ROOM` (`ROOM_NOT_FOUND`, `GAME_STARTED`, `GAME_FINISHED`).
-- **Xip superior dret (`.connection-chip`)**: indica en temps real `CONNECTAT · CODI` o `DESCONNECTAT` durant la partida.
-- **Toast inferior (`.toast`)**: mostra avisos de desconnexió i errors en lobby/pregunta/resultats (`MUST_ROOM`, `ROUND_NOT_ACTIVE`, etc.).
-- **Consola d'Unity**: prefixos `[WS]`, `[UI]` i `[Game]` sense imprimir dades sensibles del payload.
+- **Xip superior dret (`.connection-chip`)**: indica en temps real `CONNECTAT · CODI`, `RECONNECTANT…` o `DESCONNECTAT` durant la partida.
+- **Toast inferior (`.toast`)**: mostra avisos de reconnexió (`1 s, 2 s, 4 s`) i errors en lobby/pregunta/resultats (`MUST_ROOM`, `ROUND_NOT_ACTIVE`, etc.).
+- **Consola d'Unity**: prefixos `[API]`, `[WS]`, `[UI]` i `[Game]` sense imprimir dades sensibles del payload.
 
 ---
 
@@ -252,8 +264,8 @@ Si crees una escena nova: afegeix un GameObject amb `UIDocument`, `WebSocketClie
 
 El backend actual (`game-service`) té aquestes limitacions documentades que el client respecta sense inventar funcionalitat:
 
-1. **Sales en memòria**: si `game-service` es reinicia, totes les sales desapareixen i cal tornar a crear o entrar en una sala nova.
-2. **Sense token privat de reconnexió**: `JOIN_ROOM` només identifica el jugador per `id_participant`, així que el client no assumeix reconnexió automàtica silenciosa si cau la sessió.
+1. **Sales en memòria**: si `game-service` es reinicia, totes les sales desapareixen (la reconnexió rebrà `ROOM_NOT_FOUND` i tornarà a `AccessScreen`).
+2. **Sense token privat de reconnexió**: `JOIN_ROOM` només identifica el jugador per `id_participant` (s'aprofita per als 3 reintents controlats de reconnexió, sense exposar-lo als logs).
 3. **Sense traspàs d'amfitrió**: si l'amfitrió abandona la sala definitivament, la sala no assigna un nou host i no es podran iniciar més rondes.
 4. **Sense tancament manual de ronda ni timeout**: una ronda només es tanca quan tots els jugadors connectats envien `SUBMIT_ANSWER`.
 5. **Sense camp d'imatge ni distància**: `ROUND_STARTED` no envia `imatge` (es mostra `SENSE IMATGE` a `#image-placeholder`) i `ROUND_RESULTS` no envia `distancia`.

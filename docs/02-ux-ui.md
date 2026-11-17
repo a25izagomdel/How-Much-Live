@@ -118,13 +118,12 @@ Regles:
 (cal obrir aquesta carpeta des de Unity Hub). L'escena és l'exemple de l'editor (URP 2D +
 Input System).
 
-**Client implementat (UXML/USS + C# simplificat)**: les quatre pantalles del client web estan
-replicades amb UI Toolkit a `Assets/UI/` i connectades als 13 scripts C# de `Assets/Scripts/`
-(`NetworkConfig`, `ApiClient`, `WebSocketClient` amb `NativeWebSocket`, `GameModels`, `GameState`,
-`GameManager`, `ScreenManager`, `UiHelpers` i els controladors per pantalla). L'escena
+**Client implementat (UXML/USS + C#)**: les quatre pantalles del client web estan replicades amb
+UI Toolkit a `Assets/UI/` i connectades als scripts C# de `Assets/Scripts/` (`NetworkConfig`,
+`HttpClient`, `WebSocketClient` amb `NativeWebSocket`, `GameApiService`, `GameSocketService`,
+`GameManager`, `GameState`, `ScreenManager` i els controladors per pantalla). L'escena
 `Assets/Scenes/SampleScene.unity` ja inclou el GameObject `GameApp` amb el `UIDocument` i tots
-els referents enllaçats. Detall complet i comparativa amb el projecte de xat a
-`docs/07-client-unity.md` i `Unity/My project/Assets/UI/README.md`.
+els referents enllaçats. Detall i taula de connexions a `Unity/My project/Assets/UI/README.md`.
 
 Estructura implementada:
 
@@ -137,13 +136,15 @@ Unity/My project/Assets/
 │   ├── Textures/               bg-gradient.png (radial #18283a → #0d1622)
 │   ├── NetworkConfig.asset     Local / Remot (HTTP i WS)
 │   └── README.md               guia d'ús, arquitectura i taula UXML → backend
-├── Scripts/                    ✅ implementat (13 arxius, pendent de provar en Play a Unity Hub)
-│   ├── Network/                NetworkConfig.cs, ApiClient.cs, WebSocketClient.cs
-│   ├── Models/                 GameModels.cs
+├── Scripts/                    ✅ implementat (pendent de provar en Play a Unity Hub)
+│   ├── Network/                NetworkConfig.cs, HttpClient.cs, ApiException.cs, WebSocketClient.cs
+│   ├── Models/                 RoomModels.cs, PlayerModels.cs, QuestionModels.cs, ResultModels.cs
+│   ├── Services/               GameApiService.cs, GameSocketService.cs, SocketJoinException.cs
 │   ├── Managers/               GameManager.cs, GameState.cs
 │   ├── Controllers/            ScreenController.cs, AccessController.cs, LobbyController.cs,
 │   │                           QuestionController.cs, ResultsController.cs
-│   └── UI/                     ScreenManager.cs, UiHelpers.cs
+│   ├── UI/                     ScreenManager.cs, UiExtensions.cs, UiTemplates.cs
+│   └── Utils/                  ApiJson.cs, AsyncUtil.cs
 └── Scenes/                     ✅ SampleScene.unity amb GameApp (UIDocument + GameManager + WebSocketClient)
 ```
 
@@ -164,13 +165,13 @@ dibuixa amb un fill de 1 px (vegeu la taula de diferències a `Assets/UI/README.
 
 Comunicació implementada:
 
-- `ApiClient` fa servir `UnityWebRequest` i `Newtonsoft.Json` per `GET /api/health`, `GET /api/categoria`,
-  `POST /api/rooms` i `DELETE /api/participants/:id`, traduint errors a `ApiException`.
-- `WebSocketClient` encapsula `NativeWebSocket` (`DispatchMessageQueue()` a `Update()`) i exposa
-  events (`OnMessageReceived`, `OnConnectionStateChanged`, `OnDisconnected`, `OnError`).
-- `GameManager` processa els missatges WebSocket en un sol lloc (`joined`, `ROOM_STATE`,
-  `ROUND_STARTED`, `ANSWER_RECEIVED`, `VOTE_PROGRESS`, `ROUND_RESULTS`, `GAME_FINISH`, `NEW_GAME`,
-  `ERROR`), actualitza `GameState` i canvia de pantalla amb `ScreenManager`.
+- `HttpClient` + `GameApiService` fan servir `UnityWebRequest` per `GET /api/health`, `GET /api/categoria`,
+  `POST /api/rooms`, `GET /api/rooms/:codi` i `DELETE /api/participants/:id`; parsegen JSON amb `Newtonsoft.Json`
+  (`ApiJson`) i tradueixen errors a `ApiException`.
+- `WebSocketClient` encapsula `NativeWebSocket` (`DispatchMessageQueue()` a `Update()`), i `GameSocketService`
+  emet esdeveniments tipats (`Joined`, `RoomState`, `RoundStarted`, `AnswerReceived`, `VoteProgress`,
+  `RoundResults`, `GameFinished`, `NewGame`, `ServerError`, `ConnectionChanged`, `Disconnected`).
+- `GameManager` centralitza `GameState`, la navegació de `ScreenManager` i fins a 3 reintents controlats de reconnexió.
 
 Animacions previstes: transició d'opacitat i desplaçament entre pantalles, comptador animat de
 punts i barres que creixen en mostrar els resultats.

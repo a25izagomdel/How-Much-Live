@@ -4,6 +4,7 @@ using System.Threading.Tasks;
 using HowMuch.Managers;
 using HowMuch.Models;
 using HowMuch.UI;
+using HowMuch.Utils;
 using UnityEngine.UIElements;
 
 namespace HowMuch.Controllers
@@ -83,7 +84,7 @@ namespace HowMuch.Controllers
             OcultarError();
             MostrarPanell(Panell.Menu);
 
-            UiHelpers.FireAndForget(CarregarCategoriesAsync());
+            AsyncUtil.FireAndForget(CarregarCategoriesAsync());
         }
 
         protected override void OnUnbind()
@@ -248,7 +249,7 @@ namespace HowMuch.Controllers
 
         private void OnCrear()
         {
-            UiHelpers.FireAndForget(CrearAsync());
+            AsyncUtil.FireAndForget(CrearAsync());
         }
 
         private async Task CrearAsync()
@@ -299,7 +300,7 @@ namespace HowMuch.Controllers
 
         private void OnEntrar()
         {
-            UiHelpers.FireAndForget(EntrarAsync());
+            AsyncUtil.FireAndForget(EntrarAsync());
         }
 
         private async Task EntrarAsync()

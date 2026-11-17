@@ -2,6 +2,7 @@ using System.Threading.Tasks;
 using HowMuch.Managers;
 using HowMuch.Models;
 using HowMuch.UI;
+using HowMuch.Utils;
 using UnityEngine;
 using UnityEngine.UIElements;
 
@@ -109,9 +110,9 @@ namespace HowMuch.Controllers
             _answerSlider.SetValueWithoutNotify(valorInicial);
             _answerSlider.SetEnabled(!State.RespostaBloquejada && State.Connectat);
 
-            _answerValue.SetText(UiHelpers.FormatNombre(valorInicial));
-            _sliderMin.SetText($"{UiHelpers.FormatNombre(minim)} {pregunta.Unitat}");
-            _sliderMax.SetText($"{UiHelpers.FormatNombre(maxim)} {pregunta.Unitat}");
+            _answerValue.SetText(UiExtensions.FormatNombre(valorInicial));
+            _sliderMin.SetText($"{UiExtensions.FormatNombre(minim)} {pregunta.Unitat}");
+            _sliderMax.SetText($"{UiExtensions.FormatNombre(maxim)} {pregunta.Unitat}");
 
             // Sense camp d'imatge al protocol: es manté l'ajuda visual de l'UXML.
             _questionImage.SetVisible(false);
@@ -152,12 +153,12 @@ namespace HowMuch.Controllers
 
         private void OnSliderChanged(ChangeEvent<int> evt)
         {
-            _answerValue.SetText(UiHelpers.FormatNombre(evt.newValue));
+            _answerValue.SetText(UiExtensions.FormatNombre(evt.newValue));
         }
 
         private void OnRespondre()
         {
-            UiHelpers.FireAndForget(EnviarRespostaAsync());
+            AsyncUtil.FireAndForget(EnviarRespostaAsync());
         }
 
         private async Task EnviarRespostaAsync()
