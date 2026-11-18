@@ -83,6 +83,27 @@ watch(
 
 <template>
   <div class="pantalla">
+    <!-- Confeti cuando el jugador gana la ronda (posición 1) -->
+    <div
+      v-if="!game.partidaFinalizada && game.resultadosRonda?.results?.some(r => r.posicio === 1 && ((r.id_participant != null && r.id_participant === game.partida.id_participant) || (r.playerId && r.playerId === game.partida.playerId)))"
+      :key="game.resultadosRonda.id_ronda"
+      class="confetti"
+      aria-hidden="true"
+    >
+      <div class="confetti__piece"></div>
+      <div class="confetti__piece"></div>
+      <div class="confetti__piece"></div>
+      <div class="confetti__piece"></div>
+      <div class="confetti__piece"></div>
+      <div class="confetti__piece"></div>
+      <div class="confetti__piece"></div>
+      <div class="confetti__piece"></div>
+      <div class="confetti__piece"></div>
+      <div class="confetti__piece"></div>
+      <div class="confetti__piece"></div>
+      <div class="confetti__piece"></div>
+    </div>
+
     <div class="caixa-codi">
       {{ game.partida.codi_partida || 'XXXXX' }}
     </div>
