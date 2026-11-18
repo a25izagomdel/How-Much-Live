@@ -5,8 +5,16 @@ const API = process.env.API_BASE_TEST || 'http://localhost:8080';
 const MANAGER = 'http://127.0.0.1:4000';
 const MANAGER_VIA_NGINX = process.env.MANAGER_VIA_NGINX || 'http://localhost:8080/manager';
 const WS_URL = process.env.WS_URL_TEST || 'ws://localhost:8080/ws';
+const { verificarOrigen } = require('../src/websockets');
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+const verificar = (origin, host) => new Promise((resolve) => {
+  verificarOrigen(
+    { origin, req: { headers: { host } } },
+    (ok, status) => resolve({ ok, status })
+  );
+});
 
 const results = [];
 
@@ -21,8 +29,8 @@ async function test(name, fn) {
   }
 }
 
-async function http(method, url, body) {
-  const options = { method, headers: {} };
+async function http(method, url, body, extraHeaders = {}) {
+  const options = { method, headers: { ...extraHeaders } };
   if (body !== undefined) {
     options.headers['Content-Type'] = 'application/json';
     options.body = JSON.stringify(body);
@@ -810,6 +818,194 @@ async function main() {
       host.close();
       player.close();
     }
+  });
+
+  console.log('\n=== AMPLIACIÓN B01/B02/B04 ===\n');
+
+  await test('POST /api/participants no devuelve token', async () => {
+    const sala = await crearSala('rest-no-token', 1);
+
+    const res = await http('POST', `${API}/api/participants`, {
+      nom: 'jugador-rest',
+      codi_partida: sala.codi_partida
+    });
+
+    assert.equal(res.status, 201);
+    assert.equal(res.body.token, undefined);
+    assert.equal(res.body.rejoin_token, undefined);
+    assert.equal(res.body.nom, 'jugador-rest');
+  });
+
+  await test('POST /api/participants con partida iniciada → 409', async () => {
+    const sala = await crearSala('rest-started', 1);
+    const host = new Client('rest-started-host');
+
+    try {
+      await host.connect();
+      await joinRoom(host, sala, 'rest-started-host', sala.id_participant, sala.token);
+      host.send({ type: 'START_ROUND' });
+      await host.waitFor('ROUND_STARTED');
+
+      const res = await http('POST', `${API}/api/participants`, {
+        nom: 'tardio',
+        codi_partida: sala.codi_partida
+      });
+      assert.equal(res.status, 409);
+    } finally {
+      host.close();
+    }
+  });
+
+  await test('PATCH/DELETE de participante exigen x-rejoin-token', async () => {
+    const salaA = await crearSala('token-protect-a', 1);
+    const salaB = await crearSala('token-protect-b', 1);
+    const url = `${API}/api/participants/${salaA.id_participant}`;
+
+    const patchSin = await http('PATCH', url, { nom: 'cambio' });
+    assert.equal(patchSin.status, 403);
+
+    const deleteSin = await http('DELETE', url);
+    assert.equal(deleteSin.status, 403);
+
+    const patchAjeno = await http('PATCH', url, { nom: 'cambio' }, {
+      'x-rejoin-token': salaB.token
+    });
+    assert.equal(patchAjeno.status, 404);
+
+    const deleteAjeno = await http('DELETE', url, undefined, {
+      'x-rejoin-token': salaB.token
+    });
+    assert.equal(deleteAjeno.status, 404);
+  });
+
+  await test('CLOSE_ROUND: solo el host puede cerrar y emite ROUND_RESULTS', async () => {
+    const sala = await crearSala('close-round', 2);
+    const host = new Client('close-host');
+    const player = new Client('close-player');
+
+    try {
+      await host.connect();
+      await player.connect();
+
+      await joinRoom(host, sala, 'close-host', sala.id_participant, sala.token);
+      await joinRoom(player, sala, 'close-player');
+
+      player.send({ type: 'START_ROUND' });
+      await player.waitFor('ERROR', (m) => m.payload.code === 'NOT_HOST');
+
+      player.send({ type: 'CLOSE_ROUND' });
+      await player.waitFor('ERROR', (m) => m.payload.code === 'NOT_HOST');
+
+      host.send({ type: 'START_ROUND' });
+      await host.waitFor('ROUND_STARTED');
+      await player.waitFor('ROUND_STARTED');
+
+      // Nadie responde: es el propio host quien cierra la ronda manualmente.
+      host.send({ type: 'CLOSE_ROUND' });
+
+      const resultadosHost = await host.waitFor('ROUND_RESULTS');
+      const resultadosPlayer = await player.waitFor('ROUND_RESULTS');
+      assert.equal(resultadosHost.payload.results.length, 2);
+      assert.equal(resultadosHost.payload.id_ronda, resultadosPlayer.payload.id_ronda);
+    } finally {
+      host.close();
+      player.close();
+    }
+  });
+
+  await test('WS: ruta distinta i Origen no permès → rechazo', async () => {
+    const hostServidor = new URL(WS_URL).host;
+    const nodeEnvAnterior = process.env.NODE_ENV;
+    const originsAnterior = process.env.WS_ALLOWED_ORIGINS;
+    delete process.env.WS_ALLOWED_ORIGINS;
+
+    try {
+      // Clients natius i tests: sense Origin.
+      assert.deepEqual(await verificar(undefined, hostServidor), { ok: true, status: undefined });
+      // Vue: mateix hostname que la petició.
+      assert.deepEqual(
+        await verificar(`http://${hostServidor}`, hostServidor),
+        { ok: true, status: undefined }
+      );
+      // Origen aliè sempre es rebutja.
+      assert.deepEqual(
+        await verificar('https://evil.example', hostServidor),
+        { ok: false, status: 403 }
+      );
+
+      const loopback = [
+        'http://localhost:5173',
+        'http://127.0.0.1:5173',
+        'http://[::1]:5173'
+      ];
+      const hostProduccio = 'grup2howmuch.dam.inspedralbes.cat';
+
+      process.env.NODE_ENV = 'development';
+      for (const origin of loopback) {
+        assert.deepEqual(await verificar(origin, hostProduccio), { ok: true, status: undefined });
+      }
+
+      process.env.NODE_ENV = 'production';
+      for (const origin of loopback) {
+        assert.deepEqual(await verificar(origin, hostProduccio), { ok: false, status: 403 });
+      }
+
+      // L'allowlist explícita continua podent obrir un origen en producció.
+      process.env.WS_ALLOWED_ORIGINS = 'http://localhost:5173';
+      assert.deepEqual(
+        await verificar('http://localhost:5173', hostProduccio),
+        { ok: true, status: undefined }
+      );
+    } finally {
+      if (nodeEnvAnterior === undefined) delete process.env.NODE_ENV;
+      else process.env.NODE_ENV = nodeEnvAnterior;
+      if (originsAnterior === undefined) delete process.env.WS_ALLOWED_ORIGINS;
+      else process.env.WS_ALLOWED_ORIGINS = originsAnterior;
+    }
+
+    const base = WS_URL.replace(/\/ws\/?$/, '');
+
+    await new Promise((resolve, reject) => {
+      const ws = new WebSocket(`${base}/ruta-inexistent`);
+      let resuelto = false;
+      let temporizador = null;
+
+      const ok = () => {
+        if (!resuelto) {
+          resuelto = true;
+          clearTimeout(temporizador);
+          resolve();
+        }
+      };
+      const fallo = (err) => {
+        if (!resuelto) {
+          resuelto = true;
+          clearTimeout(temporizador);
+          reject(err);
+        }
+      };
+
+      ws.on('open', () => {
+        ws.close();
+        fallo(new Error('la conexión a otra ruta fue aceptada'));
+      });
+      ws.on('unexpected-response', (req, response) => {
+        response.resume();
+        ws.terminate();
+        // Cualquier respuesta que no sea 101 (incluido el HTML de un proxy)
+        // significa que el upgrade a WS fue rechazado.
+        ok();
+      });
+      // Algunos proxies cierran el socket sin enviar respuesta HTTP.
+      ws.on('error', () => ok());
+      // El servidor de desarrollo de Vite deja la conexión abierta sin
+      // responder en rutas desconocidas: sin 101 no hubo upgrade, así que
+      // también cuenta como rechazo. Sin este límite la suite se cuelga.
+      temporizador = setTimeout(() => {
+        ws.terminate();
+        ok();
+      }, 3000);
+    });
   });
 
   console.log('\n=== RESULTADOS ===\n');
