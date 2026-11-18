@@ -78,7 +78,8 @@ Llegenda: ✅ complert · 🟡 parcial · ❌ absent.
    l'host original reentri amb el seu token i conservi el rol. Passat el marge, el rol passa al
    primer connectat i la sala deixa d'estar bloquejada. La prova automatitzada cobreix el F5
    dins del marge; el traspàs complet als 60 s es verifica manualment.
-9. **Sense migracions automàtiques ni proves al CI.** El desplegament fa `git pull`, aplica només
+9. **Sense migracions automàtiques ni proves al CI.** El desplegament configura el
+   `sparse-checkout` (exclou `Unity/` del working tree del servidor), fa `git pull`, aplica només
    la migració de `scripts/db-compat.sh` i `docker compose up -d --build`. Les 33 proves s'han de
    llançar a mà.
 
