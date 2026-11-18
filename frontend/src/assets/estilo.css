@@ -12,6 +12,11 @@
   font-family: var(--font-sans);
 }
 
+.v-main {
+  position: relative;
+  z-index: 1;
+}
+
 /* ==========================================================================
    Layout general de pantallas
    ========================================================================== */
@@ -21,13 +26,14 @@
 .pantalla {
   min-height: 100vh;
   width: 100%;
-  background: radial-gradient(circle at 50% 25%, var(--color-bg-elevated) 0%, var(--color-bg) 100%);
+  background: transparent;
   display: flex;
   flex-direction: column;
   justify-content: center;
   align-items: center;
   gap: var(--space-5);
   position: relative;
+  z-index: 1;
   padding: var(--space-6) var(--space-4);
 }
 
@@ -628,5 +634,455 @@
 
   .contador-ronda {
     position: static;
+  }
+}
+
+/* ==========================================================================
+   Fondo espacial animado (estilo espacial sutil para no dificultar lectura)
+   ========================================================================== */
+.game-background {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  overflow: hidden;
+  background:
+    radial-gradient(circle at 18% 22%, rgba(92, 54, 158, 0.28) 0%, transparent 48%),
+    radial-gradient(circle at 82% 76%, rgba(30, 86, 150, 0.26) 0%, transparent 50%),
+    linear-gradient(155deg, #04060e 0%, #0b132b 42%, #191036 76%, #050711 100%);
+}
+
+/* --------------------------------------------------------------------------
+   1. Estrellas parpadeantes
+   -------------------------------------------------------------------------- */
+.stars,
+.falling-stars {
+  position: absolute;
+  inset: 0;
+}
+
+.star {
+  position: absolute;
+  border-radius: 50%;
+  background-color: #ffffff;
+  box-shadow: 0 0 6px rgba(255, 255, 255, 0.65);
+  opacity: 0.25;
+  animation: starTwinkle 10s ease-in-out infinite;
+}
+
+.star--sm {
+  width: 2px;
+  height: 2px;
+}
+
+.star--md {
+  width: 3px;
+  height: 3px;
+}
+
+.star--lg {
+  width: 4px;
+  height: 4px;
+  box-shadow: 0 0 10px rgba(216, 232, 255, 0.85);
+}
+
+.star:nth-child(1)  { top: 8%;  left: 10%; animation-duration: 8.5s;  animation-delay: -1s; }
+.star:nth-child(2)  { top: 14%; left: 32%; animation-duration: 11s;   animation-delay: -4s; }
+.star:nth-child(3)  { top: 9%;  left: 62%; animation-duration: 9.2s;  animation-delay: -2s; }
+.star:nth-child(4)  { top: 16%; left: 84%; animation-duration: 13s;   animation-delay: -6s; }
+.star:nth-child(5)  { top: 28%; left: 18%; animation-duration: 10s;   animation-delay: -5s; }
+.star:nth-child(6)  { top: 24%; left: 48%; animation-duration: 12s;   animation-delay: -3s; }
+.star:nth-child(7)  { top: 32%; left: 74%; animation-duration: 9.5s;  animation-delay: -7s; }
+.star:nth-child(8)  { top: 38%; left: 91%; animation-duration: 14s;   animation-delay: -2.5s; }
+.star:nth-child(9)  { top: 49%; left: 7%;  animation-duration: 11.5s; animation-delay: -8s; }
+.star:nth-child(10) { top: 56%; left: 29%; animation-duration: 8.8s;  animation-delay: -4.5s; }
+.star:nth-child(11) { top: 52%; left: 66%; animation-duration: 13.5s; animation-delay: -1.5s; }
+.star:nth-child(12) { top: 63%; left: 87%; animation-duration: 10.5s; animation-delay: -6.5s; }
+.star:nth-child(13) { top: 74%; left: 14%; animation-duration: 12.5s; animation-delay: -3.5s; }
+.star:nth-child(14) { top: 81%; left: 42%; animation-duration: 9s;    animation-delay: -5.5s; }
+.star:nth-child(15) { top: 77%; left: 71%; animation-duration: 14.5s; animation-delay: -9s; }
+.star:nth-child(16) { top: 88%; left: 90%; animation-duration: 11s;   animation-delay: -7.5s; }
+
+@keyframes starTwinkle {
+  0%, 100% {
+    opacity: 0.2;
+    transform: scale(0.8);
+  }
+  50% {
+    opacity: 0.95;
+    transform: scale(1.25);
+  }
+}
+
+/* --------------------------------------------------------------------------
+   2. Estrellas cayendo lentamente en bucle
+   -------------------------------------------------------------------------- */
+.falling-star {
+  position: absolute;
+  top: 0;
+  border-radius: 50%;
+  background-color: #e6f2ff;
+  box-shadow: 0 0 8px rgba(190, 225, 255, 0.75);
+  opacity: 0;
+  will-change: transform, opacity;
+  animation: starFall 18s linear infinite;
+}
+
+.falling-star::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  bottom: 100%;
+  width: 1px;
+  height: 26px;
+  transform: translateX(-50%);
+  background: linear-gradient(to top, rgba(230, 242, 255, 0.55), transparent);
+}
+
+.falling-star--sm {
+  width: 2px;
+  height: 2px;
+}
+
+.falling-star--md {
+  width: 3px;
+  height: 3px;
+}
+
+.falling-star--lg {
+  width: 4px;
+  height: 4px;
+}
+
+.falling-star:nth-child(1) { left: 12%; animation-duration: 18s; animation-delay: -3s; }
+.falling-star:nth-child(2) { left: 28%; animation-duration: 24s; animation-delay: -11s; }
+.falling-star:nth-child(3) { left: 47%; animation-duration: 15s; animation-delay: -6s; }
+.falling-star:nth-child(4) { left: 65%; animation-duration: 27s; animation-delay: -18s; }
+.falling-star:nth-child(5) { left: 81%; animation-duration: 20s; animation-delay: -9s; }
+.falling-star:nth-child(6) { left: 93%; animation-duration: 22s; animation-delay: -14s; }
+
+@keyframes starFall {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, -10vh, 0);
+  }
+  12% {
+    opacity: 0.72;
+  }
+  85% {
+    opacity: 0.6;
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(28px, 112vh, 0);
+  }
+}
+
+/* --------------------------------------------------------------------------
+   3. Planetas grandes flotando muy despacio
+   -------------------------------------------------------------------------- */
+.planet {
+  position: absolute;
+  border-radius: 50%;
+  will-change: transform;
+}
+
+.planet--one {
+  top: 7%;
+  right: -3%;
+  width: clamp(120px, 17vw, 220px);
+  height: clamp(120px, 17vw, 220px);
+  background: radial-gradient(circle at 30% 30%, #f5b971 0%, #c85a53 54%, #3d1645 100%);
+  box-shadow: 0 0 48px rgba(245, 185, 113, 0.14);
+  opacity: 0.42;
+  animation: planetFloatOne 24s ease-in-out infinite;
+}
+
+.planet--two {
+  bottom: 6%;
+  left: -3%;
+  width: clamp(105px, 14vw, 185px);
+  height: clamp(105px, 14vw, 185px);
+  background: radial-gradient(circle at 35% 28%, #8be9f5 0%, #2a6f97 56%, #0c1b36 100%);
+  box-shadow: 0 0 44px rgba(139, 233, 245, 0.14);
+  opacity: 0.45;
+  animation: planetFloatTwo 28s ease-in-out infinite;
+}
+
+/* Anillo sutil en el segundo planeta */
+.planet--two::after {
+  content: '';
+  position: absolute;
+  top: 34%;
+  left: -22%;
+  width: 144%;
+  height: 32%;
+  border-radius: 50%;
+  border: 2px solid rgba(139, 233, 245, 0.28);
+  transform: rotate(-16deg);
+}
+
+.planet--three {
+  top: 22%;
+  left: 9%;
+  width: clamp(60px, 8vw, 100px);
+  height: clamp(60px, 8vw, 100px);
+  background: radial-gradient(circle at 32% 32%, #d8b4fe 0%, #6d3fb5 58%, #1e103b 100%);
+  box-shadow: 0 0 30px rgba(167, 139, 250, 0.14);
+  opacity: 0.3;
+  animation: planetFloatThree 21s ease-in-out infinite;
+}
+
+@keyframes planetFloatOne {
+  0%, 100% {
+    transform: translate3d(0, 0, 0);
+  }
+  50% {
+    transform: translate3d(-16px, 18px, 0);
+  }
+}
+
+@keyframes planetFloatTwo {
+  0%, 100% {
+    transform: translate3d(0, 0, 0);
+  }
+  50% {
+    transform: translate3d(18px, -14px, 0);
+  }
+}
+
+@keyframes planetFloatThree {
+  0%, 100% {
+    transform: translate3d(0, 0, 0);
+  }
+  50% {
+    transform: translate3d(10px, 14px, 0);
+  }
+}
+
+/* --------------------------------------------------------------------------
+   4. Naves espaciales cruzando la pantalla de vez en cuando
+   -------------------------------------------------------------------------- */
+.spaceship {
+  position: absolute;
+  left: 0;
+  opacity: 0;
+  will-change: transform, opacity;
+}
+
+.spaceship__svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.spaceship--one {
+  top: 20%;
+  width: 74px;
+  height: 37px;
+  animation: spaceshipCrossRight 26s linear infinite;
+  animation-delay: -14s;
+}
+
+.spaceship--two {
+  top: 72%;
+  width: 56px;
+  height: 28px;
+  animation: spaceshipCrossLeft 30s linear infinite;
+  animation-delay: -4s;
+}
+
+@keyframes spaceshipCrossRight {
+  0%, 62% {
+    opacity: 0;
+    transform: translate3d(-15vw, 0, 0) rotate(3deg);
+  }
+  67% {
+    opacity: 0.7;
+  }
+  94% {
+    opacity: 0.7;
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(115vw, -6vh, 0) rotate(3deg);
+  }
+}
+
+@keyframes spaceshipCrossLeft {
+  0%, 65% {
+    opacity: 0;
+    transform: translate3d(115vw, 0, 0) scaleX(-1) rotate(3deg);
+  }
+  70% {
+    opacity: 0.58;
+  }
+  94% {
+    opacity: 0.58;
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(-15vw, 5vh, 0) scaleX(-1) rotate(3deg);
+  }
+}
+
+/* --------------------------------------------------------------------------
+   5. Animación suave de entrada para la tarjeta de pregunta
+   -------------------------------------------------------------------------- */
+.question-card {
+  position: relative;
+}
+
+.question-card--enter {
+  animation: questionCardEnter 0.55s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes questionCardEnter {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 18px, 0) scale(0.985);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+/* --------------------------------------------------------------------------
+   6. Confeti simple al acertar (clases CSS listas para activar en ResultsView)
+   -------------------------------------------------------------------------- */
+.confetti {
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+.confetti__piece {
+  position: absolute;
+  top: 0;
+  width: 10px;
+  height: 16px;
+  border-radius: 3px;
+  opacity: 0;
+  animation: confettiDrop 3s cubic-bezier(0.2, 0.7, 0.3, 1) forwards;
+}
+
+.confetti__piece:nth-child(even) {
+  animation-name: confettiDropAlt;
+}
+
+.confetti__piece:nth-child(5n + 1) { background-color: #ffd166; }
+.confetti__piece:nth-child(5n + 2) { background-color: #38bdf8; }
+.confetti__piece:nth-child(5n + 3) { background-color: #f472b6; }
+.confetti__piece:nth-child(5n + 4) { background-color: #34d399; }
+.confetti__piece:nth-child(5n + 5) { background-color: #a78bfa; }
+
+.confetti__piece:nth-child(1)  { left: 8%;  animation-delay: 0s; }
+.confetti__piece:nth-child(2)  { left: 16%; animation-delay: 0.12s; }
+.confetti__piece:nth-child(3)  { left: 24%; animation-delay: 0.05s; }
+.confetti__piece:nth-child(4)  { left: 32%; animation-delay: 0.2s; }
+.confetti__piece:nth-child(5)  { left: 41%; animation-delay: 0.08s; }
+.confetti__piece:nth-child(6)  { left: 49%; animation-delay: 0.25s; }
+.confetti__piece:nth-child(7)  { left: 58%; animation-delay: 0.03s; }
+.confetti__piece:nth-child(8)  { left: 66%; animation-delay: 0.18s; }
+.confetti__piece:nth-child(9)  { left: 74%; animation-delay: 0.1s; }
+.confetti__piece:nth-child(10) { left: 82%; animation-delay: 0.28s; }
+.confetti__piece:nth-child(11) { left: 89%; animation-delay: 0.15s; }
+.confetti__piece:nth-child(12) { left: 94%; animation-delay: 0.06s; }
+
+@keyframes confettiDrop {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, -10vh, 0) rotate(0deg);
+  }
+  15% {
+    opacity: 1;
+  }
+  80% {
+    opacity: 0.9;
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(24px, 105vh, 0) rotate(540deg);
+  }
+}
+
+@keyframes confettiDropAlt {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, -10vh, 0) rotate(0deg);
+  }
+  15% {
+    opacity: 1;
+  }
+  80% {
+    opacity: 0.9;
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(-26px, 105vh, 0) rotate(-480deg);
+  }
+}
+
+/* --------------------------------------------------------------------------
+   Responsive del fondo espacial
+   -------------------------------------------------------------------------- */
+@media (max-width: 768px) {
+  .planet--one {
+    top: 4%;
+    right: -10%;
+  }
+
+  .planet--two {
+    bottom: 4%;
+    left: -10%;
+  }
+
+  .planet--three {
+    top: 16%;
+    left: 6%;
+  }
+
+  .spaceship--one {
+    width: 56px;
+    height: 28px;
+  }
+
+  .spaceship--two {
+    width: 44px;
+    height: 22px;
+  }
+
+  .falling-star:nth-child(n + 5) {
+    display: none;
+  }
+}
+
+/* --------------------------------------------------------------------------
+   Accesibilidad: reduce o desactiva animaciones si el usuario lo prefiere
+   -------------------------------------------------------------------------- */
+@media (prefers-reduced-motion: reduce) {
+  .star {
+    animation: none;
+    opacity: 0.55;
+  }
+
+  .falling-star,
+  .spaceship,
+  .confetti__piece {
+    animation: none;
+    opacity: 0;
+  }
+
+  .planet {
+    animation: none;
+  }
+
+  .question-card--enter {
+    animation: none;
+    opacity: 1;
+    transform: none;
   }
 }
