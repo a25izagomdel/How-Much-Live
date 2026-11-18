@@ -28,6 +28,7 @@ namespace HowMuch.Controllers
         private Label _sliderMax;
         private SliderInt _answerSlider;
         private Button _btnAnswer;
+        private Button _btnCloseRound;
         private ProgressBar _voteProgress;
 
         private int _idPreguntaMostrada = -1;
@@ -50,10 +51,12 @@ namespace HowMuch.Controllers
             _sliderMax = Root.Find<Label>("slider-max");
             _answerSlider = Root.Find<SliderInt>("answer-slider");
             _btnAnswer = Root.Find<Button>("btn-answer");
+            _btnCloseRound = Root.Find<Button>("btn-close-round");
             _voteProgress = Root.Find<ProgressBar>("vote-progress");
 
             if (_answerSlider != null) _answerSlider.RegisterValueChangedCallback(OnSliderChanged);
             if (_btnAnswer != null) _btnAnswer.clicked += OnRespondre;
+            if (_btnCloseRound != null) _btnCloseRound.clicked += OnTancarRonda;
 
             // En reconstruir la pantalla (reconnexió) cal tornar a inicialitzar el
             // slider encara que la ronda sigui la mateixa.
@@ -65,6 +68,7 @@ namespace HowMuch.Controllers
         {
             if (_answerSlider != null) _answerSlider.UnregisterValueChangedCallback(OnSliderChanged);
             if (_btnAnswer != null) _btnAnswer.clicked -= OnRespondre;
+            if (_btnCloseRound != null) _btnCloseRound.clicked -= OnTancarRonda;
         }
 
         protected override void Render()
@@ -91,6 +95,7 @@ namespace HowMuch.Controllers
 
             ActualitzarProgress();
             ActualitzarBoto();
+            ActualitzarBotoTancar();
         }
 
         private void InicialitzarPregunta(QuestionDto pregunta)
@@ -154,6 +159,26 @@ namespace HowMuch.Controllers
                 _answerSlider.SetEnabled(!bloquejat && State.Connectat);
         }
 
+        /// <summary>
+        /// El tancament manual és una acció d'amfitrió i només té sentit mentre
+        /// hi hagi una ronda oberta (encara no hi hagi resultats ni final).
+        /// El servidor torna `NOT_HOST` / `ROUND_NOT_ACTIVE` si l'estat canvia.
+        /// </summary>
+        private void ActualitzarBotoTancar()
+        {
+            if (_btnCloseRound == null) return;
+
+            bool rondaActiva = State.PreguntaActual != null
+                && State.ResultatsRonda == null
+                && !State.PartidaFinalitzada
+                && State.EstatPartida != "esperant"
+                && State.EstatPartida != "acabada";
+
+            bool mostrar = State.EsHost && rondaActiva;
+            _btnCloseRound.SetVisible(mostrar);
+            _btnCloseRound.SetEnabled(mostrar && State.Connectat);
+        }
+
         private void OnSliderChanged(ChangeEvent<int> evt)
         {
             _answerValue.SetText(UiExtensions.FormatNombre(evt.newValue));
@@ -162,6 +187,11 @@ namespace HowMuch.Controllers
         private void OnRespondre()
         {
             AsyncUtil.FireAndForget(EnviarRespostaAsync());
+        }
+
+        private void OnTancarRonda()
+        {
+            AsyncUtil.FireAndForget(Game.TancarRondaAsync());
         }
 
         private async Task EnviarRespostaAsync()

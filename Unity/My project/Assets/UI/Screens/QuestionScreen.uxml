@@ -12,6 +12,7 @@
   #slider-min / #slider-max   extrems del rang
   #answer-slider    SliderInt que s'ha de configurar amb low-value/high-value
   #btn-answer       RESPONDRE (es desactiva després d'enviar)
+  #btn-close-round  TANCAR RONDA (només host, ronda activa; ocult per defecte)
   #vote-progress    barra opcional de progrés de votació (oculta per defecte)
 -->
 <ui:UXML xmlns:ui="UnityEngine.UIElements" editor-extension-mode="False">
@@ -55,7 +56,9 @@
                             <ui:Label name="slider-max" text="100.000 hab." class="slider-max" />
                         </ui:VisualElement>
 
-                        <ui:Button name="btn-answer" text="RESPONDRE" class="btn btn--answer" />
+                <ui:Button name="btn-answer" text="RESPONDRE" class="btn btn--answer" />
+
+                <ui:Button name="btn-close-round" text="TANCAR RONDA" class="btn btn--outline" style="display: none;" />
 
                         <ui:ProgressBar name="vote-progress" class="vote-progress" value="0" title="" style="display: none;" />
                     </ui:VisualElement>
