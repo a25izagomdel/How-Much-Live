@@ -112,10 +112,14 @@ export const useGameStore = defineStore('game', () => {
 
 const salirSala = async () => {
   const idParticipant = partida.value.id_participant
-  if (idParticipant) {
+  const token = partida.value.rejoin_token
+  // DELETE exigeix el token privat de la sessió. Si no el tenim, una petició
+  // sense la capçalera només donaria un error; netegem l'estat igualment.
+  if (idParticipant && token) {
     try {
       const response = await fetch(`${API_BASE}/participants/${idParticipant}`, {
-        method: 'DELETE'
+        method: 'DELETE',
+        headers: { 'x-rejoin-token': token }
       })
       if (!response.ok) {
         console.error('Error HTTP al eliminar participant:', response.status)
@@ -267,6 +271,9 @@ const salirSala = async () => {
           partida.value.role = jo.role
           partida.value.punts = jo.punts ?? partida.value.punts
           partida.value.listo = jo.listo ?? partida.value.listo
+          // Manté coherent el bloqueig de resposta després d'un F5 o d'una
+          // reconnexió: el servidor ja envia aquest estat a `ROOM_STATE`.
+          partida.value.jaHaRespost = jo.haRespost ?? partida.value.jaHaRespost
         }
       } 
       else if (msg.type === 'ROUND_STARTED') {
@@ -359,6 +366,15 @@ const iniciarPartida = () => {
         type: 'START_ROUND'
     }));
 }
+// Tanca la ronda oberta sense esperar que tothom hagi respost. Només
+// l'amfitrió pot fer-ho; el servidor respon NOT_HOST si no ho és.
+const cerrarRonda = () => {
+  if (!socket || socket.readyState !== WebSocket.OPEN) return
+
+  socket.send(JSON.stringify({
+    type: 'CLOSE_ROUND'
+  }))
+}
 const notificarNuevaPartida = (codi_partida) => {
   if (!socket || socket.readyState !== WebSocket.OPEN) {
     throw new Error('No hay conexión con el servidor')
@@ -432,6 +448,7 @@ const restaurarSession = async () => {
     unirseSala,
     cambiarListo, 
     iniciarPartida,
+    cerrarRonda,
     guardarRespuesta,
     enviarRespuesta,
     notificarNuevaPartida,
