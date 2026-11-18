@@ -49,8 +49,10 @@ const tornarASala = async () => {
   }
 }
 
-const salir = async () => {
-  await game.salirSala()
+const salir = () => {
+  // Al final de la partida no esborrem el participant: només netegem
+  // l'estat local. Així evitem el 409 de la FK de RESPUESTA.
+  game.reset()
   router.push('/')
 }
 

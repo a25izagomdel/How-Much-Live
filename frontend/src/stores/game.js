@@ -1,59 +1,47 @@
 import {ref, computed} from 'vue'
 import {defineStore} from 'pinia'
 import { API_BASE, WS_URL } from '../config'
-  const estadoInicial = () => ({
-    playerId: '',
-    id_participant: null,
-    nom: '',
-    role: '',
-    punts: 0,
-    listo: false,
-    ronda: 0,
-    codi_partida: '',
-    estat_connexio: false,
-  })
+
+const estadoInicial = () => ({
+  playerId: '',
+  id_participant: null,
+  rejoin_token: null,
+  nom: '',
+  role: '',
+  punts: 0,
+  listo: false,
+  ronda: 0,
+  codi_partida: '',
+  estat: '',
+  estat_connexio: false,
+  jaHaRespost: false,
+})
 
 export const useGameStore = defineStore('game', () => {
-  
+
   let socket = null
+  let restaurarEnCurs = null
   const error = ref(null)
+  // S'incrementa amb cada ERROR perquè les vistes reaccionin encara que
+  // el missatge sigui exactament el mateix que l'anterior.
+  const errorSeq = ref(0)
 
   const SESSION_KEY = "howmuch:session"
 
-  const guardarSession = () =>{
-    if(!partida.value.codi_partida || !partida.value.id_participant) return
-    sessionStorage.setItem(SESSION_KEY, JSON.stringify({
-      codi_partida: partida.value.codi_partida,
-      nom: partida.value.nom,
-      id_participant: partida.value.id_participant
-    }))
-  }
-
-  const leerSession = () => {
-    try {
-      return JSON.parse(sessionStorage.getItem(SESSION_KEY) || null)
-    } catch {
-      return null
-    }
-  }
-
-  const eliminarSession = () => {
-    sessionStorage.removeItem(SESSION_KEY)
-  }
-  
   const partida = ref(estadoInicial())
   const jugadores = ref([])   // { playerId, id_participant, nom, punts, role, listo }
   const preguntas = ref([])
   const preguntaActual = ref(null)
   const configuracio = ref({
     tema: 'Història',
+    idCategoria: 8,
     numQuestions: 5
   })
   const respuestaJugador = ref(null)
   const guardarRespuesta = (valor) => {
     respuestaJugador.value = Number(valor)
   }
-  
+
   const persones = computed(() => jugadores.value.length)
 
   const clasificacion = computed(() =>
@@ -69,11 +57,64 @@ export const useGameStore = defineStore('game', () => {
   const partidaFinalizada = ref(false)
   const clasificacionFinal = ref([])
 
+  // Pantalla que correspon a l'estat actual. El router la fa servir per
+  // tornar a la partida després d'un F5 o d'una navegació manual.
+  const rutaActual = computed(() => {
+    if (partidaFinalizada.value || resultadosRonda.value) return '/results'
+    if (preguntaActual.value) return '/question'
+    if (partida.value.codi_partida) return '/lobby'
+    return '/'
+  })
+
+  const guardarSession = () => {
+    if (!partida.value.codi_partida || !partida.value.id_participant) return
+
+    sessionStorage.setItem(SESSION_KEY, JSON.stringify({
+      codi_partida: partida.value.codi_partida,
+      nom: partida.value.nom,
+      id_participant: partida.value.id_participant,
+      rejoin_token: partida.value.rejoin_token
+    }))
+  }
+
+  const leerSession = () => {
+    try {
+      return JSON.parse(sessionStorage.getItem(SESSION_KEY) || null)
+    } catch {
+      return null
+    }
+  }
+
+  const eliminarSession = () => {
+    sessionStorage.removeItem(SESSION_KEY)
+  }
+
+  const hiHaSessio = () => Boolean(leerSession()?.codi_partida)
+
+  // Tanca el socket actual anul·lant abans tots els handlers. Així un
+  // tancament manual no dispara onclose/onerror del socket vell.
+  const tancarSocket = () => {
+    if (!socket) return
+
+    const socketAnterior = socket
+    socket = null
+    partida.value.estat_connexio = false
+
+    socketAnterior.onopen = null
+    socketAnterior.onmessage = null
+    socketAnterior.onerror = null
+    socketAnterior.onclose = null
+
+    try {
+      socketAnterior.close()
+    } catch {}
+  }
+
 const salirSala = async () => {
   const idParticipant = partida.value.id_participant
   if (idParticipant) {
     try {
-      const response = await fetch(`/api/participants/${idParticipant}`, {
+      const response = await fetch(`${API_BASE}/participants/${idParticipant}`, {
         method: 'DELETE'
       })
       if (!response.ok) {
@@ -88,8 +129,7 @@ const salirSala = async () => {
 
 
   const reset = () => {
-    socket?.close()
-    socket = null
+    tancarSocket()
     eliminarSession()
     partida.value = estadoInicial()
     jugadores.value = []
@@ -118,6 +158,9 @@ const salirSala = async () => {
       }
       const data = await response.json()
       partida.value.id_participant = data.id_participant ?? null
+      partida.value.rejoin_token = data.token ?? null
+      configuracio.value.numQuestions = data.partida?.num_rondas ?? configuracio.value.numQuestions
+      configuracio.value.idCategoria = options.id_categoria ?? configuracio.value.idCategoria
       return data
     }catch (err) {
       error.value = err.message
@@ -131,16 +174,33 @@ const salirSala = async () => {
     preguntas.value = await response.json()
   }
 
-  const unirseSala = (codi_partida, nom, id_participant = null) => new Promise((resolve, reject) => {
-    if (socket && socket.readyState <= WebSocket.OPEN) {
-      socket.onclose = null
-      socket.close()
-    }
+  const unirseSala = (
+    codi_partida,
+    nom,
+    id_participant = null,
+    rejoin_token = null
+  ) => new Promise((resolve, reject) => {
+    const codi = String(codi_partida || '').toUpperCase()
 
-    let resolt = false;
+    // Si no ens passen id/token, mirem si aquesta pestanya ja té la sessió
+    // d'aquesta mateixa sala i nom (per exemple, en tornar des d'inici).
+    const session = leerSession()
+    const mateixaSessio =
+      session &&
+      session.codi_partida?.toUpperCase() === codi &&
+      session.nom === nom
+    const idFinal =
+      id_participant ?? (mateixaSessio ? session.id_participant : null)
+    const tokenFinal =
+      rejoin_token ?? (mateixaSessio ? session.rejoin_token : null)
+
+    tancarSocket()
+
+    let resolt = false
+    let dinsSala = false
     const resoldre = () => {if(!resolt) {resolt = true; resolve()}}
     const fallar = (misatge) => {if(!resolt) {resolt = true; reject(new Error(misatge))}}
-    
+
     // Reinicia l'estat de la partida anterior (sense tancar el socket nou).
     partidaFinalizada.value = false
     clasificacionFinal.value = []
@@ -152,38 +212,87 @@ const salirSala = async () => {
     socket = new WebSocket(WS_URL)
     socket.onopen = () => {
       partida.value.estat_connexio = true
-      socket.send(JSON.stringify({ type: 'JOIN_ROOM', codi_partida, nom, id_participant }))
+      socket.send(JSON.stringify({
+        type: 'JOIN_ROOM',
+        codi_partida: codi,
+        nom,
+        id_participant: idFinal,
+        token: tokenFinal
+      }))
     }
     socket.onmessage = (event) => {
       const msg = JSON.parse(event.data)
       if (msg.type === 'joined') {
-        partida.value.playerId = msg.payload.playerId
-        partida.value.id_participant = msg.payload.id_participant ?? id_participant
-        partida.value.nom = nom
-        partida.value.codi_partida = msg.payload.codi_partida
-        partida.value.role = msg.payload.role
+        const payload = msg.payload
+        dinsSala = true
+
+        partida.value.playerId = payload.playerId
+        partida.value.id_participant = payload.id_participant ?? idFinal
+        partida.value.rejoin_token = payload.token ?? tokenFinal
+        partida.value.nom = payload.nom ?? nom
+        partida.value.codi_partida = payload.codi_partida
+        partida.value.role = payload.role
+        partida.value.punts = payload.punts ?? 0
+        partida.value.listo = payload.listo ?? false
+        partida.value.estat = payload.estat ?? ''
+        partida.value.ronda = payload.ronda ?? 0
+        partida.value.jaHaRespost = Boolean(payload.jaHaRespost)
+
+        partida.value.num_rondas = payload.num_rondas ?? partida.value.num_rondas
+        configuracio.value.numQuestions = payload.num_rondas ?? configuracio.value.numQuestions
+
+        // Snapshot per reprendre la pantalla correcta després d'un F5.
+        preguntaActual.value = payload.pregunta ?? null
+        resultadosRonda.value = payload.resultats ?? null
+
+        const final = Array.isArray(payload.classificacioFinal)
+          ? payload.classificacioFinal
+          : null
+        partidaFinalizada.value = Boolean(final)
+        clasificacionFinal.value = final ?? []
+
         guardarSession()
         resoldre()
       } else if (msg.type === 'ROOM_STATE') {
-        console.log('Estado recibido:', msg.payload.jugadors);
         jugadores.value = msg.payload.jugadors
+
+        progresoRespuestas.value = {
+          answered: msg.payload.answered ?? progresoRespuestas.value.answered,
+          total: msg.payload.count ?? jugadores.value.length
+        }
+
+        // El rol i els punts poden canviar si l'amfitrió marxa.
+        const jo = jugadores.value.find(j => j.playerId === partida.value.playerId)
+        if (jo) {
+          partida.value.role = jo.role
+          partida.value.punts = jo.punts ?? partida.value.punts
+          partida.value.listo = jo.listo ?? partida.value.listo
+        }
       } 
       else if (msg.type === 'ROUND_STARTED') {
         preguntaActual.value = msg.payload.question
         partida.value.ronda = msg.payload.nombre_ronda
+        // QuestionView llegeix partida.num_rondas; ResultsView encara fa
+        // servir configuracio.numQuestions en demanar la nova partida.
         partida.value.num_rondas = msg.payload.num_rondas
+        configuracio.value.numQuestions = msg.payload.num_rondas ?? configuracio.value.numQuestions
+        partida.value.estat = 'en curs'
+        partida.value.jaHaRespost = false
         resultadosRonda.value = null
+        partidaFinalizada.value = false
         progresoRespuestas.value = {
           answered: 0,
           total: 0
         }
       }else if (msg.type === 'ANSWER_RECEIVED') {
-        console.log('Respuesta aceptada')
+        partida.value.jaHaRespost = true
       }else if (msg.type === 'VOTE_PROGRESS') {
         progresoRespuestas.value = msg.payload
       }else if (msg.type === 'ROUND_RESULTS') {
         resultadosRonda.value = msg.payload
+        partida.value.jaHaRespost = false
       }else if(msg.type === 'GAME_FINISH'){
+        partida.value.estat = 'acabada'
         partidaFinalizada.value = true
         clasificacionFinal.value = msg.payload.classificacio
       }else if (msg.type === 'NEW_GAME') {
@@ -192,20 +301,39 @@ const salirSala = async () => {
         const nuevoIdParticipant = partida.value.role === 'host'
           ? msg.payload.id_participant_host
           : null
-
-        socket.close()
+        const nuevoToken = partida.value.role === 'host'
+          ? msg.payload.token
+          : null
 
         unirseSala(
           nuevoCodigo,
           nombreActual,
-          nuevoIdParticipant
+          nuevoIdParticipant,
+          nuevoToken
         ).catch(err => {
           error.value = err.message
         })
       }else if (msg.type === 'ERROR') {
         error.value = msg.payload.message
-        fallar(msg.payload.message)
-        socket?.close()
+        errorSeq.value++
+
+        // Un error de joc (MIN_MAX, ALREADY_ANSWERED, etc.) no ha
+        // d'expulsar el jugador.
+        if (!dinsSala) {
+          const codiError = msg.payload.code
+
+          if (
+            codiError === 'INVALID_TOKEN' ||
+            codiError === 'TOKEN_REQUIRED' ||
+            codiError === 'PARTICIPANT_NOT_FOUND' ||
+            codiError === 'ROOM_NOT_FOUND'
+          ) {
+            eliminarSession()
+          }
+
+          fallar(msg.payload.message)
+          tancarSocket()
+        }
       }
     }
     socket.onerror = () => {partida.value.estat_connexio = false; fallar('No s\'ha pogut conectar al servidor') }
@@ -218,8 +346,6 @@ const salirSala = async () => {
         console.error('WebSocket no conectado')
         return
     }
-
-    console.log('Enviando estado:', listo)
 
     socket.send(JSON.stringify({
         type: 'ready',
@@ -253,17 +379,36 @@ const enviarRespuesta = (valor) => {
   return true
 }
 
+// Recupera la sessió guardada al navegador. Comparteix la promesa perquè
+// el router no obri diverses connexions si es crida més d'un cop.
 const restaurarSession = async () => {
-  const session = leerSession()
-  if (!session?.codi_partida || !session?.id_participant) return false
+  if (partida.value.estat_connexio && partida.value.codi_partida) return true
+  if (restaurarEnCurs) return restaurarEnCurs
 
-  try {
-    await unirseSala(session.codi_partida, session.nom, session.id_participant)
-    return true
-  } catch (e) {
+  const session = leerSession()
+  if (!session?.codi_partida || !session?.id_participant || !session?.rejoin_token) {
     eliminarSession()
     return false
   }
+
+  restaurarEnCurs = (async () => {
+    try {
+      await unirseSala(
+        session.codi_partida,
+        session.nom,
+        session.id_participant,
+        session.rejoin_token
+      )
+      return true
+    } catch (e) {
+      eliminarSession()
+      return false
+    } finally {
+      restaurarEnCurs = null
+    }
+  })()
+
+  return restaurarEnCurs
 }
 
   return { 
@@ -273,6 +418,7 @@ const restaurarSession = async () => {
     persones, 
     clasificacion, 
     error,
+    errorSeq,
     preguntaActual,
     configuracio,
     respuestaJugador, 
@@ -280,6 +426,7 @@ const restaurarSession = async () => {
     progresoRespuestas,
     partidaFinalizada,
     clasificacionFinal,
+    rutaActual,
     crearSala, 
     carregarPreguntes, 
     unirseSala,
@@ -290,6 +437,7 @@ const restaurarSession = async () => {
     notificarNuevaPartida,
     salirSala,
     restaurarSession,
+    hiHaSessio,
     reset
   }
 })

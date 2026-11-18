@@ -43,11 +43,12 @@ mode espectador.
 ## 3. Decisions de mecànica
 
 - **Crear sala.** `POST /api/rooms` genera un codi de 4 caràcters, crea `PARTIDA` + files `RONDA`
-  + `PARTICIPANT` amfitrió en una transacció i retorna el codi i l'`id_participant` del amfitrió.
+  + `PARTICIPANT` amfitrió en una transacció i retorna el codi, l'`id_participant` i el `token`
+  privat de l'amfitrió.
 - **Entrar.** El client envia `JOIN_ROOM` amb `codi_partida` i `nom`. Si porta un `id_participant`
-  que pertany a la sala, reprèn aquell participant; si no, reaprofita la fila amb el mateix nom o
-  crea un jugador nou, i només s'accepta mentre la partida és `esperant`. **No hi ha token
-  privat**: conèixer l'`id_participant` permet suplantar el jugador.
+  que pertany a la sala, ha d'enviar també el `token` privat i reprèn aquell participant; si no,
+  crea un jugador nou, i només s'accepta mentre la partida és `esperant`. Si el nom ja existeix
+  sense token, es rebutja amb `NAME_IN_USE`.
 - **Categoria.** Es tria en crear la sala (`id_categoria`). La categoria 8 (*General*) és un
   comodí: qualsevol pregunta és vàlida. Si la categoria té menys preguntes que rondes
   demanades, la creació falla amb HTTP 400.
@@ -77,11 +78,11 @@ Motius:
   l'ha de poder llegir; el moment de la resposta només cal si intervé en la puntuació.
 
 **Reconnexió** també figura a l'enunciat com a ampliació i es va considerar imprescindible perquè
-un F5 no expulsés ningú de la partida. L'estat actual és **parcial**: el servidor accepta
-`id_participant` per reprendre un participant, però no hi ha token privat i el client no crida
-`restaurarSession()`, així que un F5 enmig de partida encara expulsa el jugador. La reversió del
-15/11 va retirar la implementació completa; es torna a planificar al bloc A de
-`00-auditoria-i-pla.md`.
+un F5 no expulsés ningú de la partida. Està **implementada des del 17/11**: el participant rep un
+token privat, `JOIN_ROOM` l'exigeix per reprendre'l i `router.beforeEach` restaura la sessió de
+`sessionStorage` i torna a la vista correcta. Les sales buides esperen 60 s abans d'esborrar-se.
+El traspàs d'amfitrió també està implementat: si l'host no torna en 60 s, el rol passa al primer
+jugador connectat, i si torna abans conserva el rol.
 
 ## 5. Criteris d'acceptació de l'MVP
 

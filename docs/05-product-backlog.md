@@ -22,7 +22,7 @@ Prioritat: **P0** imprescindible per a l'MVP · **P1** ampliació o millora · *
 | US-13 | Com a jugador, vull veure la classificació actualitzada després de cada ronda. | Servidor, DI, Unity | P0 | US-11 | ✅ |
 | US-14 | Com a jugador, vull veure la classificació final en acabar la partida. | Servidor, DI, Unity | P0 | US-13 | ✅ |
 | US-15 | Com a amfitrió, vull crear una partida nova des dels resultats per continuar jugant. | Servidor, DI | P0 | US-14 | ✅ |
-| US-16 | Com a jugador, vull recuperar la partida després d'un F5 sense perdre els punts. | Servidor, DI | P0 | US-07 | ❌ (la reversió va retirar el token i el `beforeEach`) |
+| US-16 | Com a jugador, vull recuperar la partida després d'un F5 sense perdre els punts. | Servidor, DI | P0 | US-07 | ✅ (token privat + `router.beforeEach`, 17/11) |
 | US-17 | Com a jugador, vull que les respostes no es revelin abans de tancar la ronda. | Servidor | P0 | US-07 | ✅ |
 | US-18 | Com a administrador, vull consultar la classificació d'una partida acabada per SQL. | Accés a dades | P0 | US-13 | ❌ |
 | US-19 | Com a administrador, vull importar preguntes des d'un JSON validat per ampliar el banc. | Accés a dades | P0 | RAD-2 | ❌ |
@@ -32,12 +32,12 @@ Prioritat: **P0** imprescindible per a l'MVP · **P1** ampliació o millora · *
 | US-23 | Com a operador, vull veure els logs d'un microservei i rebre avís si falla. | M9 | P0 | US-22 | ❌ |
 | US-24 | Com a operador, vull protegir el gestor amb password. | M9 | P0 | US-22 | ❌ |
 | US-25 | Com a jugador, vull participar des d'una aplicació d'escriptori Electron amb la mateixa experiència que el web. | DI | P0 | US-01..US-15 | ❌ |
-| US-26 | Com a jugador, vull participar des d'una aplicació Unity amb UI Toolkit. | Unity | P0 | US-01..US-15 | ❌ |
+| US-26 | Com a jugador, vull participar des d'una aplicació Unity amb UI Toolkit. | Unity | P0 | US-01..US-15 | 🟡 (codi i escena fets; pendent de Play) |
 | US-27 | Com a jugador, vull avatars i colors per identificar-me a la partida. | DI, Unity | P1 | US-03 | ❌ |
 | US-28 | Com a jugador, vull comodins (pista, interval, doblar punts) per tenir avantatges limitats. | Servidor, DI, Unity | P1 | US-07 | ❌ |
 | US-29 | Com a jugador, vull un mode espectador per projectar la partida en una pantalla gran. | DI | P1 | US-02 | ❌ |
 | US-30 | Com a jugador, vull consultar el meu historial i estadístiques entre partides. | Servidor, Accés a dades | P1 | US-14 | ❌ |
-| US-31 | Com a jugador, vull que la sala continuï si l'amfitrió es desconnecta (traspàs d'amfitrió). | Servidor, DI | P0 | US-03 | ❌ |
+| US-31 | Com a jugador, vull que la sala continuï si l'amfitrió es desconnecta (traspàs d'amfitrió). | Servidor, DI | P0 | US-03 | ✅ |
 
 Llegenda: ✅ fet · 🟡 parcial · ❌ pendent.
 
@@ -56,8 +56,9 @@ US-01..US-15 ─> US-25, US-26
 
 - **US-09/10** és la dependència més urgent: sense tancament manual ni temps límit, una partida
   real es pot quedar encallada i arruïna la demostració.
-- **US-16 i US-31** són regressions conegudes: la reconnexió i el traspàs d'amfitrió es van
-  implementar i es van revertir el 15/11 perquè el conjunt no acabava de funcionar.
+- **US-31** també s'ha recuperat el 17/11: si l'host no reentra en 60 s (`TEMPS_GRACIA`), el rol
+  passa al primer jugador connectat. El retard evita que un F5 li arrabassi el rol a l'host original.
+  Hi ha prova automatitzada del F5 dins del marge; el traspàs als 60 s es verifica manualment.
 - **US-21 (Sequelize)** bloqueja l'eina d'administració de preguntes que necessita la vista Vue.
 - **US-25/26** no poden començar fins que el contracte WS estigui congelat (ja ho està) i el
   backend estable.

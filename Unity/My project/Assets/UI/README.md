@@ -178,14 +178,15 @@ Assets/Scripts/
 - Endpoints reals utilitzats:
   - `GET /api/health` (comprovació inicial de disponibilitat)
   - `GET /api/categoria` (carrega categories i, quan existeix, `num_preguntas` per filtrar les rondes)
-  - `POST /api/rooms` (crea sala + partida + rondes + participant host, retorna `codi_partida` i `id_participant`)
+  - `POST /api/rooms` (crea sala + partida + rondes + participant host, retorna `codi_partida`, `id_participant` i el `token` privat de reconnexió)
   - `DELETE /api/participants/:id` (baixa al sortir de la sala; si el backend retorna `409` perquè ja ha respost una ronda o `404`, permet sortir igualment)
 
 ### Funcionament WebSocket (`WebSocketClient` + `GameSocketService`)
 
 - Empra `NativeWebSocket` (`WebSocketClient.Update()` executa `_socket.DispatchMessageQueue()` perquè els callbacks arribin al fil principal d'Unity i puguin actualitzar la UI directament).
 - Evita connexions duplicades (`IsOpen || IsConnecting` a la mateixa URL) i bloqueja enviaments si el socket no està obert.
-- Mai no escriu payloads sencers als logs (només direcció, tipus i codi de sala) per no exposar `id_participant`.
+- Mai no escriu payloads sencers als logs (només direcció, tipus i codi de sala) per no exposar `id_participant` ni el token de reconnexió.
+- `JOIN_ROOM` envia `codi_partida` i `nom`; quan es reprèn un participant existent afegeix `id_participant` i `token` (els dos obligatoris, tal com exigeix el servidor). El token arriba a `joined` i el desa `GameState.Token`.
 - Missatges enviats pel client: `JOIN_ROOM`, `ready`, `START_ROUND`, `SUBMIT_ANSWER`, `NEW_GAME`.
 - Missatges processats del servidor: `joined`, `ROOM_STATE`, `ROUND_STARTED`, `ANSWER_RECEIVED`, `VOTE_PROGRESS`, `ROUND_RESULTS`, `GAME_FINISH`, `NEW_GAME`, `ERROR`.
 
@@ -258,10 +259,11 @@ Si crees una escena nova: afegeix un GameObject amb `UIDocument`, `WebSocketClie
 El backend actual (`game-service`) té aquestes limitacions documentades que el client respecta sense inventar funcionalitat:
 
 1. **Sales en memòria**: si `game-service` es reinicia, totes les sales desapareixen (la reconnexió rebrà `ROOM_NOT_FOUND` i tornarà a `AccessScreen`).
-2. **Sense token privat de reconnexió**: `JOIN_ROOM` només identifica el jugador per `id_participant` (s'aprofita per als 3 reintents controlats de reconnexió, sense exposar-lo als logs).
-3. **Sense traspàs d'amfitrió**: si l'amfitrió abandona la sala definitivament, la sala no assigna un nou host i no es podran iniciar més rondes.
+2. **Reconexió amb token privat**: `JOIN_ROOM` identifica el jugador per `id_participant` **i** `token` (obligatori). El client desa el token rebut a `joined` (o a la resposta de `POST /api/rooms`) i el reenvia en els 3 reintents controlats (1 s, 2 s, 4 s), sense exposar-lo als logs. Un F5 dins dels 60 s de gràcia conserva el rol d'host.
+3. **Traspàs d'amfitrió diferit**: si l'amfitrió no torna en 60 s (`TEMPS_GRACIA`), el rol passa al primer jugador connectat i arriba un `ROOM_STATE` amb el `role` actualitzat. Durant aquest marge ningú pot obrir rondes.
 4. **Sense tancament manual de ronda ni timeout**: una ronda només es tanca quan tots els jugadors connectats envien `SUBMIT_ANSWER`.
 5. **Sense camp d'imatge ni distància**: `ROUND_STARTED` no envia `imatge` (es mostra `SENSE IMATGE` a `#image-placeholder`) i `ROUND_RESULTS` no envia `distancia`.
+6. **Rang `BIGINT` retallat a la UI**: els DTO fan servir `long` per `minimo`/`maximo`/`resposta_correcta`, però `SliderInt` només accepta `int`; si el rang supera l'abast de `int`, `QuestionController` el retalla per a la interfície.
 
 ---
 
@@ -271,7 +273,7 @@ El backend actual (`game-service`) té aquestes limitacions documentades que el 
 |---|---|---|---|
 | `AccessScreen` (`#category-select`) | `AccessController` | Carrega categories en obrir pantalla | `GET /api/categoria` |
 | `AccessScreen` (arrancada) | `GameManager` | Comprova estat de l'API | `GET /api/health` |
-| `AccessScreen` (`#btn-confirm-create`) | `AccessController` | Valida nom/categoria/rondes, crea sala i s'hi uneix | `POST /api/rooms` → `JOIN_ROOM` (amb `id_participant`) |
+| `AccessScreen` (`#btn-confirm-create`) | `AccessController` | Valida nom/categoria/rondes, crea sala i s'hi uneix | `POST /api/rooms` → `JOIN_ROOM` (amb `id_participant` i `token`) |
 | `AccessScreen` (`#btn-enter`) | `AccessController` | Valida nom/codi i s'uneix a sala existent | `JOIN_ROOM` (`codi_partida`, `nom`) |
 | `LobbyScreen` (`#players-list`, `#room-code`) | `LobbyController` | Pinta jugadors, host i estat *Listo* | Rep `joined` i `ROOM_STATE` |
 | `LobbyScreen` (`#ready-toggle`) | `LobbyController` | Marca o desmarca jugador preparat | Envia `ready` (`{ ready: bool }`) |
@@ -282,5 +284,5 @@ El backend actual (`game-service`) té aquestes limitacions documentades que el 
 | `QuestionScreen` (`#vote-progress`) | `QuestionController` | Mostra progrés de respostes en directe | Rep `VOTE_PROGRESS` (`answered`, `total`) |
 | `ResultsScreen` (`#correct-answer`, `#results-list`, `#leaderboard`) | `ResultsController` | Mostra resposta correcta, detall i rànquing | Rep `ROUND_RESULTS` (passa automàticament a següent ronda amb `ROUND_STARTED`) |
 | `ResultsScreen` (`#finished-title`, `#leaderboard`) | `ResultsController` | Mostra classificació final de la partida | Rep `GAME_FINISH` |
-| `ResultsScreen` (`#btn-new-game`) | `ResultsController` | Crea nova sala i redirigeix tota la sala | `POST /api/rooms` + envia `NEW_GAME` → rep `NEW_GAME` → `JOIN_ROOM` |
+| `ResultsScreen` (`#btn-new-game`) | `ResultsController` | Crea nova sala i redirigeix tota la sala | `POST /api/rooms` + envia `NEW_GAME` → rep `NEW_GAME` (amb `token` per a l'host) → `JOIN_ROOM` |
 

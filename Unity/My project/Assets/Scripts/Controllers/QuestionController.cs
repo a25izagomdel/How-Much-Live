@@ -1,3 +1,4 @@
+using System;
 using System.Threading.Tasks;
 using HowMuch.Managers;
 using HowMuch.Models;
@@ -96,9 +97,12 @@ namespace HowMuch.Controllers
         {
             if (_answerSlider == null) return;
 
-            int minim = pregunta.Minimo;
-            int maxim = pregunta.Maximo;
-            if (maxim <= minim) maxim = minim + 1;
+            // `SliderInt` només accepta int: retallem el rang BIGINT a l'abast de la UI.
+            long minimLong = Math.Max((long)int.MinValue, Math.Min((long)int.MaxValue, pregunta.Minimo));
+            long maximLong = Math.Max(minimLong, Math.Min((long)int.MaxValue, pregunta.Maximo));
+            int minim = (int)minimLong;
+            int maxim = (int)maximLong;
+            if (maxim <= minim && maxim < int.MaxValue) maxim = minim + 1;
 
             int valorInicial = State.ValorEnviament.HasValue
                 ? Mathf.Clamp(State.ValorEnviament.Value, minim, maxim)
