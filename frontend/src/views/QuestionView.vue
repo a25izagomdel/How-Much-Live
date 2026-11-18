@@ -1,5 +1,5 @@
 <script setup>
-import { ref, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { useGameStore } from '../stores/game'
 
@@ -9,6 +9,9 @@ const game = useGameStore()
 // Valor que escriu l'usuari
 const respuesta = ref(0)
 const respuestaEnviada = ref(false)
+// Els errors del servidor (NOT_HOST, MIN_MAX, ...) arriben a `game.error`;
+// `errorSeq` ens diu quan n'hi ha un de nou encara que el text sigui igual.
+const errorVisible = ref(false)
 
 watch(
   () => game.preguntaActual,
@@ -17,24 +20,40 @@ watch(
       respuesta.value = pregunta.minimo
       // Si ja havia respost abans de recarregar, el botó queda desactivat.
       respuestaEnviada.value = Boolean(game.partida.jaHaRespost)
+      errorVisible.value = false
     }
   },
   { immediate: true }
 )
 
-// Si el servidor rebutja la resposta (fora de rang, etc.), permet reintentar.
 watch(
   () => game.errorSeq,
   () => {
-    respuestaEnviada.value = false
+    errorVisible.value = Boolean(game.error)
+    // Si el servidor rebutja la resposta (fora de rang, etc.), permet
+    // reintentar, però no reactiva el botó si aquesta ronda ja està resposta.
+    respuestaEnviada.value = Boolean(game.partida.jaHaRespost)
   }
+)
+
+// Només l'amfitrió veu el botó de tancament, i només el pot fer servir
+// mentre hi hagi connexió i una ronda oberta sense resultats.
+const potTancarRonda = computed(() =>
+  game.partida.role === 'host' &&
+  Boolean(game.partida.estat_connexio) &&
+  Boolean(game.preguntaActual) &&
+  !game.resultadosRonda &&
+  !game.partidaFinalizada
 )
 
 // Quan arriben els resultats de la ronda, passa a la pantalla de resultats.
 watch(
   () => game.resultadosRonda,
   (resultat) => {
-    if (resultat) router.push('/results')
+    if (resultat) {
+      errorVisible.value = false
+      router.push('/results')
+    }
   }
 )
 
@@ -56,8 +75,16 @@ const respondre = () => {
 
   game.guardarRespuesta(respuesta.value)
   respuestaEnviada.value = true
+  errorVisible.value = false
 
   console.log('Respuesta enviada:', game.respuestaJugador)
+}
+
+// L'acció viu a l'store (únic propietari del WebSocket); aquí només
+// amaguem un error anterior abans de reintentar el tancament.
+const tancarRonda = () => {
+  errorVisible.value = false
+  game.cerrarRonda()
 }
 </script>
 
@@ -115,6 +142,16 @@ const respondre = () => {
           {{ game.preguntaActual?.enunciat }}
         </h2>
 
+        <!-- Errors del servidor (NOT_HOST, MIN_MAX, ALREADY_ANSWERED, ...). -->
+        <v-alert
+          v-if="errorVisible && game.error"
+          type="error"
+          variant="tonal"
+          density="compact"
+          class="alerta-question"
+          role="alert"
+        >{{ game.error }}</v-alert>
+
         <!-- 2. AL MIG: Imatge relacionada -->
         <div class="contenidor-imatge">
           <img
@@ -160,6 +197,15 @@ const respondre = () => {
             @click="respondre"
           >
             {{ respuestaEnviada ? 'Respuesta enviada' : 'Respondre' }}
+          </button>
+
+          <button
+            v-if="game.partida.role === 'host'"
+            class="boto-tancar-ronda"
+            :disabled="!potTancarRonda"
+            @click="tancarRonda"
+          >
+            Tancar ronda
           </button>
         </div>
       </div>
@@ -289,6 +335,36 @@ const respondre = () => {
   border-color: var(--color-success-border);
   color: var(--color-surface);
   opacity: 0.9;
+}
+
+/* Error en línia del servidor (sense alert()) */
+.alerta-question {
+  margin-bottom: var(--space-4);
+}
+
+/* Tancament manual de ronda, només per a l'amfitrió */
+.boto-tancar-ronda {
+  margin-top: var(--space-3);
+  padding: 10px 16px;
+  font-family: var(--font-sans);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  color: var(--color-primary);
+  background-color: transparent;
+  border: 1.5px solid var(--color-primary);
+  border-radius: var(--radius-pill);
+  cursor: pointer;
+  transition: background-color 0.2s ease, color 0.2s ease, opacity 0.2s ease;
+}
+
+.boto-tancar-ronda:hover:not(:disabled) {
+  background-color: var(--color-primary);
+  color: var(--color-bg);
+}
+
+.boto-tancar-ronda:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
 }
 
 /* Adaptación en pantallas medianas y pequeñas */
