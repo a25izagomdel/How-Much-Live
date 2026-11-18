@@ -92,6 +92,16 @@ watch(
   }
 )
 
+watch(
+  () => game.resultadosRonda,
+  (resultats) => {
+    if (resultats && router.currentRoute.value.name !== 'results') {
+      router.push('/results')
+    }
+  },
+  { immediate: true }
+)
+
 </script>
 
 <template>
@@ -134,17 +144,11 @@ watch(
           </div>
           <div class="resultat-dades">
             <span>{{ r.valor_estimat ?? '-' }} {{ game.resultadosRonda.unitat }}</span>
-            <span v-if="r.distancia !== null">a {{ r.distancia }} {{ game.resultadosRonda.unitat }} de la resposta</span>
+            <span v-if="r.distancia != null">a {{ r.distancia }} {{ game.resultadosRonda.unitat }} de la resposta</span>
             <span v-else>Sense resposta</span>
           </div>
         </div>
       </div>
-      <!-- <ul>
-        <li v-for="r in game.resultadosRonda.results" :key="r.playerId">
-          {{ r.nom }}: {{ r.valor_estimat ?? '—' }} → {{ r.punts }} punts
-          (total {{ r.total }})
-        </li>
-      </ul> -->
     </div>
 
     <Leaderboard

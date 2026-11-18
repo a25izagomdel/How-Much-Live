@@ -655,6 +655,10 @@ function connect(server, rooms) {
       return a.posicio - b.posicio;
     });
 
+    // Estat fresc amb els punts acumulats ja actualitzats. Així el
+    // classificador es posa al dia fins i tot si ROUND_RESULTS es perd.
+    avisar(sala, estat(sala));
+
     const payloadResultats = {
       id_ronda: p.id_ronda,
       nombre_ronda: sala.ronda + 1,

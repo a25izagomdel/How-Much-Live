@@ -35,7 +35,8 @@ watch(
   () => game.resultadosRonda,
   (resultat) => {
     if (resultat) router.push('/results')
-  }
+  },
+  { immediate: true }
 )
 
 // Funció per respondre

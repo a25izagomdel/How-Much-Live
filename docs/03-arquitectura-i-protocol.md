@@ -64,17 +64,19 @@ camps són en català quan formen part del contracte de dades (`codi_partida`, `
 | Tipus | Payload | Destinatari |
 |---|---|---|
 | `joined` | `playerId`, `id_participant`, `nom`, `codi_partida`, `role`, `punts`, `listo`, `token`, `estat`, `ronda`, `num_rondas`, `pregunta?`, `jaHaRespost`, `resultats?`, `classificacioFinal?` | Només al participant que entra. El `token` només s'envia al propi participant |
-| `ROOM_STATE` | `codi_partida`, `count`, `answered`, `jugadors[{playerId, id_participant, nom, role, listo, punts}]` | Tota la sala |
+| `ROOM_STATE` | `codi_partida`, `count`, `answered`, `jugadors[{playerId, id_participant, nom, role, listo, punts, haRespost}]` | Tota la sala |
 | `ROUND_STARTED` | `nombre_ronda`, `num_rondas`, `question{id_pregunta, enunciat, minimo, maximo, unitat}` | Tota la sala |
 | `ANSWER_RECEIVED` | `accepted: true` | Només a qui respon |
 | `VOTE_PROGRESS` | `answered`, `total` | Tota la sala (sense valors) |
-| `ROUND_RESULTS` | `id_ronda`, `nombre_ronda`, `enunciat`, `resposta_correcta`, `unitat`, `results[{playerId, id_participant, nom, valor_estimat, punts, posicio, total}]`, `classificacio[{posicio, playerId, id_participant, nom, punts}]` | Tota la sala |
+| `ROUND_RESULTS` | `id_ronda`, `nombre_ronda`, `enunciat`, `resposta_correcta`, `unitat`, `results[{playerId, id_participant, nom, valor_estimat, distancia, punts, posicio, total}]`, `classificacio[{posicio, playerId, id_participant, nom, punts}]` | Tota la sala |
 | `GAME_FINISH` | `classificacio[...]` | Tota la sala |
 | `NEW_GAME` | `codi_partida`, `id_participant_host`, `token` | Tota la sala, un missatge per jugador; `id_participant_host` i `token` només amb valor per a l'amfitrió |
 | `ERROR` | `code`, `message` | Només a qui ha provocat l'error |
 
-`ROUND_RESULTS` encara **no** inclou la distància; el frontend l'ha de rebre com a `distancia`
-per poder mostrar-la i dibuixar el gràfic (vegeu `00-auditoria-i-pla.md` §3.4).
+`ROUND_RESULTS` inclou `distancia` per a cada resposta (`null` si el jugador no ha respost) per
+poder mostrar-la i dibuixar el gràfic (vegeu `00-auditoria-i-pla.md` §3.4). Abans d'emitir-lo es
+reenvia un `ROOM_STATE` amb els punts acumulats ja actualitzats per si algun client perd el missatge
+de resultats.
 
 ### 2.3 Codis d'error
 
