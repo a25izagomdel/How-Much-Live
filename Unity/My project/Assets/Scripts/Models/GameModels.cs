@@ -119,6 +119,16 @@ namespace HowMuch.Models
         // Mateixa forma que `ROUND_RESULTS.payload`; només si la ronda és tancada.
         [JsonProperty("resultats")] public RoundResultsPayload Resultats { get; set; }
         [JsonProperty("classificacioFinal")] public List<ClassificationRowDto> ClassificacioFinal { get; set; }
+
+        // ----- Temporitzadors additius -----
+        // El servidor és l'única autoritat: deadlines absoluts en epoch-ms i
+        // l'hora d'emissió (`ara_servidor_ms`) per descomptar el retard de xarxa.
+        // Són null quan el snapshot no té ni pregunta oberta ni resultats.
+        [JsonProperty("deadline_vot")] public long? DeadlineVot { get; set; }
+        [JsonProperty("durada_vot_ms")] public long? DuradaVotMs { get; set; }
+        [JsonProperty("deadline_resultats")] public long? DeadlineResultats { get; set; }
+        [JsonProperty("durada_resultats_ms")] public long? DuradaResultatsMs { get; set; }
+        [JsonProperty("ara_servidor_ms")] public long AraServidorMs { get; set; }
     }
 
     /// <summary>Payload de `ROOM_STATE`.</summary>
@@ -151,6 +161,9 @@ namespace HowMuch.Models
         [JsonProperty("nombre_ronda")] public int NombreRonda { get; set; }
         [JsonProperty("num_rondas")] public int NumRondas { get; set; }
         [JsonProperty("question")] public QuestionDto Question { get; set; }
+        [JsonProperty("deadline_vot")] public long? DeadlineVot { get; set; }
+        [JsonProperty("durada_vot_ms")] public long? DuradaVotMs { get; set; }
+        [JsonProperty("ara_servidor_ms")] public long AraServidorMs { get; set; }
     }
 
     /// <summary>Payload de `ANSWER_RECEIVED`.</summary>
@@ -164,6 +177,9 @@ namespace HowMuch.Models
     {
         [JsonProperty("answered")] public int Answered { get; set; }
         [JsonProperty("total")] public int Total { get; set; }
+        [JsonProperty("deadline_vot")] public long? DeadlineVot { get; set; }
+        [JsonProperty("durada_vot_ms")] public long? DuradaVotMs { get; set; }
+        [JsonProperty("ara_servidor_ms")] public long AraServidorMs { get; set; }
     }
 
     /// <summary>
@@ -205,6 +221,10 @@ namespace HowMuch.Models
 
         [JsonProperty("classificacio")] public List<ClassificationRowDto> Classificacio { get; set; } =
             new List<ClassificationRowDto>();
+
+        [JsonProperty("deadline_resultats")] public long? DeadlineResultats { get; set; }
+        [JsonProperty("durada_resultats_ms")] public long? DuradaResultatsMs { get; set; }
+        [JsonProperty("ara_servidor_ms")] public long AraServidorMs { get; set; }
     }
 
     /// <summary>Payload de `GAME_FINISH`.</summary>

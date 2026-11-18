@@ -9,6 +9,7 @@
   #room-code            codi de la partida
   #result-block         bloc "Resposta correcta" (s'amaga si la partida ha acabat)
   #correct-answer       "RESPOSTA CORRECTA: 101.000 hab."
+  #next-round-progress  barra prima del temps fins a la següent pregunta (oculta per defecte)
   #results-list         detall de cada jugador; els ResultRow d'exemple es
                         poden clonar o generar des de C#
   #leaderboard          contenidor de les files de classificació
@@ -32,6 +33,8 @@
             <ui:VisualElement class="screen-content">
                 <ui:VisualElement name="result-block" class="correct-block">
                     <ui:Label name="correct-answer" text="RESPOSTA CORRECTA: 101.000 hab." class="correct-title" />
+
+                    <ui:ProgressBar name="next-round-progress" class="time-progress next-round-progress" value="0" title="" style="display: none;" />
 
                     <ui:VisualElement name="results-list" class="results-list">
                         <ui:Instance template="ResultRow" name="result-0">

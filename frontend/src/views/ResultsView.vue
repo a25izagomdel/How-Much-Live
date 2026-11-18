@@ -3,6 +3,7 @@ import { onMounted, computed, watch, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { useGameStore } from '../stores/game'
 import Leaderboard from '../components/Leaderboard.vue'
+import TimerBar from '../components/TimerBar.vue'
 
 const router = useRouter()
 const game = useGameStore()
@@ -118,6 +119,11 @@ watch(
         Resposta correcta: {{ game.resultadosRonda.resposta_correcta }}
         {{ game.resultadosRonda.unitat }}
       </h2>
+      <TimerBar
+        class="temporitzador-resultats"
+        etiqueta="Propera pregunta"
+        :temporitzador="game.partida.estat_connexio ? game.temporitzadorResultats : null"
+      />
       <ul>
         <li v-for="r in game.resultadosRonda.results" :key="r.playerId">
           {{ r.nom }}: {{ r.valor_estimat ?? '—' }} → {{ r.punts }} punts
@@ -155,6 +161,12 @@ watch(
   color: var(--color-text-dark);
   padding-bottom: var(--space-2);
   border-bottom: 1.5px solid rgba(142, 101, 60, 0.28);
+}
+
+/* Comptador per a la següent pregunta */
+.temporitzador-resultats {
+  max-width: 420px;
+  align-self: center;
 }
 
 .resposta-correcta ul {

@@ -52,6 +52,34 @@ export const useGameStore = defineStore('game', () => {
     total: 0
   })
 
+  // Counters del servidor: deadline absolut + hora del servidor al moment
+  // d'emitir-lo. `rebutLocal` fa servir un rellotge monòton per mesurar el
+  // temps transcorregut sense dependre del rellotge del navegador.
+  const temporitzadorVot = ref(null)
+  const temporitzadorResultats = ref(null)
+
+  const aplicarTemporitzador = (desti, payload, clauDeadline, clauDurada) => {
+    const deadline = payload?.[clauDeadline]
+    const durada = payload?.[clauDurada]
+    const araServidor = payload?.ara_servidor_ms
+
+    if (
+      !Number.isFinite(deadline) || deadline <= 0 ||
+      !Number.isFinite(durada) || durada <= 0 ||
+      !Number.isFinite(araServidor)
+    ) {
+      desti.value = null
+      return
+    }
+
+    desti.value = {
+      deadline,
+      durada,
+      araServidor,
+      rebutLocal: performance.now()
+    }
+  }
+
   const resultadosRonda = ref(null)
 
   const partidaFinalizada = ref(false)
@@ -145,6 +173,8 @@ const salirSala = async () => {
       answered: 0,
       total: 0
     }
+    temporitzadorVot.value = null
+    temporitzadorResultats.value = null
     partidaFinalizada.value = false
     clasificacionFinal.value = []
   }
@@ -212,6 +242,8 @@ const salirSala = async () => {
     preguntaActual.value = null
     jugadores.value = []
     progresoRespuestas.value = { answered: 0, total: 0 }
+    temporitzadorVot.value = null
+    temporitzadorResultats.value = null
 
     socket = new WebSocket(WS_URL)
     socket.onopen = () => {
@@ -248,6 +280,13 @@ const salirSala = async () => {
         // Snapshot per reprendre la pantalla correcta després d'un F5.
         preguntaActual.value = payload.pregunta ?? null
         resultadosRonda.value = payload.resultats ?? null
+        aplicarTemporitzador(temporitzadorVot, payload, 'deadline_vot', 'durada_vot_ms')
+        aplicarTemporitzador(
+          temporitzadorResultats,
+          payload,
+          'deadline_resultats',
+          'durada_resultats_ms'
+        )
 
         const final = Array.isArray(payload.classificacioFinal)
           ? payload.classificacioFinal
@@ -291,17 +330,39 @@ const salirSala = async () => {
           answered: 0,
           total: 0
         }
+        aplicarTemporitzador(
+          temporitzadorVot,
+          msg.payload,
+          'deadline_vot',
+          'durada_vot_ms'
+        )
+        temporitzadorResultats.value = null
       }else if (msg.type === 'ANSWER_RECEIVED') {
         partida.value.jaHaRespost = true
       }else if (msg.type === 'VOTE_PROGRESS') {
         progresoRespuestas.value = msg.payload
+        aplicarTemporitzador(
+          temporitzadorVot,
+          msg.payload,
+          'deadline_vot',
+          'durada_vot_ms'
+        )
       }else if (msg.type === 'ROUND_RESULTS') {
         resultadosRonda.value = msg.payload
         partida.value.jaHaRespost = false
+        temporitzadorVot.value = null
+        aplicarTemporitzador(
+          temporitzadorResultats,
+          msg.payload,
+          'deadline_resultats',
+          'durada_resultats_ms'
+        )
       }else if(msg.type === 'GAME_FINISH'){
         partida.value.estat = 'acabada'
         partidaFinalizada.value = true
         clasificacionFinal.value = msg.payload.classificacio
+        temporitzadorVot.value = null
+        temporitzadorResultats.value = null
       }else if (msg.type === 'NEW_GAME') {
         const nuevoCodigo = msg.payload.codi_partida
         const nombreActual = partida.value.nom
@@ -440,6 +501,8 @@ const restaurarSession = async () => {
     respuestaJugador, 
     resultadosRonda,
     progresoRespuestas,
+    temporitzadorVot,
+    temporitzadorResultats,
     partidaFinalizada,
     clasificacionFinal,
     rutaActual,

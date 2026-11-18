@@ -59,8 +59,9 @@ Components actuals a `frontend/src/views/` i `frontend/src/components/Leaderboar
 |---|---|---|---|
 | `HomeView` | Nom, codi de sala, crear/unir-se, tria de categoria i nombre de rondes | `v-text-field`, `v-btn`, `v-select`, `v-dialog` | Funciona; migrar els blocs de crear/unir a `v-dialog` |
 | `LobbyView` | Codi de sala gran, llista de participants amb estat *listo*, botó d'inici | `v-card`, `v-list`/`v-chip`, `v-btn`, `v-progress-circular` | Funciona; el CSS és propi |
-| `QuestionView` | Enunciat, unitat, camp numèric, botó d'enviar, progrés de votació | `v-text-field` (type number), `v-btn`, `v-progress-linear` | Funciona; falta bloqueig visual post-enviament i animació d'entrada |
-| `ResultsView` | Resposta correcta, taula d'estimacions amb diferència, gràfic, punts, rànquing | `v-table`, `v-card`, barres amb `v-progress-linear`, `v-btn` | Funciona; **falta la diferència i el gràfic** |
+| `QuestionView` | Enunciat, barra de temps per respondre, unitat, camp numèric, botó d'enviar, progrés de votació | `v-text-field` (type number), `v-btn`, `v-progress-linear` | Funciona; falta bloqueig visual post-enviament i animació d'entrada |
+| `ResultsView` | Resposta correcta, barra de temps fins a la propera pregunta, taula d'estimacions amb diferència, gràfic, punts, rànquing | `v-table`, `v-card`, barres amb `v-progress-linear`, `v-btn` | Funciona; **falta la diferència i el gràfic** |
+| `TimerBar` | Barra fina reutilitzable amb segons restants; rep el deadline del servidor | CSS propi amb variables de paleta i `role="progressbar"` | Implementada a `frontend/src/components/TimerBar.vue` |
 | `Leaderboard` | Rànquing reutilitzable (posició, nom, punts) | `v-list`, `v-avatar` | Funciona |
 
 Millores obligatòries de la interfície:
@@ -91,6 +92,8 @@ configuracio               // tema i nombre de rondes
 preguntaActual             // { enunciat, minimo, maximo, unitat }
 respuestaJugador
 progresoRespuestas         // { answered, total }
+temporitzadorVot           // { deadline, durada, araServidor, rebutLocal }
+temporitzadorResultats     // { deadline, durada, araServidor, rebutLocal }
 resultadosRonda            // { resposta_correcta, results[], classificacio[] }
 
 // final
@@ -168,8 +171,8 @@ Pantalles i elements:
 |---|---|---|
 | Accés | `Screens/AccessScreen.uxml` | `TextField` username, panells `menu`/`create`/`join`, `DropdownField` categoria i rondes, `Label` d'error |
 | Lobby | `Screens/LobbyScreen.uxml` | Xip del codi, llista de `PlayerCard`/`PlayerCardHost` amb `Toggle` LISTO, botons INICIAR i SALIR |
-| Pregunta | `Screens/QuestionScreen.uxml` | Enunciat, marcador «SENSE IMATGE» (el protocol no envia imatge), `SliderInt` de resposta, botó RESPONDRE, `ProgressBar` de votació opcional |
-| Resultats | `Screens/ResultsScreen.uxml` | Resposta correcta, files `ResultRow`, classificació `LeaderboardRow`, botó TORNAR A SALA |
+| Pregunta | `Screens/QuestionScreen.uxml` | Enunciat, barra de temps per respondre, marcador «SENSE IMATGE» (el protocol no envia imatge), `SliderInt` de resposta, botó RESPONDRE, `ProgressBar` de votació opcional |
+| Resultats | `Screens/ResultsScreen.uxml` | Resposta correcta, barra de temps fins a la propera pregunta, files `ResultRow`, classificació `LeaderboardRow`, botó TORNAR A SALA |
 | Classificació | `Components/LeaderboardRow.uxml` | Fila reutilitzable (nom, punts, posició); al web viu dins de `ResultsView` |
 
 Cada pantalla és una rèplica del Vue corresponent (`HomeView`, `LobbyView`, `QuestionView`,

@@ -78,6 +78,7 @@ function connect(server, rooms) {
   const VOTE_TIMEOUT_MS = Number.isFinite(tempsVot) && tempsVot > 0
     ? tempsVot
     : 60_000;
+  const TEMPS_RESULTATS = 8_000; // 8 segons mostrant el resultat de la ronda
 
   const partidaService = new PartidaService();
   const participantService = new ParticipantService();
@@ -100,6 +101,28 @@ function connect(server, rooms) {
   function error(ws, code, message) {
     enviar(ws, { type: "ERROR", payload: { code, message } });
   }
+
+  // Dades dels comptadors que reben els clients. El deadline és absolut
+  // (epoch ms) i `ara_servidor_ms` permet corregir el desfasament del rellotge
+  // del client; la durada evita suposar 60 s en desplegaments configurats.
+  // El servidor continua sent l'única autoritat: això és només informació.
+  const dadesVot = (sala) => ({
+    deadline_vot: sala.deadlineVot ?? null,
+    durada_vot_ms: sala.duradaVot ?? VOTE_TIMEOUT_MS,
+    ara_servidor_ms: Date.now(),
+  });
+
+  const dadesResultats = (sala) => ({
+    deadline_resultats: sala.deadlineResultats ?? null,
+    durada_resultats_ms: sala.duradaResultats ?? TEMPS_RESULTATS,
+    ara_servidor_ms: Date.now(),
+  });
+
+  const dadesTemporitzadors = (sala) => ({
+    ...dadesVot(sala),
+    deadline_resultats: sala.deadlineResultats ?? null,
+    durada_resultats_ms: sala.duradaResultats ?? TEMPS_RESULTATS,
+  });
 
   // Estat de la sala que rep el frontend
   const estat = (sala) => ({
@@ -398,6 +421,28 @@ function connect(server, rooms) {
     const classificacioFinal =
       sala.estat === "acabada" ? sala.classificacioFinal : null;
 
+    // Reprenem els comptadors abans d'enviar el snapshot perquè el `joined`
+    // porti deadlines vàlids encara que la sala hagués quedat buida.
+    if (esRejoin && rondaOberta && !sala.timerVot) {
+      programarTancamentVot(sala);
+    }
+
+    if (
+      esRejoin &&
+      sala.estat === "en curs" &&
+      sala.rondaTancada &&
+      sala.ultimsResultats &&
+      !sala.timer
+    ) {
+      sala.deadlineResultats = Date.now() + TEMPS_RESULTATS;
+      sala.duradaResultats = TEMPS_RESULTATS;
+      sala.timer = setTimeout(() => {
+        seguentRonda(sala).catch((e) =>
+          console.error("[WS] error en la següent ronda:", e.message)
+        );
+      }, TEMPS_RESULTATS);
+    }
+
     enviar(ws, {
       type: "joined",
       payload: {
@@ -417,6 +462,7 @@ function connect(server, rooms) {
         jaHaRespost: sala.respostes.has(jugador.id),
         resultats,
         classificacioFinal,
+        ...dadesTemporitzadors(sala),
       },
     });
     avisar(sala, estat(sala));
@@ -431,33 +477,6 @@ function connect(server, rooms) {
         sala.timerHost = null;
         transferirHost(sala);
       }, TEMPS_GRACIA);
-    }
-
-    // Si la sala havia quedat buida amb els resultats a la pantalla,
-    // tornem a arrencar el comptador de la ronda següent.
-    if (
-      esRejoin &&
-      sala.estat === "en curs" &&
-      sala.rondaTancada &&
-      sala.ultimsResultats &&
-      !sala.timer
-    ) {
-      sala.timer = setTimeout(() => {
-        seguentRonda(sala).catch((e) =>
-          console.error("[WS] error en la següent ronda:", e.message)
-        );
-      }, TEMPS_RESULTATS);
-    }
-
-    // Si la sala havia quedat buida amb una ronda oberta, reprenem el temps
-    // límit de votació en reconnectar sense allargar el termini original.
-    if (
-      esRejoin &&
-      sala.estat === "en curs" &&
-      !sala.rondaTancada &&
-      !sala.timerVot
-    ) {
-      programarTancamentVot(sala);
     }
 
     // Si la reconnexió completa la ronda, la tanquem.
@@ -593,6 +612,8 @@ function connect(server, rooms) {
 
     sala.ronda++;
     sala.ultimsResultats = null;
+    sala.deadlineResultats = null;
+    sala.duradaResultats = null;
 
     if (sala.ronda >= sala.preguntes.length) {
       return acabarPartida(sala);
@@ -618,6 +639,10 @@ function connect(server, rooms) {
       console.error("[DB] no s'ha pogut obrir la ronda:", e.message);
     }
 
+    // El deadline s'ha de fixar abans d'avisar: així `ROUND_STARTED` ja
+    // porta el termini que després farà servir el timer del servidor.
+    programarTancamentVot(sala, true);
+
     avisar(sala, {
       type: "ROUND_STARTED",
       payload: {
@@ -630,10 +655,9 @@ function connect(server, rooms) {
           maximo: p.maximo,
           unitat: p.unitat,
         },
+        ...dadesVot(sala),
       },
     });
-
-    programarTancamentVot(sala, true);
   }
 
   async function onAnswer(ws, msg) {
@@ -688,7 +712,11 @@ function connect(server, rooms) {
 
     avisar(sala, {
       type: "VOTE_PROGRESS",
-      payload: { answered: sala.respostes.size, total: sala.jugadors.size },
+      payload: {
+        answered: sala.respostes.size,
+        total: sala.jugadors.size,
+        ...dadesVot(sala),
+      },
     });
     // Tothom rep qui ha respost
     avisar(sala, estat(sala));
@@ -719,6 +747,16 @@ function connect(server, rooms) {
 
       if (sala.estat === "en curs" && sala.jugadors.size > 0) {
         programarTancamentVot(sala, true);
+        // El terme nou s'ha de notificar: si no, els clients veurien la
+        // barra a zero mentre la ronda encara continua oberta.
+        avisar(sala, {
+          type: "VOTE_PROGRESS",
+          payload: {
+            answered: sala.respostes.size,
+            total: sala.jugadors.size,
+            ...dadesVot(sala),
+          },
+        });
       }
 
       avisar(sala, {
@@ -770,6 +808,9 @@ function connect(server, rooms) {
       return a.posicio - b.posicio;
     });
 
+    sala.deadlineResultats = Date.now() + TEMPS_RESULTATS;
+    sala.duradaResultats = TEMPS_RESULTATS;
+
     const payloadResultats = {
       id_ronda: p.id_ronda,
       nombre_ronda: sala.ronda + 1,
@@ -778,6 +819,7 @@ function connect(server, rooms) {
       unitat: p.unitat,
       results,
       classificacio: classificacio(sala),
+      ...dadesResultats(sala),
     };
 
     // El guardem per poder-lo reenviar si algú recarrega la pàgina
@@ -805,6 +847,8 @@ function connect(server, rooms) {
     clearTimeout(sala.timerVot);
     sala.timerVot = null;
     sala.deadlineVot = null;
+    sala.deadlineResultats = null;
+    sala.duradaResultats = null;
     sala.ultimsResultats = null;
 
     try {
@@ -822,7 +866,6 @@ function connect(server, rooms) {
     });
   }
 
-  const TEMPS_RESULTATS = 8_000; // 8 segons mostrant el resultat de la ronda
   const TEMPS_GRACIA = 60_000; // 60 segons per reconnectar-se a una sala buida
 
   // Temps límit de votació (VOTE_TIMEOUT_MS, 60 s per defecte). El termini es
@@ -833,6 +876,7 @@ function connect(server, rooms) {
 
     if (nouTermini || !sala.deadlineVot) {
       sala.deadlineVot = Date.now() + VOTE_TIMEOUT_MS;
+      sala.duradaVot = VOTE_TIMEOUT_MS;
     }
     const restant = Math.max(0, sala.deadlineVot - Date.now());
 
@@ -900,6 +944,10 @@ function connect(server, rooms) {
 
       clearTimeout(sala.timer);
       sala.timer = null;
+      // El termini de vot és absolut i es reprèn en reconnectar; el de
+      // resultats s'atura i arrenca de nou amb 8 s complets en tornar.
+      sala.deadlineResultats = null;
+      sala.duradaResultats = null;
       clearTimeout(sala.timerVot);
       sala.timerVot = null;
 
@@ -915,6 +963,7 @@ function connect(server, rooms) {
         clearTimeout(sala.timerVot);
         sala.timerVot = null;
         sala.deadlineVot = null;
+        sala.deadlineResultats = null;
         rooms.delete(sala.codi_partida);
 
         if (!jaAcabada && sala.id_partida) {
@@ -951,6 +1000,7 @@ function connect(server, rooms) {
         payload: {
           answered: sala.respostes.size,
           total: sala.jugadors.size,
+          ...dadesVot(sala),
         },
       });
 

@@ -8,6 +8,7 @@
   #room-code        codi de la partida
   #round-counter    "RONDA 1 / 5" (s'amaga quan encara no ha començat)
   #question-text    enunciat
+  #time-progress    barra prima del temps de votació (deadline del servidor; oculta per defecte)
   #question-image   imatge de la pregunta (Image; cal assignar-hi un Sprite)
   #image-placeholder text d'ajuda mentre no hi ha imatge
   #answer-value     valor seleccionat al slider
@@ -33,6 +34,8 @@
                 <ui:VisualElement class="card__seam" picking-mode="Ignore" />
 
                 <ui:Label name="question-text" text="Quants habitants té Girona?" class="question-text" />
+
+                <ui:ProgressBar name="time-progress" class="time-progress" value="0" title="" style="display: none;" />
 
                 <ui:VisualElement class="image-frame">
                     <ui:Label name="image-placeholder" text="IMATGE DE LA PREGUNTA" class="image-placeholder" picking-mode="Ignore" />

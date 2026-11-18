@@ -2,6 +2,7 @@
 import { computed, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { useGameStore } from '../stores/game'
+import TimerBar from '../components/TimerBar.vue'
 
 const router = useRouter()
 const game = useGameStore()
@@ -141,6 +142,12 @@ const tancarRonda = () => {
         <h2 class="text-pregunta">
           {{ game.preguntaActual?.enunciat }}
         </h2>
+
+        <TimerBar
+          class="temporitzador-pregunta"
+          etiqueta="Temps per respondre"
+          :temporitzador="game.partida.estat_connexio ? game.temporitzadorVot : null"
+        />
 
         <!-- Errors del servidor (NOT_HOST, MIN_MAX, ALREADY_ANSWERED, ...). -->
         <v-alert
@@ -335,6 +342,11 @@ const tancarRonda = () => {
   border-color: var(--color-success-border);
   color: var(--color-surface);
   opacity: 0.9;
+}
+
+/* Comptador de votació, just sota l'enunciat */
+.temporitzador-pregunta {
+  max-width: 440px;
 }
 
 /* Error en línia del servidor (sense alert()) */

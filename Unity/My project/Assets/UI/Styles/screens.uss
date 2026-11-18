@@ -231,6 +231,79 @@
     -unity-font-style: bold;
 }
 
+/* Barres fines de compte enrere (temps de votació i següent pregunta).
+ * El farcit és daurat sobre una pista daurada translúcida; l'etiqueta va a sota,
+ * fora dels 6 px de la barra perquè el text sigui llegible. Només s'hi afegeixen
+ * les classes --warning i --danger als últims segons (paleta del CSS del Vue). */
+.time-progress {
+    width: 100%;
+    max-width: 360px;
+    height: 22px;
+    min-height: 22px;
+    margin-top: 6px;
+    margin-bottom: 4px;
+}
+
+.time-progress .unity-progress-bar__container {
+    height: 22px;
+    min-height: 22px;
+    justify-content: flex-start;
+}
+
+.time-progress .unity-progress-bar__background {
+    height: 6px;
+    min-height: 6px;
+    flex-shrink: 0;
+    background-color: rgba(197, 160, 89, 0.2);
+    border-width: 1px;
+    border-color: var(--c-gold-dark);
+    border-radius: 3px;
+}
+
+.time-progress .unity-progress-bar__progress {
+    height: 6px;
+    min-height: 6px;
+    flex-shrink: 0;
+    background-color: var(--c-gold);
+    border-radius: 3px;
+}
+
+.time-progress .unity-progress-bar__title {
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 7px;
+    bottom: 0;
+    margin: 0;
+    color: var(--c-gold-dark);
+    font-size: 11px;
+    -unity-font-style: bold;
+    -unity-text-align: middle-center;
+    white-space: nowrap;
+}
+
+/* A resultats el fons és fosc: s'aclara l'etiqueta i es manté el farcit daurat. */
+.next-round-progress .unity-progress-bar__title {
+    color: var(--c-gold);
+}
+
+/* --color-warning (#d99b26) i --color-error (#c94a4a) del CSS del Vue. */
+.time-progress--warning .unity-progress-bar__progress {
+    background-color: #d99b26;
+}
+
+.time-progress--warning .unity-progress-bar__title {
+    color: #d99b26;
+}
+
+.time-progress--danger .unity-progress-bar__progress {
+    background-color: #c94a4a;
+}
+
+.time-progress--danger .unity-progress-bar__title {
+    color: #ffb4a2;
+}
+
 /* ---------------------------------------------------------------------------
  * Resultats  (ResultsView.vue)
  * -------------------------------------------------------------------------*/
