@@ -47,6 +47,20 @@ async function http(method, url, body, extraHeaders = {}) {
   return { status: response.status, headers: response.headers, body: json, text };
 }
 
+// Campos aditivos de los contadores: deadline absoluto, duración y hora del
+// servidor. Se comprueba su coherencia sin esperar a que venza el plazo.
+function assertTimer(payload, deadlineKey, duradaKey) {
+  assert.equal(typeof payload[deadlineKey], 'number', `${deadlineKey} debe ser numérico`);
+  assert.ok(payload[deadlineKey] > 0, `${deadlineKey} debe ser un epoch-ms`);
+  assert.equal(typeof payload[duradaKey], 'number', `${duradaKey} debe ser numérico`);
+  assert.ok(payload[duradaKey] > 0, `${duradaKey} debe ser positiva`);
+  assert.equal(typeof payload.ara_servidor_ms, 'number', 'ara_servidor_ms debe ser numérico');
+  assert.ok(
+    payload[deadlineKey] - payload.ara_servidor_ms <= payload[duradaKey] + 1000,
+    'el deadline no debe superar la duración configurada'
+  );
+}
+
 async function crearSala(nom, numRondas = 1) {
   const res = await http('POST', `${API}/api/rooms`, {
     nom,
@@ -390,6 +404,8 @@ async function main() {
       assert.equal(inicioHost.payload.nombre_ronda, 1);
       assert.equal(inicioHost.payload.question.id_pregunta, inicioPlayer.payload.question.id_pregunta);
       assert.ok(inicioHost.payload.question.enunciat);
+      assertTimer(inicioHost.payload, 'deadline_vot', 'durada_vot_ms');
+      assertTimer(inicioPlayer.payload, 'deadline_vot', 'durada_vot_ms');
 
       const { minimo, maximo } = inicioHost.payload.question;
 
@@ -420,6 +436,7 @@ async function main() {
         (m) => m.payload.answered === 2 && m.payload.total === 2
       );
       assert.ok(progreso);
+      assertTimer(progreso.payload, 'deadline_vot', 'durada_vot_ms');
 
       const resultadosHost = await host.waitFor('ROUND_RESULTS');
       const resultadosPlayer = await player.waitFor('ROUND_RESULTS');
@@ -427,6 +444,7 @@ async function main() {
       assert.equal(resultadosHost.payload.id_ronda, resultadosPlayer.payload.id_ronda);
       assert.ok('resposta_correcta' in resultadosHost.payload);
       assert.equal(resultadosHost.payload.classificacio.length, 2);
+      assertTimer(resultadosHost.payload, 'deadline_resultats', 'durada_resultats_ms');
 
       // con num_rondas = 1, tras 8 s llega GAME_FINISH
       const finHost = await host.waitFor('GAME_FINISH', () => true, 12000);
@@ -666,6 +684,9 @@ async function main() {
       assert.equal(rejoin.payload.jaHaRespost, true);
       assert.equal(rejoin.payload.ronda, 1);
       assert.equal(rejoin.payload.punts, 0);
+      assertTimer(rejoin.payload, 'deadline_vot', 'durada_vot_ms');
+      // El rejoin no debe reiniciar el plazo: se reanuda el deadline original.
+      assert.equal(rejoin.payload.deadline_vot, inicio.payload.deadline_vot);
 
       // El host responde y la ronda se cierra con la respuesta recuperada.
       host.send({ type: 'SUBMIT_ANSWER', valor_estimat: minimo });
@@ -724,6 +745,7 @@ async function main() {
           rejoin.payload.resultats.id_ronda,
           resultados.payload.id_ronda
         );
+        assertTimer(rejoin.payload, 'deadline_resultats', 'durada_resultats_ms');
       } finally {
         reconnect.close();
       }

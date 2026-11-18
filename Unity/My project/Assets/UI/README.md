@@ -101,7 +101,9 @@ root.Q("join-panel").style.display = DisplayStyle.Flex;
 | Pregunta | `#btn-answer` | `enviarRespuesta()` + estat `RESPUESTA ENVIADA` |
 | Pregunta | `#btn-close-round` | tancament manual de ronda (només host i ronda activa; `display: none` per defecte) |
 | Pregunta | `#vote-progress` | barra opcional de votació (`display: none` per defecte) |
+| Pregunta | `#time-progress` | temps restant de votació segons `deadline_vot` (`display: none` per defecte) |
 | Resultats | `#correct-answer` | `resultadosRonda.resposta_correcta` |
+| Resultats | `#next-round-progress` | temps fins a la següent pregunta segons `deadline_resultats`; amagat si la partida ha acabat |
 | Resultats | `#results-list` (fills `ResultRow`) | `results[]` |
 | Resultats | `#leaderboard` (fills `LeaderboardRow`) | `classificacio` / `clasificacionFinal` |
 | Resultats | `#finished-title`, `#result-block` | `v-if="partidaFinalizada"` |
@@ -272,6 +274,30 @@ Assets/Scripts/
 - Missatges enviats pel client: `JOIN_ROOM`, `ready`, `START_ROUND`, `SUBMIT_ANSWER`, `CLOSE_ROUND` (només host), `NEW_GAME`.
 - Missatges processats del servidor: `joined`, `ROOM_STATE`, `ROUND_STARTED`, `ANSWER_RECEIVED`, `VOTE_PROGRESS`, `ROUND_RESULTS`, `GAME_FINISH`, `NEW_GAME`, `ERROR`. `TOKEN_REQUIRED`, `INVALID_TOKEN`, `GAME_FINISHED`, `PARTICIPANT_MISMATCH`, `PARTICIPANT_NOT_FOUND` i `ROOM_NOT_FOUND` són errors definitius de reconnexió.
 
+### Barres de compte enrere (contracte WS additiu)
+
+El servidor afegeix camps dins dels payloads existents: no hi ha tipus d'esdeveniment nous ni noms canviats.
+
+| Camp | Payloads que el porten | Significat |
+|---|---|---|
+| `deadline_vot` | `ROUND_STARTED`, `VOTE_PROGRESS`, `joined` (si hi ha `pregunta` oberta) | epoch-ms absolut de tancament de la votació, o `null` |
+| `durada_vot_ms` | els mateixos | durada total del termini |
+| `deadline_resultats` / `durada_resultats_ms` | `ROUND_RESULTS`, `joined` (si hi ha `resultats`) | epoch-ms i durada fins a la següent pregunta |
+| `ara_servidor_ms` | tots els anteriors | epoch-ms d'emissió al servidor |
+
+Els DTO (`Assets/Scripts/Models/GameModels.cs`) llegeixen deadlines i durades com a `long?` i
+`ara_servidor_ms` com a `long`. `GameState` desa cada snapshot amb
+`Time.realtimeSinceStartupAsDouble` en rebre l'esdeveniment i calcula:
+
+```text
+restante_ms = (deadline - ara_servidor_ms) - (Time.realtimeSinceStartupAsDouble - rellotge_local) * 1000
+progrés visual = 1 - clamp(restante_ms, 0, durada_ms) / durada_ms
+```
+
+- `#time-progress` (sota l'enunciat) i `#next-round-progress` (al bloc de resultats) són barres fines daurades amb classes `--warning` / `--danger` als últims segons.
+- Els controladors les refresquen amb `Root.schedule.Execute(...).Every(250)` i pausen el `IVisualElementScheduledItem` a `OnUnbind` (cada navegació clona una arrel nova).
+- El servidor és l'única autoritat: el client no envia missatges per temps i no tanca rondes. Les barres s'amaguen si no hi ha deadline/durada o si no hi ha connexió.
+
 ---
 
 ## 8. Dependències necessàries (`Packages/manifest.json`)
@@ -343,7 +369,7 @@ El backend actual (`game-service`) té aquestes limitacions documentades que el 
 1. **Sales en memòria**: si `game-service` es reinicia, totes les sales desapareixen (la reconnexió rebrà `ROOM_NOT_FOUND` i tornarà a `AccessScreen`).
 2. **Reconexió amb token privat**: `JOIN_ROOM` identifica el jugador per `id_participant` **i** `token` (obligatori). El client desa el token rebut a `joined` (o a la resposta de `POST /api/rooms`) i el reenvia en els 3 reintents controlats (1 s, 2 s, 4 s), sense exposar-lo als logs. Un F5 dins dels 60 s de gràcia conserva el rol d'host.
 3. **Traspàs d'amfitrió diferit**: si l'amfitrió no torna en 60 s (`TEMPS_GRACIA`), el rol passa al primer jugador connectat i arriba un `ROOM_STATE` amb el `role` actualitzat. Durant aquest marge ningú pot obrir rondes.
-4. **Tancament manual i per timeout**: l'host pot enviar `CLOSE_ROUND` (`#btn-close-round`) per tancar la ronda abans que tothom respongui; a més el servidor aplica un temps límit de votació de 60 s per defecte, configurable amb `VOTE_TIMEOUT_MS`. El temporitzador és en memòria al servidor: si la sala queda buida s'atura el `setTimeout` i en reconnectar es reprèn només el temps restant del termini original; si la BD falla en tancar, es reprograma. Els resultats continuen avançant sols al cap de 8 s. Un tancament manual invàlid respon `NOT_HOST` / `ROUND_NOT_ACTIVE`.
+4. **Tancament manual i per timeout**: l'host pot enviar `CLOSE_ROUND` (`#btn-close-round`) per tancar la ronda abans que tothom respongui; a més el servidor aplica un temps límit de votació de 60 s per defecte, configurable amb `VOTE_TIMEOUT_MS`. El temporitzador és en memòria al servidor: si la sala queda buida s'atura el `setTimeout` i en reconnectar es reprèn només el temps restant del termini original; si la BD falla en tancar, es reprograma. Els resultats continuen avançant sols al cap de 8 s. Un tancament manual invàlid respon `NOT_HOST` / `ROUND_NOT_ACTIVE`. Unity mostra els dos terminis amb `#time-progress` i `#next-round-progress` a partir dels camps `deadline_*`, sense tancar res localment.
 5. **Sense camp d'imatge ni distància**: `ROUND_STARTED` no envia `imatge` (es mostra `SENSE IMATGE` a `#image-placeholder`) i `ROUND_RESULTS` no envia `distancia`.
 6. **Rang `BIGINT` retallat a la UI**: els DTO fan servir `long` per `minimo`/`maximo`/`resposta_correcta`, però `SliderInt` només accepta `int`; si el rang supera l'abast de `int`, `QuestionController` el retalla per a la interfície.
 
@@ -365,6 +391,8 @@ El backend actual (`game-service`) té aquestes limitacions documentades que el 
 | `QuestionScreen` (`#btn-answer`) | `QuestionController` | Envia estimació i bloqueja repetició | Envia `SUBMIT_ANSWER` (`valor_estimat`) → rep `ANSWER_RECEIVED` |
 | `QuestionScreen` (`#btn-close-round`) | `QuestionController` / `GameManager` | Tanca la ronda (només host, ronda activa) | Envia `CLOSE_ROUND` → rep `ROUND_RESULTS` o `ERROR` |
 | `QuestionScreen` (`#vote-progress`) | `QuestionController` | Mostra progrés de respostes en directe | Rep `VOTE_PROGRESS` (`answered`, `total`) |
+| `QuestionScreen` (`#time-progress`) | `QuestionController` | Mostra temps restant de votació amb classe `--warning` / `--danger` | Rep `ROUND_STARTED` / `VOTE_PROGRESS` (`deadline_vot`, `durada_vot_ms`, `ara_servidor_ms`) |
+| `ResultsScreen` (`#next-round-progress`) | `ResultsController` | Mostra temps fins a la següent ronda | Rep `ROUND_RESULTS` (`deadline_resultats`, `durada_resultats_ms`, `ara_servidor_ms`) |
 | `ResultsScreen` (`#correct-answer`, `#results-list`, `#leaderboard`) | `ResultsController` | Mostra resposta correcta, detall i rànquing | Rep `ROUND_RESULTS` (passa automàticament a següent ronda amb `ROUND_STARTED`) |
 | `ResultsScreen` (`#finished-title`, `#leaderboard`) | `ResultsController` | Mostra classificació final de la partida | Rep `GAME_FINISH` |
 | `ResultsScreen` (`#btn-new-game`) | `ResultsController` | Crea nova sala i redirigeix tota la sala | `POST /api/rooms` + envia `NEW_GAME` → rep `NEW_GAME` (amb `token` per a l'host) → `JOIN_ROOM` |

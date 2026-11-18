@@ -394,10 +394,10 @@ persiste cada paso.
 |---|---|
 | `joined` | Identidad, `role`, `token` y snapshot de reconexión |
 | `ROOM_STATE` | Jugadores (con `haRespost`), `answered`, roles y estado de la sala |
-| `ROUND_STARTED` | Pregunta, `minimo`, `maximo`, `unitat`, número de ronda |
+| `ROUND_STARTED` | Pregunta, `minimo`, `maximo`, `unitat`, número de ronda y deadline de votación |
 | `ANSWER_RECEIVED` | Confirmación al jugador |
-| `VOTE_PROGRESS` | `answered` / `total` en directo |
-| `ROUND_RESULTS` | Respuesta correcta, posiciones y puntos |
+| `VOTE_PROGRESS` | `answered` / `total` en directo y deadline de votación |
+| `ROUND_RESULTS` | Respuesta correcta, posiciones, puntos y deadline de la siguiente pregunta |
 | `GAME_FINISH` | Clasificación final |
 | `NEW_GAME` | Código y token de la sala nueva |
 | `ERROR` | Código (`ROOM_NOT_FOUND`, `TOKEN_REQUIRED`, `NAME_IN_USE`, …) y mensaje |
@@ -556,6 +556,10 @@ UI/           ScreenManager, UiExtensions, AsyncUtil
 - `GameManager` orquesta API/WS y la navegación por eventos; `ScreenManager` gestiona el `UIDocument`
   único, el chip de conexión y los avisos. El cliente envía `CLOSE_ROUND` (solo host) y respeta el
   timeout del servidor; el cierre de la ronda no depende de un temporizador local.
+- `ROUND_STARTED`, `VOTE_PROGRESS`, `ROUND_RESULTS` y el snapshot `joined` llevan `deadline_*`,
+  `durada_*_ms` y `ara_servidor_ms`. `GameState` guarda el instante local monótono de recepción y
+  los controladores actualizan las barras con `schedule.Execute(...).Every(250)`; Vue usa
+  `TimerBar.vue` con el mismo cálculo. Son indicadores: ningún cliente cierra una ronda por tiempo.
 - Las bajas usan `DELETE /api/participants/:id` con la cabecera `x-rejoin-token`.
 
 ### 8.3 Configuración y ejecución
@@ -671,17 +675,17 @@ Máquina de estados: partida `esperant → en curs → acabada`; ronda `en esper
 3. Jugadores: ready {ready:true}  →  ROOM_STATE con `answered`/lista de listos.
 
 4. Host: START_ROUND
-   ← ROUND_STARTED {pregunta, minimo, maximo, unitat, ronda}
+   ← ROUND_STARTED {pregunta, minimo, maximo, unitat, ronda, deadline_vot, durada_vot_ms, ara_servidor_ms}
    BD: ronda pasa a `oberta`.
 
 5. Jugadores: SUBMIT_ANSWER {valor_estimat}  (o host: CLOSE_ROUND)
-   → ANSWER_RECEIVED + VOTE_PROGRESS {answered, total}
+   → ANSWER_RECEIVED + VOTE_PROGRESS {answered, total, deadline_vot, durada_vot_ms, ara_servidor_ms}
    BD: RESPUESTA + posición/puntos (transacción con RONDA → PARTIDA → RESPUESTA).
 
 6. Servidor: cierra la ronda por answered === connected, por CLOSE_ROUND o por timeout
    (VOTE_TIMEOUT_MS, 60 s por defecto; guard local tancantRonda).
    RondaService.tancar() valida oberta → tancada, recalcula puntos y devuelve las filas
-   ← ROUND_RESULTS {resposta_correcta, results[]}
+   ← ROUND_RESULTS {resposta_correcta, results[], deadline_resultats, durada_resultats_ms, ara_servidor_ms}
    Tras 8 s (si la sala no está vacía) abre la ronda siguiente. El timeout se detiene con la sala
    vacía y se reanuda al reconectar; vive en memoria.
 

@@ -30,6 +30,8 @@ namespace HowMuch.Controllers
         private Button _btnAnswer;
         private Button _btnCloseRound;
         private ProgressBar _voteProgress;
+        private ProgressBar _timeProgress;
+        private IVisualElementScheduledItem _tempsScheduled;
 
         private int _idPreguntaMostrada = -1;
         private int _rondaMostrada = -1;
@@ -53,6 +55,7 @@ namespace HowMuch.Controllers
             _btnAnswer = Root.Find<Button>("btn-answer");
             _btnCloseRound = Root.Find<Button>("btn-close-round");
             _voteProgress = Root.Find<ProgressBar>("vote-progress");
+            _timeProgress = Root.Find<ProgressBar>("time-progress");
 
             if (_answerSlider != null) _answerSlider.RegisterValueChangedCallback(OnSliderChanged);
             if (_btnAnswer != null) _btnAnswer.clicked += OnRespondre;
@@ -62,10 +65,18 @@ namespace HowMuch.Controllers
             // slider encara que la ronda sigui la mateixa.
             _idPreguntaMostrada = -1;
             _rondaMostrada = -1;
+
+            // ScreenManager clona una arrel nova a cada navegació: el scheduler
+            // s'ha de crear sobre l'arrel actual atada al controlador.
+            _tempsScheduled?.Pause();
+            _tempsScheduled = Root.schedule.Execute(ActualitzarTemps).Every(250);
         }
 
         protected override void OnUnbind()
         {
+            _tempsScheduled?.Pause();
+            _tempsScheduled = null;
+
             if (_answerSlider != null) _answerSlider.UnregisterValueChangedCallback(OnSliderChanged);
             if (_btnAnswer != null) _btnAnswer.clicked -= OnRespondre;
             if (_btnCloseRound != null) _btnCloseRound.clicked -= OnTancarRonda;
@@ -94,6 +105,7 @@ namespace HowMuch.Controllers
             _answerUnit.SetText(pregunta.Unitat);
 
             ActualitzarProgress();
+            ActualitzarTemps();
             ActualitzarBoto();
             ActualitzarBotoTancar();
         }
@@ -145,6 +157,39 @@ namespace HowMuch.Controllers
             _voteProgress.SetVisible(true);
             _voteProgress.title = $"{progres.Answered} / {progres.Total}";
             _voteProgress.value = Mathf.Clamp01((float)progres.Answered / progres.Total) * 100f;
+        }
+
+        /// <summary>
+        /// Temps restant per tancar la votació. El deadline és del servidor: el
+        /// client només el descompta i no envia cap missatge ni tanca la ronda.
+        /// </summary>
+        private void ActualitzarTemps()
+        {
+            if (_timeProgress == null || !IsBound) return;
+
+            if (!State.TeTemporitzadorVot)
+            {
+                AmagarTemps(_timeProgress);
+                return;
+            }
+
+            double segonsRestants;
+            double progres = State.ObtenerProgresVot(out segonsRestants);
+
+            _timeProgress.SetVisible(true);
+            _timeProgress.value = Mathf.Clamp01((float)progres) * 100f;
+            _timeProgress.title = $"TEMPS PER VOTAR · {Math.Ceiling(segonsRestants):0} s";
+
+            bool danger = segonsRestants <= 5d;
+            _timeProgress.EnableInClassList("time-progress--warning", segonsRestants <= 10d && !danger);
+            _timeProgress.EnableInClassList("time-progress--danger", danger);
+        }
+
+        private static void AmagarTemps(ProgressBar barra)
+        {
+            barra.SetVisible(false);
+            barra.EnableInClassList("time-progress--warning", false);
+            barra.EnableInClassList("time-progress--danger", false);
         }
 
         private void ActualitzarBoto()

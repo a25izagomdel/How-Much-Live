@@ -77,18 +77,26 @@ contracte de dades (`codi_partida`, `punts`, `valor_estimat`).
 
 | Tipus | Payload | Destinatari |
 |---|---|---|
-| `joined` | `playerId`, `id_participant`, `nom`, `codi_partida`, `role`, `punts`, `listo`, `token`, `estat`, `ronda`, `num_rondas`, `pregunta?`, `jaHaRespost`, `resultats?`, `classificacioFinal?` | Només al participant que entra. El `token` només s'envia al propi participant |
+| `joined` | `playerId`, `id_participant`, `nom`, `codi_partida`, `role`, `punts`, `listo`, `token`, `estat`, `ronda`, `num_rondas`, `pregunta?`, `jaHaRespost`, `resultats?`, `classificacioFinal?`, `deadline_vot?`, `durada_vot_ms?`, `deadline_resultats?`, `durada_resultats_ms?`, `ara_servidor_ms?` | Només al participant que entra. El `token` només s'envia al propi participant; els camps de temps són `null` quan no hi ha comptador actiu |
 | `ROOM_STATE` | `codi_partida`, `count`, `answered`, `jugadors[{playerId, id_participant, nom, role, listo, punts, haRespost}]` | Tota la sala |
-| `ROUND_STARTED` | `nombre_ronda`, `num_rondas`, `question{id_pregunta, enunciat, minimo, maximo, unitat}` | Tota la sala |
+| `ROUND_STARTED` | `nombre_ronda`, `num_rondas`, `question{id_pregunta, enunciat, minimo, maximo, unitat}`, `deadline_vot`, `durada_vot_ms`, `ara_servidor_ms` | Tota la sala |
 | `ANSWER_RECEIVED` | `accepted: true` | Només a qui respon |
-| `VOTE_PROGRESS` | `answered`, `total` | Tota la sala (sense valors) |
-| `ROUND_RESULTS` | `id_ronda`, `nombre_ronda`, `enunciat`, `resposta_correcta`, `unitat`, `results[{playerId, id_participant, nom, valor_estimat, punts, posicio, total}]`, `classificacio[{posicio, playerId, id_participant, nom, punts}]` | Tota la sala |
+| `VOTE_PROGRESS` | `answered`, `total`, `deadline_vot`, `durada_vot_ms`, `ara_servidor_ms` | Tota la sala (sense valors de resposta) |
+| `ROUND_RESULTS` | `id_ronda`, `nombre_ronda`, `enunciat`, `resposta_correcta`, `unitat`, `results[{playerId, id_participant, nom, valor_estimat, punts, posicio, total}]`, `classificacio[{posicio, playerId, id_participant, nom, punts}]`, `deadline_resultats`, `durada_resultats_ms`, `ara_servidor_ms` | Tota la sala |
 | `GAME_FINISH` | `classificacio[...]` | Tota la sala |
 | `NEW_GAME` | `codi_partida`, `id_participant_host`, `token` | Tota la sala, un missatge per jugador; `id_participant_host` i `token` només amb valor per a l'amfitrió |
 | `ERROR` | `code`, `message` | Només a qui ha provocat l'error |
 
 `ROUND_RESULTS` encara **no** inclou la distància; el frontend l'ha de rebre com a `distancia`
 per poder mostrar-la i dibuixar el gràfic (vegeu `00-auditoria-i-pla.md` §3.4).
+
+Els camps de temps són additiu i només informatius: `deadline_vot` i `deadline_resultats` són
+epoch-ms absoluts, `durada_*_ms` és la durada configurada i `ara_servidor_ms` és l'hora del
+servidor en emetre el missatge. El client calcula el temps restant com a
+`(deadline − ara_servidor_ms) − (rellotge_monòton_local − rellotge_local_en_rebre)`, ho limita a
+`[0, durada]` i pinta una barra; **no** tanca rondes ni envia missatges per temps. En `joined` els
+camps són `null` si no hi ha ronda oberta/resultats a la pantalla. Si falla la BD en tancar i es
+reprograma el termini, el servidor reenvia `VOTE_PROGRESS` amb el deadline nou.
 
 ### 2.3 Codis d'error
 
@@ -154,8 +162,10 @@ timeout i `CLOSE_ROUND`. `RondaService.tancar()` fa la feina en una transacció 
 `RONDA → PARTIDA → RESPUESTA` (`findByIdAmbBloqueig()` és `SELECT … FOR UPDATE`), valida la
 transició `oberta → tancada`, recalcula posició i punts i retorna les files actualitzades per
 emetre `ROUND_RESULTS` des d'elles. Si la BD falla, la ronda continua oberta localment, es torna a
-programar el timeout i s'envia un `ERROR` amb `SERVER_ERROR`. El temporitzador és en memòria: no
-hi ha columnes `RONDA.temps_limit` ni `RESPUESTA.created_at`.
+programar el timeout, s'envia un `VOTE_PROGRESS` amb el deadline nou i un `ERROR` amb
+`SERVER_ERROR`. El temporitzador és en memòria: no hi ha columnes `RONDA.temps_limit` ni
+`RESPUESTA.created_at`. Els deadlines s'envien als clients només per pintar les barres de temps
+restants; el servidor continua sent l'autoritat del tancament.
 
 Els errors d'endpoint no `AppError` (per exemple, fallades SQL) responen amb un missatge opac
 `Error intern del servidor` tant a REST (`utils/http-error.js`) com a WS (`missatgePublic()`); només
