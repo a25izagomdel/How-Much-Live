@@ -35,7 +35,8 @@ watch(
   () => game.resultadosRonda,
   (resultat) => {
     if (resultat) router.push('/results')
-  }
+  },
+  { immediate: true }
 )
 
 // Funció per respondre
@@ -65,7 +66,7 @@ const respondre = () => {
   <div class="pantalla-question">
     <!-- Codi de sala a dalt a l'esquerra -->
     <div class="caixa-codi">
-      {{ game.partida.codi_partida || 'XXXXX' }}
+      {{ game.partida.codi_partida || 'XXXX' }}
     </div>
 
     <!-- Título y contador de rondas -->

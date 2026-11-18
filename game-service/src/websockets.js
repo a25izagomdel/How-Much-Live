@@ -628,6 +628,10 @@ function connect(server, rooms) {
         ? r.valor_estimat
         : sala.respostes.get(j.id)?.valor_estimat ?? null;
       const punts = r ? r.punts : 0;
+      const distancia = 
+        valor_estimat == null
+          ? null
+          : Math.abs(valor_estimat - p.resposta_correcta)
 
       j.punts += punts;
 
@@ -636,6 +640,7 @@ function connect(server, rooms) {
         id_participant: j.id_participant,
         nom: j.nom,
         valor_estimat,
+        distancia,
         punts,
         posicio: r ? r.posicio : null,
         total: j.punts,
@@ -649,6 +654,10 @@ function connect(server, rooms) {
       if (b.posicio === null) return -1;
       return a.posicio - b.posicio;
     });
+
+    // Estat fresc amb els punts acumulats ja actualitzats. Així el
+    // classificador es posa al dia fins i tot si ROUND_RESULTS es perd.
+    avisar(sala, estat(sala));
 
     const payloadResultats = {
       id_ronda: p.id_ronda,
