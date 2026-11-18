@@ -2,20 +2,39 @@
  * status.uss — elements transversals de la capa C#
  * ----------------------------------------------------------------------------
  * Són elements que no existeixen a l'UXML original (no es modifica el disseny):
- *   · .connection-chip  xip de l'estat de la connexió (a dalt a la dreta)
- *   · .toast            avís temporal (a baix al centre)
- * S'afegeixen des de ScreenManager i hereten les variables de theme.uss.
+ *   · .safe-header / .safe-footer  contenidors dins de Screen.safeArea
+ *   · .connection-chip  xip de l'estat de la connexió (a la capçalera)
+ *   · .toast            avís temporal (al peu)
+ * ScreenManager afegeix aquest full a l'arrel del UIDocument perquè aquests
+ * elements viuen fora dels UXML i, per tant, no heredaven els estils globals.
  * ==========================================================================*/
+
+/* Capçalera i peu de la zona segura. ScreenManager calcula top/left/right/bottom
+ * a partir de Screen.safeArea convertit a unitats del panell. */
+.safe-header {
+    position: absolute;
+    flex-direction: row;
+    align-items: center;
+    justify-content: flex-end;
+    min-height: 34px;
+}
+
+.safe-footer {
+    position: absolute;
+    flex-direction: column;
+    align-items: center;
+    justify-content: flex-end;
+}
 
 /* Xip de connexió. No rep clicks (picking-mode Ignore des de C#). */
 .connection-chip {
-    position: absolute;
-    top: 20px;
-    right: 20px;
     flex-direction: row;
     align-items: center;
     justify-content: center;
-    padding: 6px 14px;
+    flex-shrink: 0;
+    max-width: 90%;
+    min-height: 34px;
+    padding: 5px 12px;
     background-color: var(--c-panel);
     border-width: 1.5px;
     border-color: var(--c-gold-dark);
@@ -27,7 +46,8 @@
     color: var(--c-cream);
     -unity-font-style: bold;
     letter-spacing: 1px;
-    white-space: nowrap;
+    white-space: normal;
+    -unity-text-align: middle-center;
 }
 
 .connection-chip--connected {
@@ -54,15 +74,15 @@
     color: #ffb4a2;
 }
 
-/* Avís temporal a la part inferior. */
+/* Avís temporal dins del peu segur, sense posició absoluta pròpia. */
 .toast {
-    position: absolute;
-    bottom: 24px;
-    left: 20%;
-    right: 20%;
+    width: 100%;
+    max-width: 420px;
+    min-height: var(--touch-min);
     align-items: center;
     justify-content: center;
-    padding: 12px 18px;
+    padding: 10px 16px;
+    margin-bottom: 8px;
     background-color: var(--c-panel);
     border-width: 1.5px;
     border-color: var(--c-gold);

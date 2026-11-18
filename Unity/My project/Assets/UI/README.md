@@ -23,17 +23,24 @@ Assets/UI/
 │   ├── main.uss               @import de la resta
 │   ├── theme.uss              variables de color, fons i títol
 │   ├── components.uss         botons, camps, targetes, avatar, llistes
-│   └── screens.uss            maquetació de cada pantalla
+│   ├── screens.uss            maquetació de cada pantalla (columna vertical)
+│   └── status.uss             capçalera/peu segurs, xip de connexió i toast
 └── Textures/
     └── bg-gradient.png        fons radial (#18283a → #0d1622)
 ```
 
 ## 1. Posar-ho en marxa (5 minuts)
 
-1. **Panel Settings**: `Assets > Create > UI Toolkit > Panel Settings Asset`
-   (deixa'l a `Assets/UI/`, per exemple `UIPanelSettings`). Al inspector posa
-   *Theme Style Sheet* = `UnityDefaultRuntimeTheme`, *Scale Mode* = `Scale With Screen Size`,
-   *Reference Resolution* = `1920 x 1080`, *Match* = `0.5`.
+1. **Panel Settings**: el projecte ja inclou `Assets/UI/New Panel Settings.asset`,
+   assignat a `GameApp` a `SampleScene.unity`. Està configurat amb *Scale Mode* =
+   `Scale With Screen Size`, *Reference Resolution* = `1080 x 1920` (retrat) i
+   *Match* = `0.5`; el tema és `Assets/UI/Styles/theme.uss`. No cal crear un asset nou:
+   si fas una escena nova, assigna aquest mateix asset.
+   A `ProjectSettings/ProjectSettings.asset` la orientació per defecte és Portrait
+   (`defaultScreenOrientation: 0`), amb `useOSAutorotation: 0` i les opcions de
+   rotació automàtica landscape i portrait invertit desactivades. Android manté
+   `androidRenderOutsideSafeArea: 1`; els marges de notch i barres del sistema
+   els aplica `ScreenManager` a partir de `Screen.safeArea`.
 2. **Escena**: obre `Assets/Scenes/SampleScene.unity`, crea un GameObject buit
    (`GameObject > UI Toolkit > UI Document`), i al component **UI Document** assigna
    *Panel Settings* i *Source Asset* = la pantalla que vulguis (`Screens/AccessScreen.uxml`).
@@ -121,18 +128,42 @@ Per defecte s'usa la font d'UI Toolkit (Inter). Per la serif del disseny:
    Si en canvi crees un *Font Asset* (súper útil per compartir), apunta-hi
    `-unity-font-definition: url("../Fonts/Georgia SDF.asset")`.
 
-## 5. Escalat
+## 5. Escalat i composició mòbil
 
-Les mides estan en píxels pensades per a `1920x1080` amb *Scale With Screen Size*; el disseny és
-responsiu per flex (les pantalles fan servir `max-width` de 420/540/740 px), com al Vue.
+El client és un **client de mòbil en orientació vertical**. El `Panel Settings` opera amb
+*Scale With Screen Size*, resolució de referència `1080 x 1920` i *Match* `0.5`, de manera que
+el mateix UXML s'adapta a terminals estrets i alts amb diferent densitat. Les pantalles s'han
+recomposat en una sola columna alineada a dalt: no hi ha panells laterals ni files que s'hagi
+de llegir de costat.
+
+- Els botons i camps tenen una alçada mínima de `48 px` (`--touch-min`) i el dragger del
+  slider fa `36 x 36 px` amb un tracker més gruixut, per poder-los prémer amb el dit.
+- Les files horizontals del disseny d'escriptori s'han apilat: botons d'accés, accions del
+  lobby, capçalera de la pregunta, extrem/slider/extrem, accions de resultats i targetes
+  compactes de jugador/classificació.
+- Els `max-width` antics de 420/540/740 px s'han substituït per contenidors que ocupen tot
+  l'amplari disponible (`max-width: none` a lobbies, pregunta i classificació) amb un límit
+  de 360–520 px només als grups de botons i formularis.
+- `AccessScreen` posa el formulari dins d'un `ScrollView` perquè el camp actiu i els botons
+  segueixin accessibles quan apareix el teclat virtual. `LobbyScreen` i `ResultsScreen` fan
+  scroll només de la llista de jugadors i dels resultats/classificació; les accions queden
+  fixes a sota. `QuestionScreen` fa scroll de l'enunciat i la imatge, mentre que el slider i
+  `RESPONDRE` queden fora del `ScrollView`.
+- `ScreenManager` llegeix `Screen.safeArea`, converteix els píxels a unitats del panell amb
+  la raó entre `Screen.width/height` i `rootVisualElement.layout`, i aplica el marge a
+  l'arrel, a la capçalera del xip de connexió i al peu del toast. Això evita notch, càmera,
+  barra d'estat i gestos inferiors sense necessitat de canviar `androidRenderOutsideSafeArea`.
+- Els fulls USS s'han de carregar en ordre: `theme.uss` → `components.uss` → `screens.uss` →
+  `status.uss`. A més, `ScreenManager` els enllaça a l'arrel del `UIDocument` perquè el xip i
+  el toast, que són elements C#, rebin els mateixos estils que els UXML.
 
 ## 6. Detalls de fidelitat
 
 - **`.card__seam`** és el fill absolut que dibuixa la costura interior: si clones una targeta,
   copia'l també (és el primer fill) o no tindrà la línia daurada.
 - **Comptador de ronda**: al CSS original va absolut (`left: calc(50% + 250px)`); USS no té
-  `calc()`, així que el títol i el comptador formen una fila centrada (`#round-counter` amb
-  `margin-left`).
+  `calc()`, així que en portrait `#round-counter` va sota `#app-title` dins d'una columna
+  centrada (ja no fa servir `margin-left`).
 - **INICIAR** surt actiu a la maqueta; al codi cal fer `btnStart.SetEnabled(todosListos)`.
 - **Avatars**: en lloc de l'emoji 👤 hi ha la lletra inicial (`#avatar-initial`) i `#avatar-image`
   amagada; la insígnia 👑 és un `Label` `HOST` daurat.
@@ -251,8 +282,8 @@ Si crees una escena nova: afegeix un GameObject amb `UIDocument`, `WebSocketClie
 ## 12. Identificació d'errors de connexió
 
 - **Pantalla d'accés (`#error-label`)**: mostra en línia errors de validació local, connexió HTTP (`ApiException`: servidor caigut, timeout, `400` per poques preguntes) o errors de `JOIN_ROOM` (`ROOM_NOT_FOUND`, `GAME_STARTED`, `GAME_FINISHED`).
-- **Xip superior dret (`.connection-chip`)**: indica en temps real `CONNECTAT · CODI`, `RECONNECTANT…` o `DESCONNECTAT` durant la partida.
-- **Toast inferior (`.toast`)**: mostra avisos de reconnexió (`1 s, 2 s, 4 s`) i errors en lobby/pregunta/resultats (`MUST_ROOM`, `ROUND_NOT_ACTIVE`, etc.).
+- **Xip de la capçalera segura (`.connection-chip`)**: indica en temps real `CONNECTAT · CODI`, `RECONNECTANT…` o `DESCONNECTAT` durant la partida. `ScreenManager` el crea a l'arrel del document i el situa dins del marge de `Screen.safeArea`.
+- **Toast del peu segur (`.toast`)**: mostra avisos de reconnexió (`1 s, 2 s, 4 s`) i errors en lobby/pregunta/resultats (`MUST_ROOM`, `ROUND_NOT_ACTIVE`, etc.).
 - **Consola d'Unity**: prefixos `[API]`, `[WS]`, `[UI]` i `[Game]` sense imprimir dades sensibles del payload.
 
 ---
