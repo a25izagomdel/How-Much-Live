@@ -1,14 +1,40 @@
-
 name: Deploy Docker
 
+# El deploy NO el dispara directament un push: espera que el workflow "CI"
+# (ci.yml, camp name) acabi amb èxit a main. Un push a main només executa CI;
+# el desplegament requereix a més l'aprovació manual de l'environment.
+
 on:
-  push:
+  workflow_run:
+    workflows:
+      - CI
+    types:
+      - completed
     branches:
       - main
 
+permissions:
+  contents: read
+
+concurrency:
+  group: production-deploy
+  # No cancel·lar un deploy a mig fer: es deixaria el stack en estat híbrid.
+  cancel-in-progress: false
+
 jobs:
   deploy:
+    name: Deploy a producció
     runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    # APROVACIÓ MANUAL: configura "Required reviewers" a
+    # GitHub → Settings → Environments → production. Aquest YAML no pot
+    # forçar-la: és GitHub qui atura el job fins que un revisor ho aprovi.
+    environment:
+      name: production
+      url: ${{ secrets.PRODUCTION_URL || 'https://grup2howmuch.dam.inspedralbes.cat' }}
+
+    if: ${{ github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push' && github.event.workflow_run.head_branch == 'main' }}
 
     steps:
       - name: Deploy to remote server
@@ -42,11 +68,15 @@ jobs:
           # Es configura ABANS del pull perquè la primera execució encara no
           # té res descarregat (ni cap script nou) al servidor.
           #
-          # scripts/db-compat.sh fa nullable PARTICIPANTS.rejoin_token si el
-          # volum ve del desplegament del 13/11 (NOT NULL). Sense aquest pas,
-          # el codi actual no podria crear ni unir participants (errno 1364).
->>>>>>> b9bc9b4 (deploy: exclou Unity/ del working tree de producció amb sparse-checkout)
+          # scripts/db-compat.sh aplica la migració idempotent de
+          # PARTICIPANTS.rejoin_token (columna, backfill i índex únic) abans de
+          # reconstruir el stack, perquè el codi nou sempre desa el token.
+          # Si no pot aplicar-ho, el job falla i no es reconstrueix el stack.
+          #
+          # scripts/health-check.sh (nou a partir d'aquest canvi) comprova
+          # /api/health, /health, /manager/health i el handshake /ws amb un
+          # máxim de 30 intents; si falla, el deploy falla explícitament.
           ssh -i ~/.ssh/deploy_key \
             -p "$SSH_PORT" \
             "$SSH_USER@$SSH_HOST" \
-            "cd '$DEPLOY_PATH' && git sparse-checkout set --no-cone '/*' '!/Unity/' && git pull origin main && sh scripts/db-compat.sh && docker-compose up -d --build"
+            "cd '$DEPLOY_PATH' && git sparse-checkout set --no-cone '/*' '!/Unity/' && git pull origin main && sh scripts/db-compat.sh && docker-compose up -d --build && sh scripts/health-check.sh"
