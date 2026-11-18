@@ -46,8 +46,11 @@ function crearSala(rooms) {
     hostName: null,
     id_partida: null,
     timer: null,
+    timerVot: null,
+    deadlineVot: null,
     timerBuidor: null,
     rondaTancada: false,
+    tancantRonda: false,
     ultimsResultats: null,
     classificacioFinal: null,
   };
@@ -182,7 +185,7 @@ function createRouter(rooms) {
         return res.status(400).json({ errors: error.issues });
       }
 
-      console.error(error);
+      console.error("[API] error en crear sala:", error.status ?? error.code ?? error.name);
       return enviarError(res, error);
     }
   });

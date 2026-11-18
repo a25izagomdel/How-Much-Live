@@ -13,8 +13,71 @@ const RondaService = require("./services/ronda.service.js");
 const RespostaService = require("./services/resposta.service.js");
 const RespostaRepository = require("./repositories/resposta.repository.js");
 
+const MISSATGE_ERROR_GENERIC = "Error intern del servidor";
+
+// Només els errors de domini (AppError amb estat < 500) tenen un missatge
+// públic; la resta pot contenir SQL o detalls interns i no s'ha de filtrar.
+function missatgePublic(error) {
+  return error && Number.isInteger(error.status) && error.status < 500
+    ? error.message
+    : MISSATGE_ERROR_GENERIC;
+}
+
+function hostnameDeCapcalera(header) {
+  const valor = String(header || "").trim().toLowerCase();
+  if (valor === "::1") return valor;
+  if (valor.startsWith("[")) {
+    const fi = valor.indexOf("]");
+    return fi > -1 ? valor.slice(1, fi) : "";
+  }
+  return valor.split(":")[0];
+}
+
+// Verificació d'origen del handshake: acceptem clients natius i tests sense
+// Origin, el mateix hostname de la petició i els orígens extra de
+// WS_ALLOWED_ORIGINS (separats per comes). En desenvolupament també s'accepten
+// orígens loopback; en producció es rebutgen llevat que siguin el mateix host
+// o estiguin explícitament a WS_ALLOWED_ORIGINS. La resta rep 403.
+function verificarOrigen(info, callback) {
+  const origin = info.origin || info.req?.headers?.origin;
+  if (!origin) return callback(true);
+
+  const permesos = String(process.env.WS_ALLOWED_ORIGINS || "")
+    .split(",")
+    .map((item) => item.trim())
+    .filter(Boolean);
+
+  if (permesos.includes(origin)) return callback(true);
+
+  try {
+    const url = new URL(origin);
+    const host = hostnameDeCapcalera(info.req.headers.host);
+    const origenHost = hostnameDeCapcalera(url.hostname);
+
+    if (origenHost && origenHost === host) return callback(true);
+
+    const esProduccio = String(process.env.NODE_ENV || "").toLowerCase() === "production";
+    if (!esProduccio && ["localhost", "127.0.0.1", "::1"].includes(origenHost)) {
+      return callback(true);
+    }
+  } catch {
+    return callback(false, 403, "Forbidden");
+  }
+
+  return callback(false, 403, "Forbidden");
+}
+
 function connect(server, rooms) {
-  const wss = new WebSocketServer({ server });
+  const wss = new WebSocketServer({
+    server,
+    path: "/ws",
+    verifyClient: verificarOrigen
+  });
+
+  const tempsVot = Number(process.env.VOTE_TIMEOUT_MS);
+  const VOTE_TIMEOUT_MS = Number.isFinite(tempsVot) && tempsVot > 0
+    ? tempsVot
+    : 60_000;
 
   const partidaService = new PartidaService();
   const participantService = new ParticipantService();
@@ -97,12 +160,13 @@ function connect(server, rooms) {
           return await onReady(ws, msg);
         if (msg.type === "START_ROUND") return await onStart(ws);
         if (msg.type === "SUBMIT_ANSWER") return await onAnswer(ws, msg);
+        if (msg.type === "CLOSE_ROUND") return await onCloseRound(ws);
         if (msg.type === "NEW_GAME") return onNewGame(ws, msg);
 
         error(ws, "MESSAGE_TYPE_ERROR", `Tipus de missatge invàlid: ${msg.type}`);
       } catch (e) {
-        console.error("[WS] error:", e);
-        error(ws, "SERVER_ERROR", e.message);
+        console.error("[WS] error:", e.message);
+        error(ws, "SERVER_ERROR", MISSATGE_ERROR_GENERIC);
       }
     });
 
@@ -207,7 +271,7 @@ function connect(server, rooms) {
         );
       }
 
-      return error(ws, "JOIN_ERROR", e.message);
+      return error(ws, "JOIN_ERROR", missatgePublic(e));
     }
 
     // Algú ha tornat abans que expiri el període de gràcia de la sala.
@@ -385,6 +449,17 @@ function connect(server, rooms) {
       }, TEMPS_RESULTATS);
     }
 
+    // Si la sala havia quedat buida amb una ronda oberta, reprenem el temps
+    // límit de votació en reconnectar sense allargar el termini original.
+    if (
+      esRejoin &&
+      sala.estat === "en curs" &&
+      !sala.rondaTancada &&
+      !sala.timerVot
+    ) {
+      programarTancamentVot(sala);
+    }
+
     // Si la reconnexió completa la ronda, la tanquem.
     if (
       sala.estat === "en curs" &&
@@ -394,6 +469,23 @@ function connect(server, rooms) {
     ) {
       await finalitzarRonda(sala);
     }
+  }
+
+  // Tancament manual de la ronda per part de l'amfitrió. No rep cap payload.
+  async function onCloseRound(ws) {
+    const { sala, jugador } = ws;
+
+    if (!sala || !jugador) {
+      return error(ws, "MUST_ROOM", "Has d'unir-te a una sala");
+    }
+    if (jugador.role !== "host") {
+      return error(ws, "NOT_HOST", "Només l'amfitrió pot tancar la ronda");
+    }
+    if (sala.estat !== "en curs" || sala.rondaTancada || sala.tancantRonda) {
+      return error(ws, "ROUND_NOT_ACTIVE", "No hi ha cap ronda activa");
+    }
+
+    await finalitzarRonda(sala);
   }
 
   function onNewGame(ws, msg) {
@@ -508,6 +600,10 @@ function connect(server, rooms) {
 
     sala.respostes = new Map();
     sala.rondaTancada = false;
+    sala.tancantRonda = false;
+
+    clearTimeout(sala.timerVot);
+    sala.timerVot = null;
 
     for (const j of sala.jugadors.values()) j.resposta = null;
 
@@ -536,6 +632,8 @@ function connect(server, rooms) {
         },
       },
     });
+
+    programarTancamentVot(sala, true);
   }
 
   async function onAnswer(ws, msg) {
@@ -544,7 +642,7 @@ function connect(server, rooms) {
     if (!sala || !jugador) {
       return error(ws, "MUST_ROOM", "Has d'unir-te a una sala");
     }
-    if (sala.estat !== "en curs" || sala.rondaTancada) {
+    if (sala.estat !== "en curs" || sala.rondaTancada || sala.tancantRonda) {
       return error(ws, "ROUND_NOT_ACTIVE", "No hi ha cap ronda activa");
     }
     if (sala.respostes.has(jugador.id)) {
@@ -572,7 +670,7 @@ function connect(server, rooms) {
         valor_estimat,
       });
     } catch (e) {
-      return error(ws, "ANSWER_ERROR", e.message);
+      return error(ws, "ANSWER_ERROR", missatgePublic(e));
     }
 
     // El jugador pot haver-se desconnectat mentre es desava la resposta.
@@ -601,22 +699,44 @@ function connect(server, rooms) {
   }
 
   async function finalitzarRonda(sala) {
-    if (sala.rondaTancada) return;
+    // Guarda local: el timeout, l'última resposta i CLOSE_ROUND poden coincidir.
+    if (sala.rondaTancada || sala.tancantRonda) return;
+    sala.tancantRonda = true;
+
+    const p = sala.preguntes[sala.ronda];
+    let respostes;
+
+    try {
+      // RondaService.tancar bloqueja RONDA → PARTIDA → RESPUESTA, valida la
+      // transició i retorna les respostes amb posició i punts recalculats.
+      respostes = await rondaService.tancar(p.id_ronda);
+    } catch (e) {
+      // Compensació: si la BD falla, la ronda segueix oberta localment i
+      // tornem a programar el tancament perquè no quedi penjada.
+      console.error("[DB] no s'ha pogut tancar la ronda:", e.message);
+      sala.tancantRonda = false;
+      sala.rondaTancada = false;
+
+      if (sala.estat === "en curs" && sala.jugadors.size > 0) {
+        programarTancamentVot(sala, true);
+      }
+
+      avisar(sala, {
+        type: "ERROR",
+        payload: { code: "SERVER_ERROR", message: MISSATGE_ERROR_GENERIC }
+      });
+      return;
+    }
+
+    clearTimeout(sala.timerVot);
+    sala.timerVot = null;
+    sala.deadlineVot = null;
+    // L'estat local només es marca com a tancat després de l'èxit a la BD.
+    sala.tancantRonda = false;
     sala.rondaTancada = true;
 
     clearTimeout(sala.timer);
     sala.timer = null;
-
-    const p = sala.preguntes[sala.ronda];
-    let respostes = [];
-
-    try {
-      // En tancar la ronda, RondaService recalcula posició i punts a RESPUESTA.
-      await rondaService.actualitzarEstat(p.id_ronda, "tancada");
-      respostes = await respostaRepository.findByRonda(p.id_ronda);
-    } catch (e) {
-      console.error("[DB] no s'ha pogut tancar la ronda:", e.message);
-    }
 
     const perParticipant = new Map(
       respostes.map((r) => [r.id_participant, r])
@@ -682,6 +802,9 @@ function connect(server, rooms) {
     sala.estat = "acabada";
     clearTimeout(sala.timer);
     sala.timer = null;
+    clearTimeout(sala.timerVot);
+    sala.timerVot = null;
+    sala.deadlineVot = null;
     sala.ultimsResultats = null;
 
     try {
@@ -701,6 +824,34 @@ function connect(server, rooms) {
 
   const TEMPS_RESULTATS = 8_000; // 8 segons mostrant el resultat de la ronda
   const TEMPS_GRACIA = 60_000; // 60 segons per reconnectar-se a una sala buida
+
+  // Temps límit de votació (VOTE_TIMEOUT_MS, 60 s per defecte). El termini es
+  // desa a la sala: si la sala es buida, el comptador s'atura i en reconnectar
+  // només es reprèn el temps restant (nouTermini = true obre un termini nou).
+  function programarTancamentVot(sala, nouTermini = false) {
+    clearTimeout(sala.timerVot);
+
+    if (nouTermini || !sala.deadlineVot) {
+      sala.deadlineVot = Date.now() + VOTE_TIMEOUT_MS;
+    }
+    const restant = Math.max(0, sala.deadlineVot - Date.now());
+
+    sala.timerVot = setTimeout(() => {
+      sala.timerVot = null;
+
+      if (
+        sala.estat !== "en curs" ||
+        sala.rondaTancada ||
+        sala.tancantRonda ||
+        sala.jugadors.size === 0
+      ) return;
+
+      sala.deadlineVot = null;
+      finalitzarRonda(sala).catch((e) =>
+        console.error("[WS] error en tancar la ronda per timeout:", e.message)
+      );
+    }, restant);
+  }
 
   // Si el host no torna dins del període de gràcia, el rol passa al primer
   // jugador connectat perquè la sala no quedi bloquejada (ningú podria
@@ -749,6 +900,8 @@ function connect(server, rooms) {
 
       clearTimeout(sala.timer);
       sala.timer = null;
+      clearTimeout(sala.timerVot);
+      sala.timerVot = null;
 
       clearTimeout(sala.timerBuidor);
       sala.timerBuidor = setTimeout(async () => {
@@ -759,6 +912,9 @@ function connect(server, rooms) {
 
         clearTimeout(sala.timer);
         sala.timer = null;
+        clearTimeout(sala.timerVot);
+        sala.timerVot = null;
+        sala.deadlineVot = null;
         rooms.delete(sala.codi_partida);
 
         if (!jaAcabada && sala.id_partida) {
@@ -809,4 +965,4 @@ function connect(server, rooms) {
   return wss;
 }
 
-module.exports = { connect };
+module.exports = { connect, verificarOrigen };
