@@ -21,19 +21,19 @@ L'abast del projecte inclou **dues aplicacions client** (Unity amb UI Toolkit i 
 
 ## 3. Estat actual del desenvolupament
 
-**Estat:** En desenvolupament. El joc web funciona de cap a cap, amb reconnexió per token i traspàs d'amfitrió diferit; el client Unity ja està al repositori (pendent de validar en Play), mentre que Electron i part de la capa de dades encara no existeixen.
+**Estat:** En desenvolupament. El joc web funciona de cap a cap, amb reconnexió per token, traspàs d'amfitrió diferit, tancament manual i per timeout de la ronda, `FOR UPDATE` a la resposta i CI amb gate de desplegament; el client Unity ja està al repositori (pendent de validar en Play), mentre que Electron i part de la capa de dades encara no existeixen. Les 38 proves d'integració s'han executat el 18/11 contra el stack de desenvolupament local amb **38/38 OK**; el CI les tornarà a executar quan corri.
 
 | Component | Estat |
 |---|---|
 | Aplicació web (Vue 3 + Vuetify + Pinia) | ✅ Funcional: crear/entrar a sala, lobby, rondes, votació en directe, resultats i classificació. Reconnexió amb token i restauració després d'un F5: fetes (17/11); traspàs d'host als 60 s si l'original no torna |
 | Aplicació Electron | ❌ Pendent: encara no hi ha carpeta `electron/` |
 | Aplicació Unity + UI Toolkit | 🟡 Client implementat a `Unity/My project/` (Unity 6.3 LTS `6000.3.28f1`): UI Toolkit + capa HTTP (`UnityWebRequest`) + WebSocket (`NativeWebSocket`), controladors i escena configurada; pendent de provar en Play dins d'Unity Hub |
-| Servidor (Express + `ws`) | 🟡 Funcional; falten tancament de ronda per l'amfitrió, temps límit i endpoint de classificació per SQL |
+| Servidor (Express + `ws`) | ✅ Funcional: `/ws` amb verificació d'Origen, `CLOSE_ROUND` (només host), timeout `VOTE_TIMEOUT_MS` (60 s per defecte, timer en memòria) i transaccions amb `FOR UPDATE`. Falta l'endpoint de classificació per SQL |
 | Gestor de microserveis | 🟡 Registre i salut; falten password, start/stop, logs i alertes |
 | Base de dades | 🟡 Esquema operatiu; falten restriccions `CHECK`, RAD-2 (Sequelize) i RAD-5 (importació/exportació) |
-| Desplegament Docker + Nginx | 🟡 Funciona en local; URL de producció pendent i el CI no executa proves |
+| Desplegament Docker + Nginx + Caddy | ✅ Caddy termina TLS i Nginx proxya `/api`, `/ws` i `/manager`; `ci.yml` + `deploy.yml` amb gate i `health-check.sh`, URL amb fallback |
 | Documentació tècnica | 🟡 En curs a [`docs/`](docs/) i [`doc/`](doc/) |
-| Proves | 🟡 33 proves d'integració superades (cal el stack en marxa); sense proves unitàries ni CI de tests |
+| Proves | 🟡 38 proves d'integració, executades el 18/11 en desenvolupament local amb **38/38 OK**; `ci.yml` les tornarà a executar quan corri amb MySQL 8 efímer. Sense proves unitàries ni validació de CI/producció/Unity |
 
 ### 3.1. Compliment de l'enunciat
 
@@ -42,16 +42,16 @@ L'abast del projecte inclou **dues aplicacions client** (Unity amb UI Toolkit i 
 | DI — Vue + Vuetify + Pinia | 🟡 Falten animacions, diferència/gràfic als resultats i missatges d'error no bloquejants |
 | DI — Electron | ❌ |
 | Unity + UI Toolkit | 🟡 UI Toolkit + scripts C# (HTTP/WebSocket, `GameManager`, controladors) i `SampleScene.unity` configurada; pendent de validar en Play amb Unity Hub |
-| M9 — API REST + WebSocket | 🟡 Falta `CLOSE_ROUND` i timeout |
+| M9 — API REST + WebSocket | ✅ `CLOSE_ROUND`, timeout, Origin, errors opacs; l'alta REST valida l'estat i no exposa token |
 | M9 — Microserveis | 🟡 Només un servei de negoci |
 | M9 — Eina de gestió | ❌ |
 | RAD-1 — Model i scripts | 🟡 Sense `CHECK` i amb noms no canònics |
 | RAD-2 — Sequelize | ❌ |
 | RAD-3 — Joc amb mysql2 | 🟡 Classificació en memòria, sense consulta SQL |
-| RAD-4 — Transaccions | 🟡 Falta `FOR UPDATE` en respondre |
+| RAD-4 — Transaccions | ✅ `FOR UPDATE` a `RONDA` en respondre i tancar; ordre `RONDA → PARTIDA → RESPUESTA` |
 | RAD-5 — Fitxers JSON/CSV | ❌ |
 | RAD-6 — Capa de dades | ✅ |
-| Docker + Nginx + desplegament | 🟡 |
+| Docker + Nginx + desplegament | ✅ CI amb 38 proves, gate per `workflow_run` i health-check post-deploy |
 
 L'anàlisi detallada, els errors coneguts i el pla de treball per blocs són a
 [`docs/00-auditoria-i-pla.md`](docs/00-auditoria-i-pla.md). La resta d'entregables
@@ -86,7 +86,7 @@ Proves d'integració (cal el stack en marxa i MySQL):
 
 ```bash
 cd game-service
-npm test    # 33 proves de gestor + API HTTP + WebSocket
+npm test    # 38 proves de gestor + API HTTP + WebSocket (cal el stack en marxa)
 ```
 
 Per defecte apunten a `http://localhost:8080`. Si el stack de desenvolupament no publica el 8080, sobreescriu-los:
@@ -109,6 +109,8 @@ Variables opcionals per al registre al gestor:
 | `SERVICE_URL` | `http://game-service:${PORT}` | URL interna que anuncia el servei |
 | `SERVICE_HEALTH` | `/health` | Ruta de salut |
 | `HEARTBEAT_MS` | `15000` | Interval de re-registre |
+| `WS_ALLOWED_ORIGINS` | — | Origens extra permesos al handshake `/ws`, separats per comes; també s'accepten origen absent i mateix hostname. Loopback (`localhost`, `127.0.0.1`, `::1`) només s'accepta automàticament si `NODE_ENV !== 'production'`; en producció cal same-host o llistar-ho aquí |
+| `VOTE_TIMEOUT_MS` | `60000` | Timeout de votació en ms; el temporitzador és en memòria (no sobreviu a un reinici) |
 
 ### 4.3. Gestor de microserveis
 
@@ -135,7 +137,9 @@ API del gestor:
 | `DELETE` | `/services/:name` | Elimina un servei |
 | `GET` | `/health` | Salut del propi gestor |
 
-El gestor és un **registre**, no un proxy: no enruta el tràfic del joc. Nginx és l'únic proxy invers.
+El gestor és un **registre**, no un proxy: no enruta el tràfic del joc. Caddy termina TLS i fa
+`reverse_proxy frontend:80`; Nginx, dins del contenidor `frontend`, és l'únic proxy d'aplicació
+(`/api`, `/ws`, `/manager`).
 
 Pendent per complir M9: autenticació per password, arrencada/aturada de serveis, consulta de logs i alertes d'error (vegeu [`docs/00-auditoria-i-pla.md`](docs/00-auditoria-i-pla.md), bloc C).
 
@@ -197,17 +201,12 @@ npm start
    docker exec -i xampp_container2 /opt/lampp/bin/mysql -u root < database/init.sql
    ```
 
-   Si el volum `xampp_mysql` és anterior al 17/11 i no té `PARTICIPANTS.rejoin_token`, aplica la
-   migració del token (idempotent). També la pots deixar al desplegament, que la llança sola:
+   Si el volum `xampp_mysql` és anterior al 17/11, el desplegament aplica automàticament les dues
+   migracions idempotents (`rejoin_token` i `BIGINT` de `PREGUNTA`) mitjançant `scripts/db-compat.sh`.
+   També les pots llançar a mà si cal:
 
    ```bash
    docker exec -i xampp_container2 /opt/lampp/bin/mysql -u root < database/migrations/2026-11-17_rejoin_token.sql
-   ```
-
-   Si el volum és anterior al canvi de `PREGUNTA` a `BIGINT`, aplica també a mà la migració
-   idempotent (no la fa `db-compat.sh`):
-
-   ```bash
    docker exec -i xampp_container2 /opt/lampp/bin/mysql -u root < database/migrations/2026-11-17_bigint_preguntas.sql
    ```
 
@@ -221,6 +220,7 @@ npm start
    docker compose ps
    ```
 
+<<<<<<< HEAD
 **Desplegament automàtic.** Un `push` a `main` dispara `.github/workflows/deploy.yml`, que
 entra per SSH i executa
 `git pull origin main && sh scripts/db-compat.sh && docker-compose up -d --build`.
@@ -230,9 +230,39 @@ falta, omple els registres antics amb `UUID()`, la deixa `NOT NULL` i crea l'ín
 actual sempre desa el token, així que l'ordre entre desplegar i migrar no importa.
 La resta de migracions de `database/migrations/` es llancen a mà i han de ser **idempotents**.
 El workflow **no** comprova la salut ni executa proves. Detalls, rollback i recreació de la BD a
+=======
+**Desplegament amb gate.** Un `push` a `main` (o a `develop`) executa
+`.github/workflows/ci.yml` (`node --check`, build del frontend i les 38 proves amb MySQL 8 efímer).
+`.github/workflows/deploy.yml` **no** escolta `push` directe: s'enganxa amb `workflow_run` quan CI
+acaba amb èxit, només si l'esdeveniment és `push` i la branca és `main`. Té `environment: production`,
+`concurrency`, `timeout-minutes` i requereix aprovació manual configurada com a *Required reviewers*
+a GitHub → Settings → Environments → production (el YAML no la força). L'ordre SSH és:
+
+```bash
+cd "$DEPLOY_PATH" && git sparse-checkout set --no-cone '/*' '!/Unity/' \
+  && git pull origin main && sh scripts/db-compat.sh \
+  && docker-compose up -d --build && sh scripts/health-check.sh
+```
+
+El `sparse-checkout` exclou `Unity/` (client d'escriptori) del working tree del servidor: es
+versiona, però no es desplega. `db-compat.sh` és l'única migració automàtica: aplica, en ordre i
+amb fail-fast, `database/migrations/2026-11-17_rejoin_token.sql` (columna, `UUID()`, `NOT NULL` i
+índex únic) i `database/migrations/2026-11-17_bigint_preguntas.sql` (`PREGUNTA` a `BIGINT`). El codi
+actual sempre desa el token i els volums antics arriben a l'esquema de `init.sql`. La resta de
+migracions de `database/migrations/` es llancen a mà i han de ser **idempotents**.
+`health-check.sh` verifica `/api/health`, `/health`, `/manager/health` i el handshake `/ws` (101)
+amb reintents; si falla, el desplegament falla. Les 38 proves s'han executat el 18/11 en el stack de
+desenvolupament local amb **38/38 OK**; el CI les tornarà a executar quan corri. Detalls, rollback i
+recreació de la BD a
+>>>>>>> 34dada2 (docs: alinea documentació i AGENTS amb l'estat actual)
 [`docs/06-desplegament-i-operacions.md`](docs/06-desplegament-i-operacions.md).
 
-**Adreces en producció:** frontend i entrypoint únic a `http://localhost:8080`, gestor de microserveis a `http://127.0.0.1:4000`, MySQL a `127.0.0.1:3306`, panell XAMPP a `http://localhost:8081`. El servei de joc no publica el port 3000: només hi arriba nginx.
+**Adreces en producció:** entrypoint públic amb Caddy (TLS) a
+`https://grup2howmuch.dam.inspedralbes.cat` (fallback de la URL del workflow; es pot substituir amb
+el secret `PRODUCTION_URL`); en local, frontend a `http://localhost:8080`, gestor de microserveis a
+`http://127.0.0.1:4000`, MySQL a `127.0.0.1:3306`, panell XAMPP a `http://localhost:8081`. El servei
+de joc no publica el port 3000: Caddy termina TLS i fa `reverse_proxy frontend:80`, i Nginx (dins
+del contenidor `frontend`) és qui proxya `/api`, `/ws` i `/manager`.
 
 Nginx enruta:
 
@@ -266,7 +296,7 @@ No usis `docker compose down -v` si vols conservar el volum `xampp_mysql`.
 | Recurs | Adreça |
 |---|---|
 | Repositori Git | https://github.com/inspedralbes/tr1-dam-equip2 |
-| Servidor desplegat | Pendent |
+| Servidor desplegat | `https://grup2howmuch.dam.inspedralbes.cat` (fallback; configurable amb `PRODUCTION_URL`) |
 | Documentació tècnica | [`docs/`](docs/README.md) i [`doc/`](doc/) |
 | Documentació API | [`docs/03-arquitectura-i-protocol.md`](docs/03-arquitectura-i-protocol.md) |
 | Backlog | [`docs/05-product-backlog.md`](docs/05-product-backlog.md) |
@@ -285,7 +315,7 @@ tr1-dam-equip2/
 ├── game-service/         # API HTTP + WebSocket (Express, ws)
 │   ├── Dockerfile
 │   ├── Dockerfile.dev
-│   └── tests/            # 33 proves d'integració (npm test)
+│   └── tests/            # 38 proves d'integració (npm test)
 ├── service-manager/      # Registre de microserveis (Express)
 │   └── dockerfile
 ├── frontend/             # Client web Vue 3 + Vite + Vuetify + Pinia
@@ -298,6 +328,9 @@ tr1-dam-equip2/
 ├── prueba/               # Scripts de prova antics (fora de l'aplicació)
 ├── docker-compose.yml
 ├── docker-compose.dev.yml
+├── Caddyfile                 # TLS i reverse_proxy a frontend:80
+├── scripts/                  # db-compat.sh i health-check.sh
+├── .github/workflows/        # ci.yml i deploy.yml (workflow_run)
 ├── .env_example
 └── README.md
 ```

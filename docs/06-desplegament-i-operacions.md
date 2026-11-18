@@ -2,8 +2,10 @@
 
 ## 1. Com es desplega
 
-El desplegament és automàtic: qualsevol `push` a `main` dispara
-`.github/workflows/deploy.yml`, que entra per SSH al servidor i executa:
+El desplegament ja **no** el dispara directament un `push`. Un `push` a `main` (o a `develop`)
+executa `.github/workflows/ci.yml`; quan aquest acaba amb èxit a `main`, `.github/workflows/deploy.yml`
+s'hi enganxa amb `workflow_run`, espera l'aprovació de l'entorn `production` i entra per SSH al
+servidor per executar:
 
 ```bash
 cd "$DEPLOY_PATH"
@@ -11,6 +13,7 @@ git sparse-checkout set --no-cone '/*' '!/Unity/'
 git pull origin main
 sh scripts/db-compat.sh
 docker-compose up -d --build
+sh scripts/health-check.sh
 ```
 
 Què implica:
@@ -28,17 +31,29 @@ s'han d'aplicar a mà (vegeu §3) i la verificació posterior és manual (§6).
 =======
 | `git sparse-checkout set --no-cone '/*' '!/Unity/'` | Configura el working tree del servidor per excloure `Unity/`: el client d'escriptori es versiona a `develop`/`main`, però no s'ha de desplegar. És idempotent i s'executa abans del `pull` perquè la primera vegada el servidor encara no té res descarregat. La resta de fitxers (i els build de Docker) no canvien: cap Dockerfile fa servir `Unity/` com a context |
 | `git pull origin main` | Si el directori de producció té canvis locals, el pull pot fallar o deixar un estat híbrid: comprova `git status` abans de desplegar. Amb sparse-checkout actiu, un `pull` que afegeix fitxers de `Unity/` no els escriu al disc ni genera canvis pendents |
+<<<<<<< HEAD
 | `db-compat.sh` | Fa nullable `PARTICIPANTS.rejoin_token` si el volum ve del 13/11. És l'**única** migració automàtica; si el contenidor no existeix no fa res i, si la columna no és `NOT NULL`, només imprimeix un avís. Si no pot aplicar-ho, el job falla i **no** es reconstrueix el stack, perquè el codi vell continua funcionant |
+=======
+| `db-compat.sh` | Aplica les dues migracions idempotents del 17/11, en ordre i amb fail-fast: `2026-11-17_rejoin_token.sql` (columna, `UUID()`, `NOT NULL`, índex únic) i `2026-11-17_bigint_preguntas.sql` (`PREGUNTA` a `BIGINT`). És l'**única** migració automàtica; si el contenidor no existeix no fa res. Si alguna falla, el job falla i **no** es reconstrueix el stack |
+>>>>>>> 34dada2 (docs: alinea documentació i AGENTS amb l'estat actual)
 | `up -d --build` | Reconstrueix les imatges i recrea els contenidors; els serveis estan caiguts o servint la versió vella mentre dura la construcció (1–3 min en una VM petita) |
+| `health-check.sh` | Comprova amb reintents (30 × 2 s per endpoint) `/api/health`, `/health` (directe del gestor), `/manager/health` (via Nginx) i el handshake `/ws` (HTTP 101). Si alguna falla, el job de deploy falla explícitament; no llegeix `.env` ni secrets |
 
 Per comprovar la exclusió al servidor: `git -C "$DEPLOY_PATH" sparse-checkout list` ha de mostrar
 `/*` i `!/Unity/`. Per tornar a materialitzar el directori en un entorn que no sigui producció:
 `git -C "$DEPLOY_PATH" sparse-checkout disable`.
 
+<<<<<<< HEAD
 Més enllà d'aquest pas de compatibilitat, el workflow **no** aplica migracions, **no** comprova la
 salut i **no** executa les proves. Les migracions de `database/migrations/` s'han d'aplicar a mà
 (vegeu §3) i la verificació posterior és manual (§6).
 >>>>>>> b9bc9b4 (deploy: exclou Unity/ del working tree de producció amb sparse-checkout)
+=======
+Més enllà d'aquest pas de compatibilitat, el workflow **no** aplica altres migracions. Les de
+`database/migrations/` que no siguin la del token s'han d'aplicar a mà (vegeu §3). La verificació
+automàtica posterior la fa `scripts/health-check.sh` (§6) i la verificació funcional segueix sent
+manual (§6); les proves les executa el workflow de CI (vegeu §1.1).
+>>>>>>> 34dada2 (docs: alinea documentació i AGENTS amb l'estat actual)
 
 > **Nota històrica.** Entre el 13 i el 15 de novembre el workflow va portar migracions automàtiques,
 > `--ff-only`, aturada prèvia del servei i un `healthcheck.sh`. Tot això es va revertir amb la resta
@@ -47,11 +62,33 @@ salut i **no** executa les proves. Les migracions de `database/migrations/` s'ha
 > columna perquè el codi sense token pogués inserir, i des del 17/11 aplica la migració definitiva
 > perquè el codi sempre desa el token.
 
+### 1.1 CI i gate de desplegament
+
+| Workflow | Quan corre | Què fa |
+|---|---|---|
+| `.github/workflows/ci.yml` (`name: CI`) | `push` i `pull_request` a `main` i `develop` | Node 24.12; `node --check` de tots els `.js` de serveis i tests, `npm run build` del frontend i un job d'integració amb MySQL 8 efímer, `service-manager` i `game-service` en marxa, que executa `npm test` (38 proves d'integració) |
+| `.github/workflows/deploy.yml` | `workflow_run` del workflow `CI` quan acaba | Només si `conclusion == success`, `event == push` i `head_branch == main`; `environment: production`, `concurrency: production-deploy` (sense cancel·lar en curs) i `timeout-minutes: 20`; SSH, `db-compat.sh`, `up -d --build` i `health-check.sh` |
+
+El job de deploy té `environment: production` i la URL del lloc és
+`secrets.PRODUCTION_URL` amb fallback `https://grup2howmuch.dam.inspedralbes.cat`. **L'aprovació
+manual s'ha de configurar a GitHub → Settings → Environments → production → Required reviewers**:
+el YAML declara l'entorn però no pot forçar revisors; si no n'hi ha cap configurat, el desplegament
+pot continuar sense aprovació. Si un `push` a `main` falla a CI, no hi ha desplegament.
+
+Les 38 proves existeixen a `game-service/tests/microservices.test.js` i s'han executat el 18/11
+contra el stack de desenvolupament local amb **38/38 OK**; el CI les tornarà a executar quan corri.
+Això no substitueix la validació de CI, producció ni Unity Play.
+
 ## 2. Requisits previs del servidor
 
 - Directori de desplegament amb el repositori en `main` i **net** (`git status` buit).
 - `.env` propi (no versionat) amb `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`,
   `DB_PASSWORD`, `NODE_ENV=production`.
+- Variables opcionals del servei de joc: `WS_ALLOWED_ORIGINS` (llista d'orígens permesos al
+  handshake `/ws`, separats per comes; per defecte s'accepten origen absent i mateix *hostname*; el
+  loopback només s'accepta automàticament si `NODE_ENV !== 'production'`) i `VOTE_TIMEOUT_MS`
+  (timeout de votació en ms; per defecte 60000). El temporitzador és en memòria: si el procés es
+  reinicia, es perd.
 - Base de dades inicialitzada alguna vegada:
   `docker exec -i xampp_container2 /opt/lampp/bin/mysql -u root < database/init.sql`.
 - Docker i Docker Compose disponibles per a l'usuari SSH.
@@ -59,9 +96,9 @@ salut i **no** executa les proves. Les migracions de `database/migrations/` s'ha
 ## 3. Migracions
 
 - Viuen a `database/migrations/` i s'ordenen pel nom: `YYYY-MM-DD_descripcio.sql`.
-- **No s'apliquen automàticament**, amb una excepció: `scripts/db-compat.sh` executa
-  `2026-11-17_rejoin_token.sql` a cada desplegament. La resta es llancen a mà contra el contenidor
-  de MySQL.
+- **No s'apliquen automàticament**, amb una excepció: `scripts/db-compat.sh` executa, en ordre i amb
+  fail-fast, `2026-11-17_rejoin_token.sql` i `2026-11-17_bigint_preguntas.sql` a cada desplegament.
+  La resta es llancen a mà contra el contenidor de MySQL.
 - **Han de ser idempotents** igualment: consulten `information_schema` abans de fer DDL i es poden
   executar una vegada i una altra sense efecte.
 - Aplicar-les:
@@ -78,20 +115,21 @@ salut i **no** executa les proves. Les migracions de `database/migrations/` s'ha
 | Fitxer | Què fa | Quan s'aplica |
 |---|---|---|
 | `2026-11-17_rejoin_token.sql` | Afegeix `PARTICIPANTS.rejoin_token`, omple les files antigues amb `UUID()`, la deixa `NOT NULL` i crea l'índex únic | **Automàticament** a cada desplegament, via `scripts/db-compat.sh`. Idempotent i sense efecte si ja hi és |
-| `2026-11-17_bigint_preguntas.sql` | Passa `PREGUNTA.resposta_correcta`, `minimo` i `maximo` a `BIGINT` | **Manual**, una vegada, només en volums creats abans del 17/11. Idempotent; no l'aplica `db-compat.sh` |
+| `2026-11-17_bigint_preguntas.sql` | Passa `PREGUNTA.resposta_correcta`, `minimo` i `maximo` a `BIGINT` | **Automàticament** a cada desplegament, via `db-compat.sh`, després de la del token. Idempotent i sense efecte si ja hi és |
 | `2026-11-15_compat_rejoin_token_nullable.sql` | Fa nullable `PARTICIPANTS.rejoin_token`; no elimina res | Històric. Ja **no** s'aplica automàticament; el substitueix la migració del 17/11 |
 | `2026-11-15_rollback_rejoin_token.sql` | Elimina `PARTICIPANTS.rejoin_token` i el seu índex únic i torna `RESPUESTA.id_participant` a `RESTRICT` | Manual i opcional, **incompatible** amb el codi actual: el deixaria sense poder desar el token |
 
-Per a un volum antic cal a més executar a mà la migració de `BIGINT`:
+Per a un volum antic, `db-compat.sh` aplica la migració de `BIGINT` just després de la del token; no
+cal executar-la a mà. Si cal llançar alguna de les dues manualment (diagnòstic, per exemple):
 
 ```bash
 docker exec -i xampp_container2 /opt/lampp/bin/mysql -u root \
   < database/migrations/2026-11-17_bigint_preguntas.sql
 ```
 
-Gràcies al `db-compat.sh`, l'ordre entre desplegar i migrar el token ja no importa. Si el job falla a
-`db-compat.sh`, el stack **no** es reconstrueix: arregla el MySQL i torna a llançar el desplegament,
-o aplica el fitxer a mà:
+Gràcies al `db-compat.sh`, l'ordre entre desplegar i migrar el token i el `BIGINT` ja no importa. Si
+el job falla a `db-compat.sh`, el stack **no** es reconstrueix: arregla el MySQL i torna a llançar el
+desplegament, o aplica el fitxer a mà:
 
 ```bash
 docker exec -i xampp_container2 /opt/lampp/bin/mysql -u root \
@@ -124,7 +162,7 @@ curs queden sense files a la BD. No fer-ho amb gent jugant.
 |---|---|
 | El deploy falla durant el `build` o el `up` | `docker compose up -d` al servidor arrenca amb les imatges anteriors si encara existeixen; si no, cal tornar a construir des del commit anterior |
 | El deploy falla a `db-compat.sh` | El stack **no** s'ha reconstruït i el codi vell continua servint. Arreglar MySQL (`docker start xampp_container2`, comprovar que root no demana contrasenya) i tornar a llançar el workflow |
-| Cal tornar a una versió anterior del codi | `git revert` (o `git reset` sobre `main`) i deixar que el workflow desplegui. Revisa si la reversió toca `database/init.sql`; la migració del token no es desfà sola |
+| Cal tornar a una versió anterior del codi | `git revert` (o `git reset` sobre `main`) i deixar que el workflow desplegui. Revisa si la reversió toca `database/init.sql`; les dues migracions del 17/11 no es desfan soles |
 | Host desconnectat i sala bloquejada | El codi actual transfereix el rol al primer jugador connectat al cap de 60 s (`TEMPS_GRACIA`). Si l'host original torna abans, conserva el rol. No cal cap acció manual |
 | Vols l'esquema igual que `init.sql` | No executis cap rollback: `init.sql` ja inclou el token i els `BIGINT`. En un volum antic aplica les dues migracions del 17/11 (§3.1); el rollback del 15/11 és incompatible amb el codi actual |
 
@@ -132,7 +170,12 @@ Regla: **les migracions no s'esborren mai**; es corregeixen amb una de nova.
 
 ## 6. Verificació després del deploy
 
+El workflow ja executarà `sh scripts/health-check.sh` al servidor (§1); les ordres següents són la
+comprovació manual equivalent i ampliada:
+
 ```bash
+sh scripts/health-check.sh                       # /api/health, /health, /manager/health i /ws (101)
+
 curl -fsS http://127.0.0.1:8080/api/health      # { ok: true, rooms: N }
 curl -fsS http://127.0.0.1:8080/manager/health
 # El WebSocket ha de respondre 101
@@ -141,6 +184,10 @@ curl -isS -o /dev/null -w '%{http_code}\n' \
   -H 'Sec-WebSocket-Version: 13' -H 'Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==' \
   http://127.0.0.1:8080/ws
 ```
+
+En producció, Caddy termina TLS (`Caddyfile`, `reverse_proxy frontend:80`) i Nginx, dins del
+contenidor `frontend`, és qui publica `/api`, `/ws` i `/manager`. El `health-check.sh` no envia cap
+capçalera `Origin`, cosa que el `verifyClient` del servidor accepta (clients natius i tests).
 
 `/api/health` no toca la BD: que respongui `ok` no garanteix que l'esquema o el `.env` siguin
 correctes. Per comprovar-ho, crea una sala o mira els logs de `game-service`.
@@ -248,4 +295,7 @@ docker compose -f docker-compose.demo.yml down
 | `/api/health` 502 | `game-service` no arrenca | `docker compose logs --tail=100 game-service` |
 | `/api/health` respon `ok` però no es pot crear sala | `.env`, xampp aturat o esquema absent (l'endpoint no mira la BD) | `docker compose ps xampp`, revisar `DB_*` a `.env` i `docker compose logs game-service` |
 | WebSocket no connecta darrere del proxy | Falten capçaleres `Upgrade`/`Connection` | Revisar `frontend/nginx.conf` |
+| Handshake `/ws` respon 403 | `verifyClient` rebutja l'`Origin`: no és el mateix *hostname* ni està a `WS_ALLOWED_ORIGINS`; en producció el loopback ja no s'accepta automàticament | Afegir l'origen a `WS_ALLOWED_ORIGINS` (separat per comes) i reiniciar `game-service`; els clients sense `Origin` s'accepten |
+| `health-check.sh` falla però els contenidors estan up | Servei no preparat, proxy mal configurat o `/ws` no respon 101 | Revisar `docker compose ps`, `docker compose logs --tail=100 <servici>` i les capçaleres de `frontend/nginx.conf`; el job de deploy ha fallat i cal corregir-ho abans de tornar-ho a llançar |
+| La ronda no es tanca amb jugadors que no responen | `VOTE_TIMEOUT_MS` massa alt o sala sense sockets (el timer s'atura) | Comprovar el valor de la variable; si la sala està buida, en reconnectar es reprèn només el temps restant del termini. `CLOSE_ROUND` permet tancar-la manualment sent host |
 | Nginx apunta a una IP vella de `game-service` | Nginx resol el DNS en arrencar | `docker compose restart frontend` |

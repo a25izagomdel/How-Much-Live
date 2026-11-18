@@ -23,9 +23,10 @@ the file you edit.
 - `.github/workflows/deploy.yml` is the only CI: on push to `main` it SSHes to the server and runs
   `git pull origin main && sh scripts/db-compat.sh && docker-compose up -d --build`.
   `db-compat.sh` is the single exception to "migrations are manual": it applies the idempotent
-  `database/migrations/2026-11-17_rejoin_token.sql` (column, `UUID()` backfill, `NOT NULL`, unique
-  index), so the current code can always insert participants. It applies nothing else and runs no
-  tests.
+  migrations `database/migrations/2026-11-17_rejoin_token.sql` (column, `UUID()` backfill, `NOT NULL`,
+  unique index) and `database/migrations/2026-11-17_bigint_preguntas.sql` (`PREGUNTA` answers to
+  `BIGINT`), in that order and fail-fast. The current code can always insert participants and old
+  volumes reach the same schema as `init.sql`. It applies nothing else and runs no tests.
 
 | Path | Role / entrypoint |
 |---|---|
@@ -33,7 +34,7 @@ the file you edit.
 | `game-service/` | Realtime game API + WS server. Entrypoint `src/server.js`, HTTP routes in `src/routes.js`, game flow in `src/websockets.js`. CommonJS. |
 | `service-manager/` | In-memory service registry + health checks. Entrypoint `src/index.js`, HTTP on port 4000. CommonJS. **Registry only**: no auth, no start/stop, no logs, no error alerts. |
 | `database/` | MySQL schema, seed data and migrations. `init.sql` is the source of truth. |
-| `scripts/` | `db-compat.sh`, run by the deploy workflow: applies the idempotent `PARTICIPANTS.rejoin_token` migration before rebuilding the stack. |
+| `scripts/` | `db-compat.sh`, run by the deploy workflow: applies the idempotent `rejoin_token` and `PREGUNTA` `BIGINT` migrations before rebuilding the stack. |
 | `docs/` | Kick-off deliverables and project audit/roadmap. |
 | `doc/` | Pre-existing operational docs, Penpot wireframes and DB diagrams. |
 | `Unity/My project/` | Unity 6.3 LTS (**`6000.3.28f1`**, see `ProjectSettings/ProjectVersion.txt`) + UI Toolkit client (`Assets/UI/` 4 screens, 4 components, 5 USS files) + full C# client (`Assets/Scripts/` with `UnityWebRequest`, `NativeWebSocket`, `GameManager`, `GameState`, screen controllers) + `GameApp` wired in `Assets/Scenes/SampleScene.unity` and `Assets/UI/NetworkConfig.asset`. Needs manual Play verification inside Unity Hub `6000.3.28f1`. Setup and UXML/protocol mapping in `Assets/UI/README.md`. `Library/`, `Temp/`, `Logs/`, `UserSettings/` and generated `.slnx`/`.csproj` are gitignored (`.gitignore`, Unity block). |
@@ -91,12 +92,13 @@ docker exec -i xampp_container2 /opt/lampp/bin/mysql -u root < database/init.sql
   Never commit `.env`.
 - `database/init.sql` only runs on a fresh volume; a running `xampp_mysql` never re-reads it. The
   current schema requires `PARTICIPANTS.rejoin_token VARCHAR(64) NOT NULL` with a unique index: a
-  volume created before 17 November needs `database/migrations/2026-11-17_rejoin_token.sql`
-  **once**, run by hand (or let `scripts/db-compat.sh` apply it). It is idempotent. Do **not** apply
-  `2026-11-15_rollback_rejoin_token.sql` while this code is deployed. `PREGUNTA.resposta_correcta`,
-  `minimo` and `maximo` are `BIGINT` in `init.sql`; a volume created before 17 November also needs
-  `database/migrations/2026-11-17_bigint_preguntas.sql` once, by hand (`db-compat.sh` does not apply
-  it). That migration is idempotent too.
+  volume created before 17 November is fixed automatically by `scripts/db-compat.sh` on every
+  deploy, which applies `database/migrations/2026-11-17_rejoin_token.sql` (idempotent). Do **not**
+  apply `2026-11-15_rollback_rejoin_token.sql` while this code is deployed.
+  `PREGUNTA.resposta_correcta`, `minimo` and `maximo` are `BIGINT` in `init.sql`; old volumes are
+  also upgraded automatically by the same script via
+  `database/migrations/2026-11-17_bigint_preguntas.sql` (idempotent too). Both can still be run by
+  hand if needed.
 - `DB_HOST=xampp_container` inside Compose; `DB_HOST=127.0.0.1` when running `game-service` on the
   host (MySQL is published on `127.0.0.1:3306`).
 - Ignore `database/datos_prueba.sql` (stale columns `num_ronda_total`, `num_ronda`) and
@@ -240,11 +242,12 @@ Do not claim any of the ❌ rows exists. Source of truth: `docs/00-auditoria-i-p
   leaving the lobby; `ResultsView` just calls `reset()` and does not delete the participant.
 - Dockerfiles use `npm install` (not `npm ci`), so fresh clones build without committed lockfiles.
 - Migrations are **manual** (`docker exec -i xampp_container2 ...`), with one exception:
-  `scripts/db-compat.sh` runs on every deploy and applies
-  `database/migrations/2026-11-17_rejoin_token.sql` (column, backfill, `NOT NULL`, unique index).
-  Anything added to `database/migrations/` must be idempotent anyway. `init.sql` only runs on a fresh
-  volume; a running XAMPP container never re-reads it. The deployment runbook (reset, rollback, demo
-  stack) is `docs/06-desplegament-i-operacions.md`.
+  `scripts/db-compat.sh` runs on every deploy and applies, in order and fail-fast,
+  `database/migrations/2026-11-17_rejoin_token.sql` (column, backfill, `NOT NULL`, unique index) and
+  `database/migrations/2026-11-17_bigint_preguntas.sql` (`PREGUNTA` answers to `BIGINT`). Anything
+  added to `database/migrations/` must be idempotent anyway. `init.sql` only runs on a fresh volume;
+  a running XAMPP container never re-reads it. The deployment runbook (reset, rollback, demo stack)
+  is `docs/06-desplegament-i-operacions.md`.
 - `service-manager/dockerfile` is lowercase; Compose names it explicitly via `dockerfile: dockerfile`.
 - Leftovers still tracked/present: empty `backend/`, `prueba/`, `game-service/src/utils/db.js`,
   `game-service/src/utils/errors.js`, `game-service/src/diagnostic.js`, and unused Vue starter
