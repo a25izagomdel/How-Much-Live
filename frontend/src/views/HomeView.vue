@@ -146,7 +146,7 @@ const unirse = async () => {
           <input
             v-model="code"
             type="text"
-            placeholder="Ex: 12345"
+            placeholder="Ex: 1234"
             class="camp-text"
             maxlength="5"
           />
