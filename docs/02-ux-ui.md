@@ -126,6 +126,19 @@ UI Toolkit a `Assets/UI/` i connectades als scripts C# de `Assets/Scripts/` (`Ne
 `Assets/Scenes/SampleScene.unity` ja inclou el GameObject `GameApp` amb el `UIDocument` i tots
 els referents enllaçats. Detall i taula de connexions a `Unity/My project/Assets/UI/README.md`.
 
+**Disseny de mòbil vertical**: el client no és una versió reduïda d'una interfície d'escriptori.
+`Assets/UI/New Panel Settings.asset` fa servir *Scale With Screen Size* amb resolució de
+referència `1080 x 1920` i `Match 0.5`, i `ProjectSettings/ProjectSettings.asset` fixa
+l'orientació a Portrait (sense autorrotació a landscape). Les quatre pantalles s'han
+recomposat en una sola columna alineada a dalt, amb botons i camps d'alçada mínima `48 px`,
+files apilades (accions del lobby, capçalera de la pregunta, slider, resultats) i `ScrollView`
+només on cal (formulari d'accés, llistes del lobby i resultats, enunciat de la pregunta);
+el slider i `RESPONDRE` resten fora de l'scroll. `ScreenManager` aplica `Screen.safeArea`
+a l'arrel, a la capçalera del xip de connexió i al peu del toast, i enllaça els fulls USS
+a l'arrel perquè aquests elements C# rebin els estils globals. Paleta, tipografia i
+contracte REST/WS segueixen sent els del client Vue. Pendent de validar en Play a
+Unity Hub `6000.3.28f1` (inclòs teclat virtual, notch i les dues proporcions de pantalla).
+
 Estructura implementada:
 
 ```text
