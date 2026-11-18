@@ -521,6 +521,17 @@ USS no soporta todo el CSS del frontend: el degradado radial es un PNG, no hay `
 `gap`, `border-style: dashed` ni `calc()`, y los emojis se sustituyeron por una inicial y una
 insignia `HOST`. La tabla completa de equivalentes está en `Assets/UI/README.md`.
 
+El cliente está diseñado específicamente para **móvil en orientación vertical**, no como una
+interfaz de escritorio reducida: `New Panel Settings.asset` usa *Scale With Screen Size* con
+referencia `1080 x 1920` y `Match 0.5`, y `ProjectSettings.asset` fija Portrait sin
+autorrotación a landscape. Las cuatro pantallas se recomponen en una sola columna alineada
+arriba, con objetivos táctiles de `48 px`, filas apiladas y `ScrollView` selectivo (formulario
+de acceso, listas del lobby y resultados, enunciado de la pregunta); el slider y `RESPONDRE`
+quedan fuera del scroll. `ScreenManager` aplica `Screen.safeArea` a la raíz, al chip de conexión
+y al toast, y enlaza las hojas USS a la raíz del `UIDocument` para que esos overlays creados en
+C# reciban los estilos. La identidad visual (paleta, tipografía, tarjetas) y el protocolo siguen
+siendo los del cliente Vue. Sin validar en Play todavía (ver nota al final de la sección).
+
 ### 8.2 Código C# por capas
 
 ```text
@@ -558,8 +569,10 @@ Endpoints usados: `GET /api/health`, `GET /api/categoria`, `POST /api/rooms`,
 `DELETE /api/participants/:id`. Mensajes WS: los mismos que el frontend (sección 10).
 
 > El cliente está implementado pero **pendiente de validar en Play** con Unity Hub
-> `6000.3.28f1`. Los DTO usan `long` para los campos `BIGINT`, pero `SliderInt` solo admite `int`,
-> así que `QuestionController` recorta el rango para la interfaz.
+> `6000.3.28f1`, incluida la composición portrait (dos proporciones de pantalla), la
+> `safeArea` real, el teclado virtual y el scroll. Los DTO usan `long` para los campos
+> `BIGINT`, pero `SliderInt` solo admite `int`, así que `QuestionController` recorta el
+> rango para la interfaz.
 
 ---
 
