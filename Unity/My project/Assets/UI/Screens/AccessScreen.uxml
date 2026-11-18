@@ -2,6 +2,9 @@
 <!--
   AccessScreen.uxml — pantalla d'accés (frontend/src/views/HomeView.vue)
   ===========================================================================
+  Composició mòbil vertical: el formulari va dins d'un ScrollView perquè el
+  teclat virtual no deixi els botons fora de l'aire.
+
   Sub-pantalles (com al `v-if` del Vue, només una visible alhora):
     #menu-panel    → botons CREAR SALA / UNIR-SE A SALA
     #create-panel  → categoria + nombre de rondes + CREAR SALA / ENRERE
@@ -12,7 +15,11 @@
 <ui:UXML xmlns:ui="UnityEngine.UIElements" editor-extension-mode="False">
     <ui:Style src="../Styles/main.uss" />
     <ui:VisualElement name="access-screen" class="screen">
+<<<<<<< HEAD
         <ui:ScrollView class="screen-scroll" mode="Vertical" horizontal-scroller-visibility="Hidden" vertical-scroller-visibility="Hidden" touch-scroll-type="Clamped" scroll-deceleration-rate="0.3" mouse-wheel-scroll-size="60" vertical-page-size="300">
+=======
+        <ui:ScrollView class="screen-scroll access-scroll">
+>>>>>>> b98fd7f (feat(unity): adapta la interfície a mòbil vertical)
             <ui:VisualElement class="screen-content">
                 <ui:Label name="app-title" text="HOW MUCH LIVE" class="title" />
 
