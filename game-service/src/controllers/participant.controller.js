@@ -48,12 +48,9 @@ class ParticipantController {
 
             const participant = await service.create(validation.data);
 
-            // El token només es retorna en crear el participant. Els GET
-            // continuen sense exposar-lo.
-            res.status(201).json({
-                ...ParticipantResponseDTO(participant),
-                token: participant.rejoin_token
-            });
+            // El token privat no s'exposa en cap resposta REST: el rep el
+            // propi participant pel canal WS (joined) o en crear la sala.
+            res.status(201).json(ParticipantResponseDTO(participant));
 
         } catch (error) {
             enviarError(res, error);
@@ -72,7 +69,8 @@ class ParticipantController {
 
             const participant = await service.update(
                 Number(req.params.id),
-                validation.data.nom
+                validation.data.nom,
+                req.get("x-rejoin-token") || ""
             );
 
             res.json(ParticipantResponseDTO(participant));
@@ -84,7 +82,10 @@ class ParticipantController {
 
     static async delete(req, res) {
         try {
-            await service.delete(Number(req.params.id));
+            await service.delete(
+                Number(req.params.id),
+                req.get("x-rejoin-token") || ""
+            );
 
             res.json({ message: "Participant eliminat correctament" });
 
