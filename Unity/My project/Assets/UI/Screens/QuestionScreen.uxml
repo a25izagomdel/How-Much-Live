@@ -17,46 +17,50 @@
 <ui:UXML xmlns:ui="UnityEngine.UIElements" editor-extension-mode="False">
     <ui:Style src="../Styles/main.uss" />
     <ui:VisualElement name="question-screen" class="screen">
-        <ui:Label name="room-code" text="XXXXX" class="room-code" />
+        <ui:ScrollView class="screen-scroll" mode="Vertical" horizontal-scroller-visibility="Hidden" vertical-scroller-visibility="Hidden" touch-scroll-type="Clamped" scroll-deceleration-rate="0.3" mouse-wheel-scroll-size="60" vertical-page-size="300">
+            <ui:VisualElement class="screen-content">
+                <ui:Label name="room-code" text="XXXXX" class="room-code" />
 
-        <ui:VisualElement class="question-header">
-            <ui:Label name="app-title" text="HOW MUCH LIVE" class="title" />
-            <ui:Label name="round-counter" text="RONDA 1 / 5" class="round-counter" />
-        </ui:VisualElement>
-
-        <ui:VisualElement class="card question-card">
-            <ui:VisualElement class="card__seam" picking-mode="Ignore" />
-
-            <ui:Label name="question-text" text="Quants habitants té Girona?" class="question-text" />
-
-            <ui:VisualElement class="image-frame">
-                <ui:Label name="image-placeholder" text="IMATGE DE LA PREGUNTA" class="image-placeholder" picking-mode="Ignore" />
-                <ui:Image name="question-image" class="question-image" />
-            </ui:VisualElement>
-
-            <ui:VisualElement class="answer-zone">
-                <ui:VisualElement class="answer-value-row">
-                    <ui:Label name="answer-value" text="50.000" class="answer-value" />
-                    <ui:Label name="answer-unit" text="hab." class="answer-unit" />
+                <ui:VisualElement class="question-header">
+                    <ui:Label name="app-title" text="HOW MUCH LIVE" class="title" />
+                    <ui:Label name="round-counter" text="RONDA 1 / 5" class="round-counter" />
                 </ui:VisualElement>
 
-                <ui:VisualElement class="slider-row">
-                    <ui:Label name="slider-min" text="0 hab." class="slider-min" />
-                    <ui:SliderInt
-                        name="answer-slider"
-                        class="slider"
-                        low-value="0"
-                        high-value="100000"
-                        value="50000"
-                        fill="true"
-                        page-size="5" />
-                    <ui:Label name="slider-max" text="100.000 hab." class="slider-max" />
+                <ui:VisualElement class="card question-card">
+                    <ui:VisualElement class="card__seam" picking-mode="Ignore" />
+
+                    <ui:Label name="question-text" text="Quants habitants té Girona?" class="question-text" />
+
+                    <ui:VisualElement class="image-frame">
+                        <ui:Label name="image-placeholder" text="IMATGE DE LA PREGUNTA" class="image-placeholder" picking-mode="Ignore" />
+                        <ui:Image name="question-image" class="question-image" />
+                    </ui:VisualElement>
+
+                    <ui:VisualElement class="answer-zone">
+                        <ui:VisualElement class="answer-value-row">
+                            <ui:Label name="answer-value" text="50.000" class="answer-value" />
+                            <ui:Label name="answer-unit" text="hab." class="answer-unit" />
+                        </ui:VisualElement>
+
+                        <ui:VisualElement class="slider-row">
+                            <ui:Label name="slider-min" text="0 hab." class="slider-min" />
+                            <ui:SliderInt
+                                name="answer-slider"
+                                class="slider"
+                                low-value="0"
+                                high-value="100000"
+                                value="50000"
+                                fill="true"
+                                page-size="5" />
+                            <ui:Label name="slider-max" text="100.000 hab." class="slider-max" />
+                        </ui:VisualElement>
+
+                        <ui:Button name="btn-answer" text="RESPONDRE" class="btn btn--answer" />
+
+                        <ui:ProgressBar name="vote-progress" class="vote-progress" value="0" title="" style="display: none;" />
+                    </ui:VisualElement>
                 </ui:VisualElement>
-
-                <ui:Button name="btn-answer" text="RESPONDRE" class="btn btn--answer" />
-
-                <ui:ProgressBar name="vote-progress" class="vote-progress" value="0" title="" style="display: none;" />
             </ui:VisualElement>
-        </ui:VisualElement>
+        </ui:ScrollView>
     </ui:VisualElement>
 </ui:UXML>

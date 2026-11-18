@@ -52,10 +52,9 @@
 .screen {
     flex-grow: 1;
     height: 100%;
-    align-items: center;
-    justify-content: center;
-    padding: 20px;
 
+    /* El fons i l'alineació del contingut viuen a scroll.uss: el `.screen`
+       només és el marc on s'hi munta l'ScrollView. */
     /* Equivalent a: radial-gradient(circle at 50% 25%, #18283a 0%, #0d1622 100%) */
     background-image: url("../Textures/bg-gradient.png");
     -unity-background-scale-mode: scale-and-crop;
@@ -109,11 +108,12 @@
     margin-bottom: 12px;
 }
 
-/* Xip del codi de sala, a dalt a l'esquerra de totes les pantalles de joc. */
+/* Xip del codi de sala: va al flux, centrat, per sobreposar-se al títol. */
 .room-code {
-    position: absolute;
-    top: 20px;
-    left: 20px;
+    position: relative;
+    top: 0;
+    left: 0;
+    align-self: center;
     padding: 6px 18px;
     background-color: var(--c-panel);
     color: var(--c-gold);

@@ -23,7 +23,10 @@ Assets/UI/
 │   ├── main.uss               @import de la resta
 │   ├── theme.uss              variables de color, fons i títol
 │   ├── components.uss         botons, camps, targetes, avatar, llistes
-│   └── screens.uss            maquetació de cada pantalla
+│   ├── screens.uss            maquetació de cada pantalla
+│   ├── status.uss             xip de connexió i avisos
+│   ├── responsive.uss         maquetació vertical única
+│   └── scroll.uss             ScrollView compartit per les 4 pantalles
 └── Textures/
     └── bg-gradient.png        fons radial (#18283a → #0d1622)
 ```
@@ -33,7 +36,8 @@ Assets/UI/
 1. **Panel Settings**: `Assets > Create > UI Toolkit > Panel Settings Asset`
    (deixa'l a `Assets/UI/`, per exemple `UIPanelSettings`). Al inspector posa
    *Theme Style Sheet* = `UnityDefaultRuntimeTheme`, *Scale Mode* = `Scale With Screen Size`,
-   *Reference Resolution* = `1920 x 1080`, *Match* = `0.5`.
+   *Reference Resolution* = `1200 x 800`, *Match* = `0` (amplada). Són els valors
+   de `Assets/UI/New Panel Settings.asset`, l'assignat a l'escena.
 2. **Escena**: obre `Assets/Scenes/SampleScene.unity`, crea un GameObject buit
    (`GameObject > UI Toolkit > UI Document`), i al component **UI Document** assigna
    *Panel Settings* i *Source Asset* = la pantalla que vulguis (`Screens/AccessScreen.uxml`).
@@ -101,6 +105,7 @@ Unity 6.3 no suporta tot el CSS que fa servir el frontend; aquestes són les ada
 | `font-family: Georgia` | Unity no porta Georgia: vegeu «Tipografia» |
 | `accent-color`, `cursor`, `calc()` | no existeixen; el slider es pinta amb `.unity-base-slider__*` |
 | `alert()` per errors | `#error-label` en línia |
+| `overflow-y: auto` de la pàgina | `ScrollView` (`mode="Vertical"`) a cada pantalla |
 
 També s'han canviat els emojis (👤, 👑) per una lletra a l'avatar i una insígnia `HOST` daurada,
 perquè la font per defecte d'Unity no garanteix els glifs d'emoji. Si vols l'emoji, activa
@@ -120,10 +125,35 @@ Per defecte s'usa la font d'UI Toolkit (Inter). Per la serif del disseny:
    Si en canvi crees un *Font Asset* (súper útil per compartir), apunta-hi
    `-unity-font-definition: url("../Fonts/Georgia SDF.asset")`.
 
-## 5. Escalat
+## 5. Escalat i maquetació vertical
 
-Les mides estan en píxels pensades per a `1920x1080` amb *Scale With Screen Size*; el disseny és
-responsiu per flex (les pantalles fan servir `max-width` de 420/540/740 px), com al Vue.
+El `New Panel Settings.asset` fa servir *Scale With Screen Size* amb referència `1200 x 800` i
+*Match = 0* (amplada): el llenç virtual té sempre 1200 px d'amplada i l'alçada creix en pantalles
+verticals. No hi ha detecció de pantalla ni classes dinàmiques: **la maquetació és vertical a
+qualsevol mida** (`Styles/responsive.uss`, importat des de `main.uss`):
+
+- el contingut comença a dalt (`justify-content: flex-start`) i el codi de sala entra al flux,
+  centrat, en lloc de ser absolut (així no se superposa al títol);
+- targetes, llistes i camps ocupen tot l'amplada disponible (`max-width: 100%`); la targeta de
+  pregunta conserva un límit de 720 px perquè el text no es faci massa llarg;
+- botons i camps s'apilen en columna, amb àrees tàctils de 54–56 px i tipus més grans;
+- al lobby la targeta de jugador és una columna: avatar/nom/HOST a la primera fila i el *toggle*
+  LISTO a la segona, perquè ni el text ni l'interruptor surtin del recuadre;
+- a la pregunta el títol i el comptador s'apilen i el slider passa a columna amb el polsador de 28 px;
+- a resultats s'aprofita l'amplada per a la resposta correcta i la classificació.
+
+**Desplaçament**: les quatre pantalles tenen el contingut dins d'un `ScrollView` vertical
+(`Styles/scroll.uss`) amb un contenidor interior `.screen-content`. Les dues barres s'amaguen al
+UXML (`horizontal-scroller-visibility="Hidden"` i `vertical-scroller-visibility="Hidden"`) i també
+amb `display: none` a `scroll.uss`, per si el tema per defecte les torna a mostrar: ni la de baix
+ni la de la dreta ocupen espai. El touch va amb `touch-scroll-type="Clamped"` i
+`scroll-deceleration-rate="0.3"` perquè el dit no rellisqui ni costi avançar. Si no hi caben tots
+els camps (per exemple el formulari de crear sala), es pot baixar amb roda o dit fins al botó
+**CREAR SALA**. El codi segueix trobant els elements amb `root.Q("...")` perquè la cerca és
+recurrent; no cal canviar cap controlador ni cap id.
+
+No cal cap ajust a l'Inspector ni girar el dispositiu: la mateixa maquetació serveix per a mòbil,
+tauleta i escriptori. `ScreenManager.cs` no s'ha modificat.
 
 ## 6. Detalls de fidelitat
 
