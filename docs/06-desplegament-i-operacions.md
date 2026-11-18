@@ -7,6 +7,7 @@ El desplegament és automàtic: qualsevol `push` a `main` dispara
 
 ```bash
 cd "$DEPLOY_PATH"
+git sparse-checkout set --no-cone '/*' '!/Unity/'
 git pull origin main
 sh scripts/db-compat.sh
 docker-compose up -d --build
@@ -16,13 +17,18 @@ Què implica:
 
 | Pas | Motiu / conseqüència |
 |---|---|
-| `git pull origin main` | Si el directori de producció té canvis locals, el pull pot fallar o deixar un estat híbrid: comprova `git status` abans de desplegar |
+| `git sparse-checkout set --no-cone '/*' '!/Unity/'` | Configura el working tree del servidor per excloure `Unity/`: el client d'escriptori es versiona a `develop`/`main`, però no s'ha de desplegar. És idempotent i s'executa abans del `pull` perquè la primera vegada el servidor encara no té res descarregat. La resta de fitxers (i els build de Docker) no canvien: cap Dockerfile fa servir `Unity/` com a context |
+| `git pull origin main` | Si el directori de producció té canvis locals, el pull pot fallar o deixar un estat híbrid: comprova `git status` abans de desplegar. Amb sparse-checkout actiu, un `pull` que afegeix fitxers de `Unity/` no els escriu al disc ni genera canvis pendents |
 | `db-compat.sh` | Aplica la migració idempotent de `PARTICIPANTS.rejoin_token` (`2026-11-17_rejoin_token.sql`): afegeix la columna si falta, omple els participants antics amb `UUID()`, la deixa `NOT NULL` i crea l'índex únic. És l'**única** migració automàtica; si el contenidor no existeix no fa res. Si no pot aplicar-ho, el job falla i **no** es reconstrueix el stack |
 | `up -d --build` | Reconstrueix les imatges i recrea els contenidors; els serveis estan caiguts o servint la versió vella mentre dura la construcció (1–3 min en una VM petita) |
 
-Més enllà d'aquest pas, el workflow **no** aplica altres migracions, **no** comprova la salut i
-**no** executa les proves. Les migracions de `database/migrations/` que no siguin la del token
-s'han d'aplicar a mà (vegeu §3) i la verificació posterior és manual (§6).
+Per comprovar la exclusió al servidor: `git -C "$DEPLOY_PATH" sparse-checkout list` ha de mostrar
+`/*` i `!/Unity/`. Per tornar a materialitzar el directori en un entorn que no sigui producció:
+`git -C "$DEPLOY_PATH" sparse-checkout disable`.
+
+Més enllà d'aquest pas de compatibilitat, el workflow **no** aplica altres migracions, **no**
+comprova la salut i **no** executa les proves. Les migracions de `database/migrations/` que no
+siguin la del token s'han d'aplicar a mà (vegeu §3) i la verificació posterior és manual (§6).
 
 > **Nota històrica.** Entre el 13 i el 15 de novembre el workflow va portar migracions automàtiques,
 > `--ff-only`, aturada prèvia del servei i un `healthcheck.sh`. Tot això es va revertir amb la resta
@@ -220,7 +226,8 @@ docker compose -f docker-compose.demo.yml down
 | Símptoma | Causa | Solució |
 |---|---|---|
 | `git pull origin main` falla | Canvis locals al servidor | `git status` al directori i reconciliar a mà; després tornar a llançar el workflow |
-| `Unknown column 'rejoin_token'` | Codi actual amb un esquema anterior al 17/11 | El desplegament ho arregla sol amb `scripts/db-compat.sh`; si el job ha fallat, llançar `sh scripts/db-compat.sh` o el fitxer de §3.1 a mà |
+| `Unity/` apareix al directori de desplegament | sparse-checkout no configurat o desactivat a mà | El workflow el reaplica a cada deploy; per forçar-ho: `git -C "$DEPLOY_PATH" sparse-checkout set --no-cone '/*' '!/Unity/'` |
+| `Unknown column 'rejoin_token'` | Codi actual amb un esquema anterior al 17/11 | El desplegament ho arregla sol amb `scripts/db-compat.sh`; si el job ha fallat, llançar `sh scripts/db-compat.sh` al servidor o el fitxer de §3.1 a mà |
 | `Field 'rejoin_token' doesn't have a default value` | Codi vell (post-revert) sobre un volum amb la columna `NOT NULL` | Desplegar el codi actual, que sempre genera el token, o aplicar la migració del 17/11 |
 | `Cannot delete or update a parent row` en sortir del lobby | La FK `RESPUESTA.id_participant` és `RESTRICT` i el jugador ja ha respost | Comportament esperat: cal decidir si es torna a `ON DELETE CASCADE` o si el frontend deixa d'esborrar el participant |
 | `/api/health` 502 | `game-service` no arrenca | `docker compose logs --tail=100 game-service` |

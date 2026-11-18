@@ -29,7 +29,8 @@ if [ ! -f "$SQL" ]; then
 fi
 
 # Volum nou o primer desplegament: no hi ha contenidor i, per tant, res a migrar.
-# `docker compose up` ja executarà init.sql si el volum és nou (manual al README).
+# La imatge de XAMPP no executa database/init.sql automàticament: en un servidor
+# nou cal inicialitzar la base de dades a mà (vegeu el README).
 if ! docker inspect "$CONTENIDOR" >/dev/null 2>&1; then
     echo "==> $CONTENIDOR no existeix: migració no necessària."
     exit 0

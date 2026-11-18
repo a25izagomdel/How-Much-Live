@@ -223,8 +223,9 @@ npm start
 
 **Desplegament automàtic.** Un `push` a `main` dispara `.github/workflows/deploy.yml`, que
 entra per SSH i executa
-`git pull origin main && sh scripts/db-compat.sh && docker-compose up -d --build`.
-`db-compat.sh` és l'única migració automàtica: aplica
+`git sparse-checkout set --no-cone '/*' '!/Unity/' && git pull origin main && sh scripts/db-compat.sh && docker-compose up -d --build`.
+El `sparse-checkout` exclou `Unity/` (client d'escriptori) del working tree del servidor: es
+versiona, però no es desplega. `db-compat.sh` és l'única migració automàtica: aplica
 `database/migrations/2026-11-17_rejoin_token.sql`, que afegeix `PARTICIPANTS.rejoin_token` si
 falta, omple els registres antics amb `UUID()`, la deixa `NOT NULL` i crea l'índex únic. El codi
 actual sempre desa el token, així que l'ordre entre desplegar i migrar no importa.

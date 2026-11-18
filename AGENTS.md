@@ -21,7 +21,9 @@ the file you edit.
   backlog) plus the audit and roadmap in `docs/00-auditoria-i-pla.md`. `doc/` holds older
   operational docs (Docker guide, service-manager notes, Penpot wireframes, DB screenshots).
 - `.github/workflows/deploy.yml` is the only CI: on push to `main` it SSHes to the server and runs
-  `git pull origin main && sh scripts/db-compat.sh && docker-compose up -d --build`.
+  `git sparse-checkout set --no-cone '/*' '!/Unity/' && git pull origin main && sh scripts/db-compat.sh && docker-compose up -d --build`.
+  The `sparse-checkout` step keeps the `Unity/` desktop client out of the production working tree
+  (it is versioned, but never deployed; it runs before the pull so it also works on a fresh clone).
   `db-compat.sh` is the single exception to "migrations are manual": it applies the idempotent
   `database/migrations/2026-11-17_rejoin_token.sql` (column, `UUID()` backfill, `NOT NULL`, unique
   index), so the current code can always insert participants. It applies nothing else and runs no

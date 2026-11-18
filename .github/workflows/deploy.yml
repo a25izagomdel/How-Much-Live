@@ -30,10 +30,18 @@ jobs:
           printf '%s\n' "$SSH_KNOWN_HOSTS" > ~/.ssh/known_hosts
           chmod 600 ~/.ssh/known_hosts
 
+          # Unity és un client d'escriptori (Unity/My project), no part del
+          # stack que corre al servidor. El projecte es versiona, però el
+          # working tree de producció no ha de contenir-lo: sparse-checkout
+          # exclou només aquest directori i deixa la resta de fitxers igual.
+          # Es configura ABANS del pull perquè la primera execució encara no
+          # té res descarregat (ni cap script nou) al servidor.
+          #
           # scripts/db-compat.sh aplica la migració idempotent de
           # PARTICIPANTS.rejoin_token (columna, backfill i índex únic) abans de
           # reconstruir el stack, perquè el codi nou sempre desa el token.
+          # Si no pot aplicar-ho, el job falla i no es reconstrueix el stack.
           ssh -i ~/.ssh/deploy_key \
             -p "$SSH_PORT" \
             "$SSH_USER@$SSH_HOST" \
-            "cd '$DEPLOY_PATH' && git pull origin main && sh scripts/db-compat.sh && docker-compose up -d --build"
+            "cd '$DEPLOY_PATH' && git sparse-checkout set --no-cone '/*' '!/Unity/' && git pull origin main && sh scripts/db-compat.sh && docker-compose up -d --build"
