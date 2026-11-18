@@ -15,7 +15,7 @@ namespace HowMuch.Services
     /// accepta el servidor.
     ///
     /// Protocol real (game-service/src/websockets.js):
-    ///   client → JOIN_ROOM, ready, START_ROUND, SUBMIT_ANSWER, NEW_GAME
+    ///   client → JOIN_ROOM, ready, START_ROUND, SUBMIT_ANSWER, CLOSE_ROUND, NEW_GAME
     ///   servidor → joined, ROOM_STATE, ROUND_STARTED, ANSWER_RECEIVED,
     ///              VOTE_PROGRESS, ROUND_RESULTS, GAME_FINISH, NEW_GAME, ERROR
     /// </summary>
@@ -123,6 +123,16 @@ namespace HowMuch.Services
         public Task EnviarRespostaAsync(int valorEstimat)
         {
             return EnviarAsync(new { type = "SUBMIT_ANSWER", valor_estimat = valorEstimat }, "SUBMIT_ANSWER");
+        }
+
+        /// <summary>
+        /// Tanca la ronda oberta abans que tothom hagi respost (només amfitrió).
+        /// Sense payload: el servidor valida el rol i l'estat i pot respondre
+        /// `NOT_HOST` / `ROUND_NOT_ACTIVE` amb un `ERROR`.
+        /// </summary>
+        public Task EnviarTancarRondaAsync()
+        {
+            return EnviarAsync(new { type = "CLOSE_ROUND" }, "CLOSE_ROUND");
         }
 
         public Task EnviarNovaPartidaAsync(string codiPartida)
@@ -319,6 +329,8 @@ namespace HowMuch.Services
             Codi == "ROOM_NOT_FOUND" ||
             Codi == "GAME_FINISHED" ||
             Codi == "PARTICIPANT_MISMATCH" ||
-            Codi == "PARTICIPANT_NOT_FOUND";
+            Codi == "PARTICIPANT_NOT_FOUND" ||
+            Codi == "TOKEN_REQUIRED" ||
+            Codi == "INVALID_TOKEN";
     }
 }

@@ -77,6 +77,7 @@ root.Q("join-panel").style.display = DisplayStyle.Flex;
 | Pregunta | `#answer-value`, `#answer-unit` | valor del slider + `unitat` |
 | Pregunta | `#slider-min`, `#slider-max`, `#answer-slider` | `minimo` / `maximo` (`lowValue` / `highValue`) |
 | Pregunta | `#btn-answer` | `enviarRespuesta()` + estat `RESPUESTA ENVIADA` |
+| Pregunta | `#btn-close-round` | tancament manual de ronda (només host i ronda activa; `display: none` per defecte) |
 | Pregunta | `#vote-progress` | barra opcional de votació (`display: none` per defecte) |
 | Resultats | `#correct-answer` | `resultadosRonda.resposta_correcta` |
 | Resultats | `#results-list` (fills `ResultRow`) | `results[]` |
@@ -179,7 +180,7 @@ Assets/Scripts/
   - `GET /api/health` (comprovació inicial de disponibilitat)
   - `GET /api/categoria` (carrega categories i, quan existeix, `num_preguntas` per filtrar les rondes)
   - `POST /api/rooms` (crea sala + partida + rondes + participant host, retorna `codi_partida`, `id_participant` i el `token` privat de reconnexió)
-  - `DELETE /api/participants/:id` (baixa al sortir de la sala; si el backend retorna `409` perquè ja ha respost una ronda o `404`, permet sortir igualment)
+  - `DELETE /api/participants/:id` (baixa al sortir de la sala amb la capçalera privada `x-rejoin-token`; sense token no es crida. Si el backend retorna `409` perquè ja ha respost una ronda o `404`, permet sortir igualment)
 
 ### Funcionament WebSocket (`WebSocketClient` + `GameSocketService`)
 
@@ -187,8 +188,10 @@ Assets/Scripts/
 - Evita connexions duplicades (`IsOpen || IsConnecting` a la mateixa URL) i bloqueja enviaments si el socket no està obert.
 - Mai no escriu payloads sencers als logs (només direcció, tipus i codi de sala) per no exposar `id_participant` ni el token de reconnexió.
 - `JOIN_ROOM` envia `codi_partida` i `nom`; quan es reprèn un participant existent afegeix `id_participant` i `token` (els dos obligatoris, tal com exigeix el servidor). El token arriba a `joined` i el desa `GameState.Token`.
-- Missatges enviats pel client: `JOIN_ROOM`, `ready`, `START_ROUND`, `SUBMIT_ANSWER`, `NEW_GAME`.
-- Missatges processats del servidor: `joined`, `ROOM_STATE`, `ROUND_STARTED`, `ANSWER_RECEIVED`, `VOTE_PROGRESS`, `ROUND_RESULTS`, `GAME_FINISH`, `NEW_GAME`, `ERROR`.
+- `joined` porta un snapshot (`nom`, `estat`, `ronda`, `num_rondas`, `pregunta`, `jaHaRespost`, `resultats`, `classificacioFinal`): `GameState.AplicarJoined` el restaura i `PantallaSegonsEstat()` tria la pantalla correcta després d'una reconnexió.
+- `ROOM_STATE` aporta `answered` i `jugadors[].haRespost`: el primer sincronitza el progrés de votació i el segon bloqueja una resposta ja enviada sense desbloquejar-la mai.
+- Missatges enviats pel client: `JOIN_ROOM`, `ready`, `START_ROUND`, `SUBMIT_ANSWER`, `CLOSE_ROUND` (només host), `NEW_GAME`.
+- Missatges processats del servidor: `joined`, `ROOM_STATE`, `ROUND_STARTED`, `ANSWER_RECEIVED`, `VOTE_PROGRESS`, `ROUND_RESULTS`, `GAME_FINISH`, `NEW_GAME`, `ERROR`. `TOKEN_REQUIRED`, `INVALID_TOKEN`, `GAME_FINISHED`, `PARTICIPANT_MISMATCH`, `PARTICIPANT_NOT_FOUND` i `ROOM_NOT_FOUND` són errors definitius de reconnexió.
 
 ---
 
@@ -261,7 +264,7 @@ El backend actual (`game-service`) té aquestes limitacions documentades que el 
 1. **Sales en memòria**: si `game-service` es reinicia, totes les sales desapareixen (la reconnexió rebrà `ROOM_NOT_FOUND` i tornarà a `AccessScreen`).
 2. **Reconexió amb token privat**: `JOIN_ROOM` identifica el jugador per `id_participant` **i** `token` (obligatori). El client desa el token rebut a `joined` (o a la resposta de `POST /api/rooms`) i el reenvia en els 3 reintents controlats (1 s, 2 s, 4 s), sense exposar-lo als logs. Un F5 dins dels 60 s de gràcia conserva el rol d'host.
 3. **Traspàs d'amfitrió diferit**: si l'amfitrió no torna en 60 s (`TEMPS_GRACIA`), el rol passa al primer jugador connectat i arriba un `ROOM_STATE` amb el `role` actualitzat. Durant aquest marge ningú pot obrir rondes.
-4. **Sense tancament manual de ronda ni timeout**: una ronda només es tanca quan tots els jugadors connectats envien `SUBMIT_ANSWER`.
+4. **Tancament manual i per timeout**: l'host pot enviar `CLOSE_ROUND` (`#btn-close-round`) per tancar la ronda abans que tothom respongui; a més el servidor aplica un temps límit de votació de 60 s per defecte, configurable amb `VOTE_TIMEOUT_MS`. El temporitzador és en memòria al servidor: si la sala queda buida s'atura el `setTimeout` i en reconnectar es reprèn només el temps restant del termini original; si la BD falla en tancar, es reprograma. Els resultats continuen avançant sols al cap de 8 s. Un tancament manual invàlid respon `NOT_HOST` / `ROUND_NOT_ACTIVE`.
 5. **Sense camp d'imatge ni distància**: `ROUND_STARTED` no envia `imatge` (es mostra `SENSE IMATGE` a `#image-placeholder`) i `ROUND_RESULTS` no envia `distancia`.
 6. **Rang `BIGINT` retallat a la UI**: els DTO fan servir `long` per `minimo`/`maximo`/`resposta_correcta`, però `SliderInt` només accepta `int`; si el rang supera l'abast de `int`, `QuestionController` el retalla per a la interfície.
 
@@ -278,9 +281,10 @@ El backend actual (`game-service`) té aquestes limitacions documentades que el 
 | `LobbyScreen` (`#players-list`, `#room-code`) | `LobbyController` | Pinta jugadors, host i estat *Listo* | Rep `joined` i `ROOM_STATE` |
 | `LobbyScreen` (`#ready-toggle`) | `LobbyController` | Marca o desmarca jugador preparat | Envia `ready` (`{ ready: bool }`) |
 | `LobbyScreen` (`#btn-start`) | `LobbyController` | Inicia partida (només host si tots preparats) | Envia `START_ROUND` → rep `ROUND_STARTED` |
-| `LobbyScreen` / `ResultsScreen` (`#btn-leave`) | `LobbyController` / `ResultsController` | Surt de la sala i neteja sessió | `DELETE /api/participants/:id` (tolera `409`/`404`) + tanca WS |
-| `QuestionScreen` (`#question-text`, `#answer-slider`) | `QuestionController` | Inicialitza enunciat, rang `minimo..maximo` i valor | Rep `ROUND_STARTED` |
+| `LobbyScreen` / `ResultsScreen` (`#btn-leave`) | `LobbyController` / `ResultsController` | Surt de la sala i neteja sessió | `DELETE /api/participants/:id` amb `x-rejoin-token` (tolera `409`/`404`) + tanca WS |
+| `QuestionScreen` (`#question-text`, `#answer-slider`) | `QuestionController` | Inicialitza enunciat, rang `minimo..maximo` i valor | Rep `ROUND_STARTED` (o el snapshot de `joined`) |
 | `QuestionScreen` (`#btn-answer`) | `QuestionController` | Envia estimació i bloqueja repetició | Envia `SUBMIT_ANSWER` (`valor_estimat`) → rep `ANSWER_RECEIVED` |
+| `QuestionScreen` (`#btn-close-round`) | `QuestionController` / `GameManager` | Tanca la ronda (només host, ronda activa) | Envia `CLOSE_ROUND` → rep `ROUND_RESULTS` o `ERROR` |
 | `QuestionScreen` (`#vote-progress`) | `QuestionController` | Mostra progrés de respostes en directe | Rep `VOTE_PROGRESS` (`answered`, `total`) |
 | `ResultsScreen` (`#correct-answer`, `#results-list`, `#leaderboard`) | `ResultsController` | Mostra resposta correcta, detall i rànquing | Rep `ROUND_RESULTS` (passa automàticament a següent ronda amb `ROUND_STARTED`) |
 | `ResultsScreen` (`#finished-title`, `#leaderboard`) | `ResultsController` | Mostra classificació final de la partida | Rep `GAME_FINISH` |

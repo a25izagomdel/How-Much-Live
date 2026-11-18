@@ -32,6 +32,12 @@ namespace HowMuch.Managers
         public int Punts { get; private set; }
         public string CodiPartida { get; private set; } = string.Empty;
 
+        /// <summary>
+        /// Estat de la partida segons el servidor (`esperant` | `en curs` | `acabada`).
+        /// Arriba al snapshot de `joined` i el mantenen `ROUND_STARTED` i `GAME_FINISH`.
+        /// </summary>
+        public string EstatPartida { get; private set; } = string.Empty;
+
         /// <summary>Categoria triada en crear la sala (per reutilitzar-la a NEW_GAME).</summary>
         public int IdCategoria { get; private set; } = 8;
 
@@ -119,7 +125,30 @@ namespace HowMuch.Managers
             Role = payload.Role ?? string.Empty;
             Punts = payload.Punts;
             Listo = payload.Listo;
-            Nom = string.IsNullOrWhiteSpace(nom) ? Nom : nom.Trim();
+
+            // El servidor envia el nom al `joined`; el local és el fallback.
+            Nom = !string.IsNullOrWhiteSpace(payload.Nom)
+                ? payload.Nom.Trim()
+                : (string.IsNullOrWhiteSpace(nom) ? Nom : nom.Trim());
+
+            // Snapshot complet: després d'un F5/reconnexió s'ha de tornar a la
+            // pantalla on era el jugador, no sempre al lobby.
+            EstatPartida = payload.Estat ?? string.Empty;
+            Ronda = payload.Ronda;
+            NumRondesPartida = payload.NumRondas > 0 ? payload.NumRondas : NumRondesPartida;
+            PreguntaActual = payload.Pregunta;
+            ResultatsRonda = payload.Resultats;
+
+            _classificacioFinal.Clear();
+            if (payload.ClassificacioFinal != null) _classificacioFinal.AddRange(payload.ClassificacioFinal);
+            PartidaFinalitzada = EstatPartida == "acabada" || _classificacioFinal.Count > 0;
+
+            // `jaHaRespost` bloqueja un segon SUBMIT_ANSWER si ja hem votat a
+            // la ronda oberta abans de perdre la connexió.
+            RespostaEnviada = payload.JaHaRespost;
+            RespostaPendent = false;
+            ValorEnviament = null;
+            Progres = new VoteProgressPayload(); // ROOM_STATE arriba just després amb answered/count.
 
             Notificar();
         }
@@ -133,13 +162,29 @@ namespace HowMuch.Managers
             _jugadors.Clear();
             if (payload.Jugadors != null) _jugadors.AddRange(payload.Jugadors);
 
-            PlayerDto jo = _jugadors.FirstOrDefault(j => j.PlayerId == PlayerId);
+            // `answered` (ROOM_STATE) té el mateix significat que `VOTE_PROGRESS.answered`.
+            Progres = new VoteProgressPayload
+            {
+                Answered = Math.Max(0, payload.Answered),
+                Total = Math.Max(0, payload.Count),
+            };
+
+            PlayerDto jo = _jugadors.FirstOrDefault(j => j.PlayerId == PlayerId)
+                ?? _jugadors.FirstOrDefault(j => IdParticipant.HasValue && j.IdParticipant == IdParticipant.Value);
             if (jo != null)
             {
                 Listo = jo.Listo;
                 Punts = jo.Punts;
                 Role = jo.Role;
                 IdParticipant = jo.IdParticipant;
+
+                // `haRespost` només pot bloquejar: un ROOM_STATE posterior amb
+                // false no ha de desbloquejar una resposta ja enviada/confirmada.
+                if (jo.HaRespost)
+                {
+                    RespostaEnviada = true;
+                    RespostaPendent = false;
+                }
             }
 
             Notificar();
@@ -152,6 +197,8 @@ namespace HowMuch.Managers
             PreguntaActual = payload.Question;
             Ronda = payload.NombreRonda;
             NumRondesPartida = payload.NumRondas;
+            EstatPartida = "en curs";
+            PartidaFinalitzada = false;
 
             ResultatsRonda = null;
             Progres = new VoteProgressPayload();
@@ -218,6 +265,7 @@ namespace HowMuch.Managers
             if (payload == null) return;
 
             PartidaFinalitzada = true;
+            EstatPartida = "acabada";
             _classificacioFinal.Clear();
             if (payload.Classificacio != null) _classificacioFinal.AddRange(payload.Classificacio);
 
@@ -253,6 +301,7 @@ namespace HowMuch.Managers
             Progres = new VoteProgressPayload();
             ResultatsRonda = null;
             PartidaFinalitzada = false;
+            EstatPartida = string.Empty;
             RespostaPendent = false;
             RespostaEnviada = false;
             ValorEnviament = null;
@@ -288,6 +337,7 @@ namespace HowMuch.Managers
             Progres = new VoteProgressPayload();
             ResultatsRonda = null;
             PartidaFinalitzada = false;
+            EstatPartida = string.Empty;
             RespostaPendent = false;
             RespostaEnviada = false;
             ValorEnviament = null;
