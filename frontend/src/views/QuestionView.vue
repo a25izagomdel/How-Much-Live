@@ -106,7 +106,10 @@ const respondre = () => {
       </aside>
 
       <!-- Targeta central de la pregunta -->
-      <div class="targeta-pregunta">
+      <div
+        :key="game.partida.ronda"
+        class="targeta-pregunta question-card question-card--enter"
+      >
         <!-- 1. A DALT: El text de la pregunta -->
         <h2 class="text-pregunta">
           {{ game.preguntaActual?.enunciat }}
