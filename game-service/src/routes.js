@@ -11,6 +11,7 @@ const partidaRoutes = require("./routes/partida.routes.js");
 const rondaRoutes = require("./routes/ronda.routes.js");
 const participantRoutes = require("./routes/participant.routes.js");
 const respostaRoutes = require("./routes/resposta.routes.js");
+const imageRoutes = require("./routes/image.routes.js");
 const PartidaService = require("./services/partida.service.js");
 const RondaRepository = require("./repositories/ronda.repository.js");
 const { consulta } = require("./utils/pool.js");
@@ -113,6 +114,10 @@ async function crearPartida(body = {}, sala) {
     minimo: p.minimo,
     maximo: p.maximo,
     resposta_correcta: p.resposta_correcta,
+    nom_categoria: p.nom_categoria ?? null,
+    imagen_url: p.imagen_url ?? null,
+    imagen_keyword: p.imagen_keyword ?? null,
+    imagen_alt: p.imagen_alt ?? null,
   }));
 
   const resposta = PartidaResponseDTO(partida);
@@ -127,6 +132,7 @@ function createRouter(rooms) {
   router.use("/rondes", rondaRoutes);
   router.use("/participants", participantRoutes);
   router.use("/respostes", respostaRoutes);
+  router.use("/images", imageRoutes);
 
   router.get("/health", (req, res) => {
     res.json({ ok: true, rooms: rooms.size });

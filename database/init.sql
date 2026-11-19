@@ -97,6 +97,9 @@ CREATE TABLE IF NOT EXISTS PREGUNTA (
     minimo BIGINT,
     maximo BIGINT,
     id_categoria INT NOT NULL,
+    imagen_url VARCHAR(500) NULL,
+    imagen_keyword VARCHAR(150) NULL,
+    imagen_alt VARCHAR(255) NULL,
 
     FOREIGN KEY (id_categoria)
         REFERENCES CATEGORIA(id_categoria)
@@ -164,26 +167,26 @@ INSERT IGNORE INTO CATEGORIA (id_categoria, nom_categoria) VALUES
 -- ============================================
 
 INSERT IGNORE INTO PREGUNTA
-    (id_pregunta, enunciat, resposta_correcta, unitat, minimo, maximo, id_categoria)
+    (id_pregunta, enunciat, resposta_correcta, unitat, minimo, maximo, id_categoria, imagen_keyword, imagen_alt)
 VALUES
     -- 1-5: backend/src/data/questions.json
-    (1, 'Quants quilòmetres mesura aproximadament l''equador terrestre?', 40075, 'km', 35000, 45000, 3),
-    (2, 'Quants ossos té aproximadament un ésser humà adult?', 206, 'ossos', 150, 300, 4),
-    (3, 'Quants metres mesura aproximadament l''Everest?', 8849, 'metres', 7000, 10000, 1),
-    (4, 'A quina velocitat aproximada viatja la llum en el buit?', 299792, 'km/s', 200000, 400000, 3),
-    (5, 'En quin any va arribar l''ésser humà a la Lluna?', 1969, 'any', 1900, 2025, 2),
+    (1, 'Quants quilòmetres mesura aproximadament l''equador terrestre?', 40075, 'km', 35000, 45000, 3, 'earth space equator', 'Planeta Terra vist des de l''espai'),
+    (2, 'Quants ossos té aproximadament un ésser humà adult?', 206, 'ossos', 150, 300, 4, 'human skeleton anatomy', 'Anatomia de l''esquelet humà'),
+    (3, 'Quants metres mesura aproximadament l''Everest?', 8849, 'metres', 7000, 10000, 1, 'mount everest himalaya', 'Muntanya Everest'),
+    (4, 'A quina velocitat aproximada viatja la llum en el buit?', 299792, 'km/s', 200000, 400000, 3, 'speed of light laser space', 'Feix de llum a l''espai'),
+    (5, 'En quin any va arribar l''ésser humà a la Lluna?', 1969, 'any', 1900, 2025, 2, 'moon astronaut space landing', 'Arribada a la Lluna'),
 
     -- 6-15: preguntes addicionals d'exemple
-    (6, 'Quants països formen part de la Unió Europea?', 27, 'països', 20, 40, 1),
-    (7, 'En quin any va caure el Mur de Berlín?', 1989, 'any', 1900, 2000, 2),
-    (8, 'Quants litres de sang té aproximadament un adult?', 5, 'litres', 3, 8, 3),
-    (9, 'Quantes potes té una aranya?', 8, 'potes', 4, 12, 4),
-    (10, 'Quants jugadors té un equip de futbol al camp?', 11, 'jugadors', 5, 15, 6),
-    (11, 'En quin any va pintar Picasso el Guernica?', 1937, 'any', 1900, 2000, 7),
-    (12, 'Quina és la superfície aproximada d''Austràlia en km²?', 7692024, 'km²', 5000000, 10000000, 1),
-    (13, 'Quants dies tarda la Terra a fer una òrbita completa al Sol?', 365, 'dies', 300, 400, 3),
-    (14, 'Quants llibres té la saga Harry Potter?', 7, 'llibres', 1, 10, 5),
-    (15, 'En quin any va començar la Primera Guerra Mundial?', 1914, 'any', 1900, 1920, 2);
+    (6, 'Quants països formen part de la Unió Europea?', 27, 'països', 20, 40, 1, 'european union flag brussels', 'Bandera de la Unió Europea'),
+    (7, 'En quin any va caure el Mur de Berlín?', 1989, 'any', 1900, 2000, 2, 'berlin wall germany history', 'Mur de Berlín'),
+    (8, 'Quants litres de sang té aproximadament un adult?', 5, 'litres', 3, 8, 3, 'blood cells medical science', 'Ciència mèdica i sang'),
+    (9, 'Quantes potes té una aranya?', 8, 'potes', 4, 12, 4, 'spider web nature macro', 'Aranya a la natura'),
+    (10, 'Quants jugadors té un equip de futbol al camp?', 11, 'jugadors', 5, 15, 6, 'football soccer stadium', 'Partit de futbol'),
+    (11, 'En quin any va pintar Picasso el Guernica?', 1937, 'any', 1900, 2000, 7, 'painting art museum canvas', 'Art i pintura en museu'),
+    (12, 'Quina és la superfície aproximada d''Austràlia en km²?', 7692024, 'km²', 5000000, 10000000, 1, 'australia landscape outback', 'Paisatge d''Austràlia'),
+    (13, 'Quants dies tarda la Terra a fer una òrbita completa al Sol?', 365, 'dies', 300, 400, 3, 'earth sun solar system orbit', 'La Terra orbitant el Sol'),
+    (14, 'Quants llibres té la saga Harry Potter?', 7, 'llibres', 1, 10, 5, 'old magic books library', 'Llibres antics en una biblioteca'),
+    (15, 'En quin any va començar la Primera Guerra Mundial?', 1914, 'any', 1900, 1920, 2, 'vintage history museum', 'Història del segle XX');
 
 -- ============================================
 -- COMPROVACIÓ

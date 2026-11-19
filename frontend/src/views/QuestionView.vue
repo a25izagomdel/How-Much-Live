@@ -97,124 +97,138 @@ const tancarRonda = () => {
       {{ game.partida.codi_partida || 'XXXX' }}
     </div>
 
-    <!-- Título y contador de rondas -->
-    <div class="contenidor-titol">
+    <div class="app-bubble app-bubble--question">
+      <div class="bubble-content">
+        <!-- Título y contador de rondas -->
+        <div class="bubble-header">
+          <div class="contenidor-titol">
 
-      <h1 class="titol">HOW MUCH LIVE</h1>
+            <h1 class="titol">HOW MUCH LIVE</h1>
 
-      <div v-if="game.partida.ronda > 0" class="contador-ronda">
-        RONDA {{ game.partida.ronda }} / {{ game.partida.num_rondas }}
-      </div>
+            <div v-if="game.partida.ronda > 0" class="contador-ronda">
+              RONDA {{ game.partida.ronda }} / {{ game.partida.num_rondas }}
+            </div>
 
-    </div>
-
-    <!-- Contenedor principal: panel de participantes a la izquierda + pregunta centrada -->
-    <div class="question-layout">
-      <!-- Panel lateral izquierdo de participantes -->
-      <aside class="participants-panel">
-        <h2 class="participants-panel__title">Participantes</h2>
-
-        <div v-if="game.jugadores.length" class="participants-table">
-          <div
-            v-for="p in game.jugadores"
-            :key="p.playerId"
-            class="participants-table__row"
-            :class="{ 'participants-table__row--answered': p.haRespost }"
-          >
-            <span class="participants-table__name">{{ p.nom }}</span>
-            <span
-              class="response-indicator"
-              :class="p.haRespost ? 'response-indicator--answered' : 'response-indicator--pending'"
-            ></span>
           </div>
         </div>
 
-        <p v-else class="participants-panel__empty">
-          No hi ha participants
-        </p>
-      </aside>
+        <div class="bubble-body">
+          <!-- Contenedor principal: panel de participantes a la izquierda + pregunta centrada -->
+          <div class="question-layout">
+            <!-- Panel lateral izquierdo de participantes -->
+            <aside class="participants-panel">
+              <h2 class="participants-panel__title">Participantes</h2>
 
-      <!-- Targeta central de la pregunta -->
-      <div
-        :key="game.partida.ronda"
-        class="targeta-pregunta question-card question-card--enter"
-      >
-        <!-- 1. A DALT: El text de la pregunta -->
-        <h2 class="text-pregunta">
-          {{ game.preguntaActual?.enunciat }}
-        </h2>
+              <div v-if="game.jugadores.length" class="participants-table">
+                <div
+                  v-for="p in game.jugadores"
+                  :key="p.playerId"
+                  class="participants-table__row"
+                  :class="{ 'participants-table__row--answered': p.haRespost }"
+                >
+                  <span class="participants-table__name">{{ p.nom }}</span>
+                  <span
+                    class="response-indicator"
+                    :class="p.haRespost ? 'response-indicator--answered' : 'response-indicator--pending'"
+                  ></span>
+                </div>
+              </div>
 
-        <TimerBar
-          class="temporitzador-pregunta"
-          etiqueta="Temps per respondre"
-          :temporitzador="game.partida.estat_connexio ? game.temporitzadorVot : null"
-        />
+              <p v-else class="participants-panel__empty">
+                No hi ha participants
+              </p>
+            </aside>
 
-        <!-- Errors del servidor (NOT_HOST, MIN_MAX, ALREADY_ANSWERED, ...). -->
-        <v-alert
-          v-if="errorVisible && game.error"
-          type="error"
-          variant="tonal"
-          density="compact"
-          class="alerta-question"
-          role="alert"
-        >{{ game.error }}</v-alert>
+            <!-- Targeta central de la pregunta -->
+            <div
+              :key="game.partida.ronda"
+              class="targeta-pregunta question-card question-card--enter"
+            >
+              <div class="question-content">
+                <!-- 1. A DALT: El text de la pregunta -->
+                <h2 class="text-pregunta question-card__text">
+                  {{ game.preguntaActual?.enunciat }}
+                </h2>
 
-        <!-- 2. AL MIG: Imatge relacionada -->
-        <div class="contenidor-imatge">
-          <img
-            v-if="game.preguntaActual?.imatge"
-            :src="game.preguntaActual.imatge"
-            alt="Imatge de la pregunta"
-            class="imatge-pregunta"
-          />
-        </div>
+                <!-- 2. AL MIG: Imatge relacionada (s'oculta si no hi ha fotografia) -->
+                <div
+                  v-if="game.preguntaActual?.imagen_url || game.preguntaActual?.imatge"
+                  class="contenidor-imatge question-image question-card__image"
+                >
+                  <img
+                    :src="game.preguntaActual.imagen_url || game.preguntaActual.imatge"
+                    :alt="game.preguntaActual.imagen_alt || game.preguntaActual.enunciat || 'Imatge de la pregunta'"
+                    class="imatge-pregunta question-image__img"
+                    @error="(e) => { if (e.target.parentElement) e.target.parentElement.style.display = 'none' }"
+                  />
+                </div>
+              </div>
 
-        <!-- 3. Slider de respuesta -->
-        <div class="zona-resposta">
-          <!-- Respuesta actual arriba -->
-          <strong class="valor-respuesta">
-            {{ respuesta }} {{ game.preguntaActual?.unitat }}
-          </strong>
+              <!-- Compte enrere i errors del servidor, sota l'enunciat -->
+              <TimerBar
+                class="temporitzador-pregunta"
+                etiqueta="Temps per respondre"
+                :temporitzador="game.partida.estat_connexio ? game.temporitzadorVot : null"
+              />
 
-          <!-- Mínimo, barra y máximo -->
-          <div class="contenidor-slider">
-            <span class="valor-minim">
-              {{ game.preguntaActual?.minimo }} {{ game.preguntaActual?.unitat }}
-            </span>
+              <!-- Errors del servidor (NOT_HOST, MIN_MAX, ALREADY_ANSWERED, ...). -->
+              <v-alert
+                v-if="errorVisible && game.error"
+                type="error"
+                variant="tonal"
+                density="compact"
+                class="alerta-question"
+                role="alert"
+              >{{ game.error }}</v-alert>
 
-            <input
-              v-model.number="respuesta"
-              type="range"
-              :min="game.preguntaActual?.minimo ?? 0"
-              :max="game.preguntaActual?.maximo ?? 100"
-              step="1"
-              class="slider-resposta"
-              :disabled="respuestaEnviada"
-            />
+              <!-- 3. Slider de respuesta -->
+              <div class="zona-resposta">
+                <!-- Respuesta actual arriba -->
+                <strong class="valor-respuesta">
+                  {{ respuesta }} {{ game.preguntaActual?.unitat }}
+                </strong>
 
-            <span class="valor-maxim">
-              {{ game.preguntaActual?.maximo }} {{ game.preguntaActual?.unitat }}
-            </span>
+                <!-- Mínimo, barra y máximo -->
+                <div class="contenidor-slider">
+                  <span class="valor-minim">
+                    {{ game.preguntaActual?.minimo }} {{ game.preguntaActual?.unitat }}
+                  </span>
+
+                  <input
+                    v-model.number="respuesta"
+                    type="range"
+                    :min="game.preguntaActual?.minimo ?? 0"
+                    :max="game.preguntaActual?.maximo ?? 100"
+                    step="1"
+                    class="slider-resposta"
+                    :disabled="respuestaEnviada"
+                  />
+
+                  <span class="valor-maxim">
+                    {{ game.preguntaActual?.maximo }} {{ game.preguntaActual?.unitat }}
+                  </span>
+                </div>
+
+                <button
+                  class="boto-respondre"
+                  :class="{ 'boto-respondre--sent': respuestaEnviada }"
+                  :disabled="respuestaEnviada"
+                  @click="respondre"
+                >
+                  {{ respuestaEnviada ? 'Respuesta enviada' : 'Respondre' }}
+                </button>
+
+                <button
+                  v-if="game.partida.role === 'host'"
+                  class="boto-tancar-ronda"
+                  :disabled="!potTancarRonda"
+                  @click="tancarRonda"
+                >
+                  Tancar ronda
+                </button>
+              </div>
+            </div>
           </div>
-
-          <button
-            class="boto-respondre"
-            :class="{ 'boto-respondre--sent': respuestaEnviada }"
-            :disabled="respuestaEnviada"
-            @click="respondre"
-          >
-            {{ respuestaEnviada ? 'Respuesta enviada' : 'Respondre' }}
-          </button>
-
-          <button
-            v-if="game.partida.role === 'host'"
-            class="boto-tancar-ronda"
-            :disabled="!potTancarRonda"
-            @click="tancarRonda"
-          >
-            Tancar ronda
-          </button>
         </div>
       </div>
     </div>
@@ -225,26 +239,26 @@ const tancarRonda = () => {
 /* Distribución general: panel de participantes + tarjeta principal */
 .question-layout {
   width: 100%;
-  max-width: 960px;
+  max-width: 760px;
   display: flex;
   align-items: flex-start;
   justify-content: center;
-  gap: var(--space-5);
+  gap: var(--space-4);
 }
 
 /* Panel lateral izquierdo */
 .participants-panel {
-  width: 265px;
+  width: 215px;
   flex-shrink: 0;
   background-color: var(--color-surface);
   color: var(--color-text-dark);
   border: 1.5px solid var(--color-border);
   border-radius: var(--radius-md);
-  padding: var(--space-4);
+  padding: var(--space-3);
   box-shadow: var(--shadow-md);
   display: flex;
   flex-direction: column;
-  gap: var(--space-3);
+  gap: var(--space-2);
 }
 
 .participants-panel__title {

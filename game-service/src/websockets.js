@@ -11,7 +11,9 @@ const PartidaService = require("./services/partida.service.js");
 const ParticipantService = require("./services/participant.service.js");
 const RondaService = require("./services/ronda.service.js");
 const RespostaService = require("./services/resposta.service.js");
+const RondaRepository = require("./repositories/ronda.repository.js");
 const RespostaRepository = require("./repositories/resposta.repository.js");
+const { UnsplashService } = require("./services/unsplash.service.js");
 
 const MISSATGE_ERROR_GENERIC = "Error intern del servidor";
 
@@ -84,7 +86,9 @@ function connect(server, rooms) {
   const participantService = new ParticipantService();
   const rondaService = new RondaService();
   const respostaService = new RespostaService();
+  const rondaRepository = new RondaRepository();
   const respostaRepository = new RespostaRepository();
+  const unsplashService = new UnsplashService();
 
   let contador = 0;
 
@@ -410,6 +414,8 @@ function connect(server, rooms) {
             minimo: rondaActual.minimo,
             maximo: rondaActual.maximo,
             unitat: rondaActual.unitat,
+            imagen_url: rondaActual.imagen_url ?? null,
+            imagen_alt: rondaActual.imagen_alt ?? null,
           }
         : null;
 
@@ -639,8 +645,33 @@ function connect(server, rooms) {
       console.error("[DB] no s'ha pogut obrir la ronda:", e.message);
     }
 
-    // El deadline s'ha de fixar abans d'avisar: així `ROUND_STARTED` ja
-    // porta el termini que després farà servir el timer del servidor.
+    // La imatge és best-effort: un error d'Unsplash o de BD no pot deixar la
+    // ronda sense timeout (seria el bloqueig que CORREGEIX aquesta branca).
+    if (!p.imagen_url) {
+      try {
+        const imatge = await unsplashService.resoldreImatgePregunta(
+          p,
+          rondaRepository
+        );
+        p.imagen_url = imatge.imagen_url ?? null;
+        p.imagen_alt = imatge.imagen_alt ?? null;
+      } catch (e) {
+        console.warn("[WS] imatge no resolta:", e.message);
+        p.imagen_url = null;
+        p.imagen_alt = null;
+      }
+    }
+
+    // Durant l'await (fins a 4 s) la sala pot haver-se buidat o tancat.
+    // No tornem a programar un timer sobre una sala que ja no existeix.
+    if (
+      sala.estat !== "en curs" ||
+      !rooms.has(sala.codi_partida) ||
+      sala.jugadors.size === 0
+    ) return;
+
+    // El deadline es fixa DESPRÉS de l'await i just abans d'avisar: així
+    // `ROUND_STARTED` porta el termini complet i coincideix amb el timer.
     programarTancamentVot(sala, true);
 
     avisar(sala, {
@@ -654,6 +685,8 @@ function connect(server, rooms) {
           minimo: p.minimo,
           maximo: p.maximo,
           unitat: p.unitat,
+          imagen_url: p.imagen_url ?? null,
+          imagen_alt: p.imagen_alt ?? null,
         },
         ...dadesVot(sala),
       },
