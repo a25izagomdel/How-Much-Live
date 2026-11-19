@@ -152,7 +152,7 @@ function connect(server, rooms) {
         nom: j.nom,
         punts: j.punts,
       }));
-
+    }
   wss.on("connection", (ws) => {
     ws.jugador = null;
     ws.sala = null;
@@ -850,16 +850,16 @@ function connect(server, rooms) {
         sala.deadlineResultats = null;
         rooms.delete(sala.codi_partida);
 
-      if (sala.estat !== "acabada" && sala.id_partida) {
-        try {
-          await partidaService.actualitzarEstat(sala.id_partida, "acabada");
-        } catch (e) {
-          console.error("[DB] no s'ha pogut tancar la partida:", e.message);
+        if (!jaAcabada && sala.id_partida) {
+          try {
+            await partidaService.actualitzarEstat(sala.id_partida, "acabada");
+          } catch (e) {
+            console.error("[DB] no s'ha pogut tancar la partida:", e.message);
+          }
         }
-      }
 
-      return console.log(`[${sala.codi_partida}] sala eliminada (buida)`);
-    }
+        return console.log(`[${sala.codi_partida}] sala eliminada (buida)`);
+      });
 
     if (sala.estat === "en curs" && !sala.rondaTancada) {
       avisar(sala, {
