@@ -152,7 +152,7 @@ function connect(server, rooms) {
         nom: j.nom,
         punts: j.punts,
       }));
-    }
+
   wss.on("connection", (ws) => {
     ws.jugador = null;
     ws.sala = null;
@@ -860,7 +860,8 @@ function connect(server, rooms) {
 
         return console.log(`[${sala.codi_partida}] sala eliminada (buida)`);
       });
-
+    }
+    
     if (sala.estat === "en curs" && !sala.rondaTancada) {
       avisar(sala, {
         type: "VOTE_PROGRESS",
