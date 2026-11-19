@@ -56,11 +56,6 @@ jobs:
           printf '%s\n' "$SSH_KNOWN_HOSTS" > ~/.ssh/known_hosts
           chmod 600 ~/.ssh/known_hosts
 
-<<<<<<< HEAD
-          # scripts/db-compat.sh aplica la migració idempotent de
-          # PARTICIPANTS.rejoin_token (columna, backfill i índex únic) abans de
-          # reconstruir el stack, perquè el codi nou sempre desa el token.
-=======
           # Unity és un client d'escriptori (Unity/My project), no part del
           # stack que corre al servidor. El projecte es versiona, però el
           # working tree de producció no ha de contenir-lo: sparse-checkout

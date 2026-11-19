@@ -23,28 +23,16 @@ Assets/UI/
 │   ├── main.uss               @import de la resta
 │   ├── theme.uss              variables de color, fons i títol
 │   ├── components.uss         botons, camps, targetes, avatar, llistes
-<<<<<<< HEAD
-│   ├── screens.uss            maquetació de cada pantalla
-│   ├── status.uss             xip de connexió i avisos
+│   ├── screens.uss            maquetació de cada pantalla (columna vertical)
+│   ├── status.uss             capçalera/peu segurs, xip de connexió i toast
 │   ├── responsive.uss         maquetació vertical única
 │   └── scroll.uss             ScrollView compartit per les 4 pantalles
-=======
-│   ├── screens.uss            maquetació de cada pantalla (columna vertical)
-│   └── status.uss             capçalera/peu segurs, xip de connexió i toast
->>>>>>> b98fd7f (feat(unity): adapta la interfície a mòbil vertical)
 └── Textures/
     └── bg-gradient.png        fons radial (#18283a → #0d1622)
 ```
 
 ## 1. Posar-ho en marxa (5 minuts)
 
-<<<<<<< HEAD
-1. **Panel Settings**: `Assets > Create > UI Toolkit > Panel Settings Asset`
-   (deixa'l a `Assets/UI/`, per exemple `UIPanelSettings`). Al inspector posa
-   *Theme Style Sheet* = `UnityDefaultRuntimeTheme`, *Scale Mode* = `Scale With Screen Size`,
-   *Reference Resolution* = `1200 x 800`, *Match* = `0` (amplada). Són els valors
-   de `Assets/UI/New Panel Settings.asset`, l'assignat a l'escena.
-=======
 1. **Panel Settings**: el projecte ja inclou `Assets/UI/New Panel Settings.asset`,
    assignat a `GameApp` a `SampleScene.unity`. Està configurat amb *Scale Mode* =
    `Scale With Screen Size`, *Reference Resolution* = `1080 x 1920` (retrat) i
@@ -55,7 +43,6 @@ Assets/UI/
    rotació automàtica landscape i portrait invertit desactivades. Android manté
    `androidRenderOutsideSafeArea: 1`; els marges de notch i barres del sistema
    els aplica `ScreenManager` a partir de `Screen.safeArea`.
->>>>>>> b98fd7f (feat(unity): adapta la interfície a mòbil vertical)
 2. **Escena**: obre `Assets/Scenes/SampleScene.unity`, crea un GameObject buit
    (`GameObject > UI Toolkit > UI Document`), i al component **UI Document** assigna
    *Panel Settings* i *Source Asset* = la pantalla que vulguis (`Screens/AccessScreen.uxml`).
@@ -146,13 +133,13 @@ Per defecte s'usa la font d'UI Toolkit (Inter). Per la serif del disseny:
    Si en canvi crees un *Font Asset* (súper útil per compartir), apunta-hi
    `-unity-font-definition: url("../Fonts/Georgia SDF.asset")`.
 
-<<<<<<< HEAD
 ## 5. Escalat i maquetació vertical
 
-El `New Panel Settings.asset` fa servir *Scale With Screen Size* amb referència `1200 x 800` i
-*Match = 0* (amplada): el llenç virtual té sempre 1200 px d'amplada i l'alçada creix en pantalles
-verticals. No hi ha detecció de pantalla ni classes dinàmiques: **la maquetació és vertical a
-qualsevol mida** (`Styles/responsive.uss`, importat des de `main.uss`):
+El client és un **client de mòbil en orientació vertical**. El `New Panel Settings.asset` fa servir
+*Scale With Screen Size* amb resolució de referència `1080 x 1920` (retrat) i *Match* `0.5`, de
+manera que el mateix UXML s'adapta a terminals estrets i alts amb diferent densitat. No hi ha
+detecció de pantalla ni classes dinàmiques: **la maquetació és vertical a qualsevol mida**
+(`Styles/responsive.uss`, importat des de `main.uss`):
 
 - el contingut comença a dalt (`justify-content: flex-start`) i el codi de sala entra al flux,
   centrat, en lloc de ser absolut (així no se superposa al títol);
@@ -162,7 +149,11 @@ qualsevol mida** (`Styles/responsive.uss`, importat des de `main.uss`):
 - al lobby la targeta de jugador és una columna: avatar/nom/HOST a la primera fila i el *toggle*
   LISTO a la segona, perquè ni el text ni l'interruptor surtin del recuadre;
 - a la pregunta el títol i el comptador s'apilen i el slider passa a columna amb el polsador de 28 px;
-- a resultats s'aprofita l'amplada per a la resposta correcta i la classificació.
+- a resultats s'aprofita l'amplada per a la resposta correcta i la classificació;
+- `ScreenManager` llegeix `Screen.safeArea` i aplica el marge a l'arrel, al xip de connexió i al
+  toast, per evitar notch, càmera i barres del sistema.
+- Els fulls USS es carreguen en ordre: `theme.uss` → `components.uss` → `screens.uss` →
+  `status.uss` → `scroll.uss` → `responsive.uss` (importats des de `main.uss`).
 
 **Desplaçament**: les quatre pantalles tenen el contingut dins d'un `ScrollView` vertical
 (`Styles/scroll.uss`) amb un contenidor interior `.screen-content`. Les dues barres s'amaguen al
@@ -175,37 +166,7 @@ els camps (per exemple el formulari de crear sala), es pot baixar amb roda o dit
 recurrent; no cal canviar cap controlador ni cap id.
 
 No cal cap ajust a l'Inspector ni girar el dispositiu: la mateixa maquetació serveix per a mòbil,
-tauleta i escriptori. `ScreenManager.cs` no s'ha modificat.
-=======
-## 5. Escalat i composició mòbil
-
-El client és un **client de mòbil en orientació vertical**. El `Panel Settings` opera amb
-*Scale With Screen Size*, resolució de referència `1080 x 1920` i *Match* `0.5`, de manera que
-el mateix UXML s'adapta a terminals estrets i alts amb diferent densitat. Les pantalles s'han
-recomposat en una sola columna alineada a dalt: no hi ha panells laterals ni files que s'hagi
-de llegir de costat.
-
-- Els botons i camps tenen una alçada mínima de `48 px` (`--touch-min`) i el dragger del
-  slider fa `36 x 36 px` amb un tracker més gruixut, per poder-los prémer amb el dit.
-- Les files horizontals del disseny d'escriptori s'han apilat: botons d'accés, accions del
-  lobby, capçalera de la pregunta, extrem/slider/extrem, accions de resultats i targetes
-  compactes de jugador/classificació.
-- Els `max-width` antics de 420/540/740 px s'han substituït per contenidors que ocupen tot
-  l'amplari disponible (`max-width: none` a lobbies, pregunta i classificació) amb un límit
-  de 360–520 px només als grups de botons i formularis.
-- `AccessScreen` posa el formulari dins d'un `ScrollView` perquè el camp actiu i els botons
-  segueixin accessibles quan apareix el teclat virtual. `LobbyScreen` i `ResultsScreen` fan
-  scroll només de la llista de jugadors i dels resultats/classificació; les accions queden
-  fixes a sota. `QuestionScreen` fa scroll de l'enunciat i la imatge, mentre que el slider i
-  `RESPONDRE` queden fora del `ScrollView`.
-- `ScreenManager` llegeix `Screen.safeArea`, converteix els píxels a unitats del panell amb
-  la raó entre `Screen.width/height` i `rootVisualElement.layout`, i aplica el marge a
-  l'arrel, a la capçalera del xip de connexió i al peu del toast. Això evita notch, càmera,
-  barra d'estat i gestos inferiors sense necessitat de canviar `androidRenderOutsideSafeArea`.
-- Els fulls USS s'han de carregar en ordre: `theme.uss` → `components.uss` → `screens.uss` →
-  `status.uss`. A més, `ScreenManager` els enllaça a l'arrel del `UIDocument` perquè el xip i
-  el toast, que són elements C#, rebin els mateixos estils que els UXML.
->>>>>>> b98fd7f (feat(unity): adapta la interfície a mòbil vertical)
+tauleta i escriptori. `ScreenManager.cs` no s'ha modificat en aquesta maquetació.
 
 ## 6. Detalls de fidelitat
 

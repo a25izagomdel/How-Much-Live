@@ -15,11 +15,7 @@
 <ui:UXML xmlns:ui="UnityEngine.UIElements" editor-extension-mode="False">
     <ui:Style src="../Styles/main.uss" />
     <ui:VisualElement name="access-screen" class="screen">
-<<<<<<< HEAD
-        <ui:ScrollView class="screen-scroll" mode="Vertical" horizontal-scroller-visibility="Hidden" vertical-scroller-visibility="Hidden" touch-scroll-type="Clamped" scroll-deceleration-rate="0.3" mouse-wheel-scroll-size="60" vertical-page-size="300">
-=======
-        <ui:ScrollView class="screen-scroll access-scroll">
->>>>>>> b98fd7f (feat(unity): adapta la interfície a mòbil vertical)
+        <ui:ScrollView class="screen-scroll access-scroll" mode="Vertical" horizontal-scroller-visibility="Hidden" vertical-scroller-visibility="Hidden" touch-scroll-type="Clamped" scroll-deceleration-rate="0.3" mouse-wheel-scroll-size="60" vertical-page-size="300">
             <ui:VisualElement class="screen-content">
                 <ui:Label name="app-title" text="HOW MUCH LIVE" class="title" />
 

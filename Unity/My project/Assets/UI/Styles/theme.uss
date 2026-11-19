@@ -56,14 +56,11 @@
 .screen {
     flex-grow: 1;
     height: 100%;
-<<<<<<< HEAD
-=======
     flex-direction: column;
     align-items: center;
     justify-content: flex-start;
     padding: 10px 16px 18px;
     overflow: hidden;
->>>>>>> b98fd7f (feat(unity): adapta la interfície a mòbil vertical)
 
     /* El fons i l'alineació del contingut viuen a scroll.uss: el `.screen`
        només és el marc on s'hi munta l'ScrollView. */
@@ -134,21 +131,14 @@
     margin-bottom: 8px;
 }
 
-<<<<<<< HEAD
-/* Xip del codi de sala: va al flux, centrat, per sobreposar-se al títol. */
+/* Xip del codi de sala: dins del flux, centrat, sense sobreposar-se al títol. */
 .room-code {
     position: relative;
     top: 0;
     left: 0;
     align-self: center;
-    padding: 6px 18px;
-=======
-/* Xip del codi de sala: dins del flux de la pantalla, sota la zona segura. */
-.room-code {
-    align-self: flex-start;
     min-height: 34px;
     padding: 6px 14px;
->>>>>>> b98fd7f (feat(unity): adapta la interfície a mòbil vertical)
     background-color: var(--c-panel);
     color: var(--c-gold);
     border-width: 1.5px;

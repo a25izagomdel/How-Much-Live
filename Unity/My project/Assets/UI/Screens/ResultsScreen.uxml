@@ -31,11 +31,6 @@
                 <ui:Label name="app-title" text="HOW MUCH LIVE" class="title" />
                 <ui:Label name="finished-title" text="PARTIDA FINALITZADA" class="correct-title" style="display: none;" />
 
-<<<<<<< HEAD
-=======
-        <ui:ScrollView class="screen-scroll results-scroll">
-            <ui:VisualElement class="screen-content">
->>>>>>> b98fd7f (feat(unity): adapta la interfície a mòbil vertical)
                 <ui:VisualElement name="result-block" class="correct-block">
                     <ui:Label name="correct-answer" text="RESPOSTA CORRECTA: 101.000 hab." class="correct-title" />
 
@@ -95,22 +90,11 @@
                     <!-- Si no hi ha puntuacions (al Vue: <p class="vacio">) -->
                     <ui:Label name="leaderboard-empty" text="Encara no hi ha puntuacions" class="lb-empty" style="display: none;" />
                 </ui:VisualElement>
-<<<<<<< HEAD
-
                 <ui:VisualElement class="results-actions">
                     <ui:Button name="btn-new-game" text="TORNAR A SALA" class="btn" />
                     <ui:Button name="btn-leave" text="SALIR" class="btn btn--outline" />
                 </ui:VisualElement>
             </ui:VisualElement>
         </ui:ScrollView>
-=======
-            </ui:VisualElement>
-        </ui:ScrollView>
-
-        <ui:VisualElement class="results-actions">
-            <ui:Button name="btn-new-game" text="TORNAR A SALA" class="btn" />
-            <ui:Button name="btn-leave" text="SALIR" class="btn btn--outline" />
-        </ui:VisualElement>
->>>>>>> b98fd7f (feat(unity): adapta la interfície a mòbil vertical)
     </ui:VisualElement>
 </ui:UXML>

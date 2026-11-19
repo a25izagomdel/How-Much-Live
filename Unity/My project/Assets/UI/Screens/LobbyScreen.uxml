@@ -23,7 +23,6 @@
             <ui:VisualElement class="screen-content">
                 <ui:Label name="room-code" text="XXXXX" class="room-code" />
 
-<<<<<<< HEAD
                 <ui:Label name="app-title" text="HOW MUCH LIVE" class="title" />
 
                 <ui:VisualElement class="lobby-content">
@@ -59,42 +58,5 @@
                 </ui:VisualElement>
             </ui:VisualElement>
         </ui:ScrollView>
-=======
-        <ui:ScrollView class="screen-scroll lobby-scroll">
-            <ui:VisualElement class="lobby-content">
-                <ui:Label name="app-title" text="HOW MUCH LIVE" class="title" />
-
-                <ui:VisualElement name="players-list" class="players-list">
-                    <ui:Instance template="PlayerCardHost" name="player-0">
-                        <ui:AttributeOverrides element-name="player-name" text="Anna" />
-                        <ui:AttributeOverrides element-name="avatar-initial" text="A" />
-                        <ui:AttributeOverrides element-name="ready-toggle" value="true" />
-                    </ui:Instance>
-                    <ui:Instance template="PlayerCard" name="player-1">
-                        <ui:AttributeOverrides element-name="player-name" text="Marc" />
-                        <ui:AttributeOverrides element-name="avatar-initial" text="M" />
-                        <ui:AttributeOverrides element-name="ready-toggle" value="true" />
-                    </ui:Instance>
-                    <ui:Instance template="PlayerCard" name="player-2">
-                        <ui:AttributeOverrides element-name="player-name" text="Laia" />
-                        <ui:AttributeOverrides element-name="avatar-initial" text="L" />
-                    </ui:Instance>
-                    <ui:Instance template="PlayerCard" name="player-3">
-                        <ui:AttributeOverrides element-name="player-name" text="Pau" />
-                        <ui:AttributeOverrides element-name="avatar-initial" text="P" />
-                    </ui:Instance>
-                    <ui:Instance template="PlayerCard" name="player-4">
-                        <ui:AttributeOverrides element-name="player-name" text="Júlia" />
-                        <ui:AttributeOverrides element-name="avatar-initial" text="J" />
-                    </ui:Instance>
-                </ui:VisualElement>
-            </ui:VisualElement>
-        </ui:ScrollView>
-
-        <ui:VisualElement class="lobby-actions">
-            <ui:Button name="btn-start" text="INICIAR" class="btn btn--start" />
-            <ui:Button name="btn-leave" text="SALIR" class="btn btn--outline" />
-        </ui:VisualElement>
->>>>>>> b98fd7f (feat(unity): adapta la interfície a mòbil vertical)
     </ui:VisualElement>
 </ui:UXML>
