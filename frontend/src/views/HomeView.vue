@@ -92,82 +92,90 @@ const unirse = async () => {
 
 <template>
   <div class="pantalla-inici">
-    <h1 class="titol">HOW MUCH LIVE</h1>
-
-    <div class="caixa-formulari card card--dark form home-card">
-      <div class="form__field">
-        <label class="etiqueta">Username</label>
-        <input
-          v-model="name"
-          type="text"
-          placeholder="Introdueix el teu username"
-          class="camp-text"
-        />
-      </div>
-
-      <!-- Partida en curs en aquesta pestanya -->
-      <div v-if="potReprendre && !mostrarCrear && !mostrarUnirse" class="form__section">
-        <p class="text-reprendre">Tens una partida en curs.</p>
-        <button class="boto-fosc" @click="reprendre">
-          Tornar a la partida
-        </button>
-      </div>
-
-      <!-- Botons d'Inici -->
-      <div v-if="mostrarCrear" class="form__section">
-        <div class="form__field">
-          <label class="etiqueta">Categoria</label>
-          <select v-model.number="idCategoria" class="camp-select">
-            <option v-for="c in categories" :key="c.id_categoria" :value="c.id_categoria">{{ c.nom_categoria }}</option>
-          </select>
+    <div class="app-bubble app-bubble--intro">
+      <div class="bubble-content">
+        <div class="bubble-header">
+          <h1 class="titol">HOW MUCH LIVE</h1>
         </div>
 
-        <div class="form__field">
-          <label class="etiqueta">Nombre de rondes</label>
-          <select v-model.number="numRondas" class="camp-select">
-            <option v-for="n in rondesOptions" :key="n" :value="n">{{ n }}</option>
-          </select>
-        </div>
+        <div class="bubble-body">
+          <div class="caixa-formulari card card--dark form home-card">
+            <div class="form__field">
+              <label class="etiqueta">Username</label>
+              <input
+                v-model="name"
+                type="text"
+                placeholder="Introdueix el teu username"
+                class="camp-text"
+              />
+            </div>
 
-        <div class="fila-botons">
-          <button class="boto-fosc" @click="crear">
-            Crear Sala
-          </button>
-          <button class="boto-enrere" @click="mostrarCrear = false">
-            Enrere
-          </button>
-        </div>
-      </div>
+            <!-- Partida en curs en aquesta pestanya -->
+            <div v-if="potReprendre && !mostrarCrear && !mostrarUnirse" class="form__section">
+              <p class="text-reprendre">Tens una partida en curs.</p>
+              <button class="boto-fosc" @click="reprendre">
+                Tornar a la partida
+              </button>
+            </div>
 
-      <!-- Formulari d'Unir-se amb codi -->
-      <div v-if="mostrarUnirse" class="zona-codi form__section">
-        <div class="form__field">
-          <label class="etiqueta">Codi de la Sala</label>
-          <input
-            v-model="code"
-            type="text"
-            placeholder="Ex: 12345"
-            class="camp-text"
-            maxlength="5"
-          />
-        </div>
-        <div class="fila-botons">
-          <button class="boto-fosc" @click="unirse">
-            Entrar
-          </button>
-          <button class="boto-enrere" @click="mostrarUnirse = false">
-            Enrere
-          </button>
-        </div>
-      </div>
+            <!-- Botons d'Inici -->
+            <div v-if="mostrarCrear" class="form__section">
+              <div class="form__field">
+                <label class="etiqueta">Categoria</label>
+                <select v-model.number="idCategoria" class="camp-select">
+                  <option v-for="c in categories" :key="c.id_categoria" :value="c.id_categoria">{{ c.nom_categoria }}</option>
+                </select>
+              </div>
 
-      <div v-if="!mostrarCrear && !mostrarUnirse" class="fila-botons">
-        <button class="boto-fosc" @click="mostrarCrear = true">
-          Crear Sala
-        </button>
-        <button class="boto-fosc" @click="mostrarUnirse = true">
-          Unir-se a Sala
-        </button>
+              <div class="form__field">
+                <label class="etiqueta">Nombre de rondes</label>
+                <select v-model.number="numRondas" class="camp-select">
+                  <option v-for="n in rondesOptions" :key="n" :value="n">{{ n }}</option>
+                </select>
+              </div>
+
+              <div class="fila-botons">
+                <button class="boto-fosc" @click="crear">
+                  Crear Sala
+                </button>
+                <button class="boto-enrere" @click="mostrarCrear = false">
+                  Enrere
+                </button>
+              </div>
+            </div>
+
+            <!-- Formulari d'Unir-se amb codi -->
+            <div v-if="mostrarUnirse" class="zona-codi form__section">
+              <div class="form__field">
+                <label class="etiqueta">Codi de la Sala</label>
+                <input
+                  v-model="code"
+                  type="text"
+                  placeholder="Ex: 12345"
+                  class="camp-text"
+                  maxlength="5"
+                />
+              </div>
+              <div class="fila-botons">
+                <button class="boto-fosc" @click="unirse">
+                  Entrar
+                </button>
+                <button class="boto-enrere" @click="mostrarUnirse = false">
+                  Enrere
+                </button>
+              </div>
+            </div>
+
+            <div v-if="!mostrarCrear && !mostrarUnirse" class="fila-botons">
+              <button class="boto-fosc" @click="mostrarCrear = true">
+                Crear Sala
+              </button>
+              <button class="boto-fosc" @click="mostrarUnirse = true">
+                Unir-se a Sala
+              </button>
+            </div>
+          </div>
+        </div>
       </div>
     </div>
   </div>

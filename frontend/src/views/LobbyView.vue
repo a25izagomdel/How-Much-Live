@@ -67,53 +67,59 @@ const salir = async () => {
       {{ game.partida.codi_partida || 'XXXXX' }}
     </div>
 
-    <!-- Títol principal -->
-    <h1 class="titol">HOW MUCH LIVE</h1>
+    <!-- Títol i contingut dins la bombolla -->
+    <div class="app-bubble app-bubble--lobby">
+      <div class="bubble-content">
+        <div class="bubble-header">
+          <h1 class="titol">HOW MUCH LIVE</h1>
+        </div>
 
-    <!-- Contenidor de 2 columnes -->
-    <div class="contingut-lobby">
-      <!-- COLUMNA DRETA: Llista de jugadors -->
-      <div class="columna-dreta">
-        <div 
-          v-for="p in game.jugadores" 
-          :key="p.playerId" 
-          class="targeta-jugador"
-          :class="{ 'targeta-jugador--ready': p.listo }"
-        >
-          <!-- Avatar + Nom -->
-          <div class="jugador-info">
-            <div class="avatar-cercle">
-              👤
+        <div class="bubble-body">
+          <!-- Contenidor de 2 columnes -->
+          <div class="contingut-lobby">
+            <!-- COLUMNA DRETA: Llista de jugadors -->
+            <div class="columna-dreta">
+              <div 
+                v-for="p in game.jugadores" 
+                :key="p.playerId" 
+                class="targeta-jugador"
+                :class="{ 'targeta-jugador--ready': p.listo }"
+              >
+                <!-- Avatar + Nom -->
+                <div class="jugador-info">
+                  <div class="avatar-cercle">
+                    👤
+                  </div>
+                  <span class="jugador-nom">
+                    {{ p.nom }}
+                    <span v-if="p.role === 'host'" class="host-badge">👑 Host</span>
+                  </span>
+                </div>
+
+                <!-- Checkbox "Listo" -->
+                <div class="jugador-listo">
+                  <input 
+                    type="checkbox" 
+                    :checked="p.listo" 
+                    :disabled="p.playerId !== game.partida.playerId"
+                    @change="toggleReady(p)"
+                    class="checkbox-listo"
+                  />
+                  <label>Listo</label>
+                </div>
+              </div>
             </div>
-            <span class="jugador-nom">
-              {{ p.nom }}
-              <span v-if="p.role === 'host'" class="host-badge">👑 Host</span>
-            </span>
           </div>
 
-          <!-- Checkbox "Listo" -->
-          <div class="jugador-listo">
-            <input 
-              type="checkbox" 
-              :checked="p.listo" 
-              :disabled="p.playerId !== game.partida.playerId"
-              @change="toggleReady(p)"
-              class="checkbox-listo"
-            />
-            <label>Listo</label>
+          <!-- BOTÓ INICIAR A BAIX A LA DRETA -->
+          <div class="zona-iniciar">
+            <button v-if="game.partida.role === 'host'" class="boto-iniciar" :disabled="!todosListos" @click="startGame">
+              Iniciar
+            </button>
+            <v-btn color="#2c3e50" @click="salir" class="boto-enrere">Salir</v-btn>
           </div>
         </div>
       </div>
-
-    </div>
-
-    <!-- BOTÓ INICIAR A BAIX A LA DRETA -->
-    <div class="zona-iniciar">
-      <button v-if="game.partida.role === 'host'" class="boto-iniciar" :disabled="!todosListos" @click="startGame">
-        Iniciar
-      </button>
-        <v-btn color="#2c3e50" @click="salir" class="boto-enrere">Salir</v-btn>
-
     </div>
   </div>
 </template>

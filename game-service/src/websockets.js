@@ -11,7 +11,9 @@ const PartidaService = require("./services/partida.service.js");
 const ParticipantService = require("./services/participant.service.js");
 const RondaService = require("./services/ronda.service.js");
 const RespostaService = require("./services/resposta.service.js");
+const RondaRepository = require("./repositories/ronda.repository.js");
 const RespostaRepository = require("./repositories/resposta.repository.js");
+const { UnsplashService } = require("./services/unsplash.service.js");
 
 function connect(server, rooms) {
   const wss = new WebSocketServer({ server });
@@ -20,7 +22,9 @@ function connect(server, rooms) {
   const participantService = new ParticipantService();
   const rondaService = new RondaService();
   const respostaService = new RespostaService();
+  const rondaRepository = new RondaRepository();
   const respostaRepository = new RespostaRepository();
+  const unsplashService = new UnsplashService();
 
   let contador = 0;
 
@@ -323,6 +327,8 @@ function connect(server, rooms) {
             minimo: rondaActual.minimo,
             maximo: rondaActual.maximo,
             unitat: rondaActual.unitat,
+            imagen_url: rondaActual.imagen_url ?? null,
+            imagen_alt: rondaActual.imagen_alt ?? null,
           }
         : null;
 
@@ -522,6 +528,17 @@ function connect(server, rooms) {
       console.error("[DB] no s'ha pogut obrir la ronda:", e.message);
     }
 
+    if (!p.imagen_url) {
+      const imatge = await unsplashService.resoldreImatgePregunta(
+        p,
+        rondaRepository
+      );
+      p.imagen_url = imatge.imagen_url;
+      p.imagen_alt = imatge.imagen_alt;
+    }
+
+    if (sala.estat === "acabada" || !rooms.has(sala.codi_partida)) return;
+
     avisar(sala, {
       type: "ROUND_STARTED",
       payload: {
@@ -533,6 +550,8 @@ function connect(server, rooms) {
           minimo: p.minimo,
           maximo: p.maximo,
           unitat: p.unitat,
+          imagen_url: p.imagen_url ?? null,
+          imagen_alt: p.imagen_alt ?? null,
         },
       },
     });

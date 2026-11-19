@@ -83,57 +83,67 @@ watch(
 
 <template>
   <div class="pantalla">
-    <!-- Confeti cuando el jugador gana la ronda (posición 1) -->
+    <!-- Confeti abundante disparado desde los lanzadores al ganar la ronda (posición 1) -->
     <div
       v-if="!game.partidaFinalizada && game.resultadosRonda?.results?.some(r => r.posicio === 1 && ((r.id_participant != null && r.id_participant === game.partida.id_participant) || (r.playerId && r.playerId === game.partida.playerId)))"
       :key="game.resultadosRonda.id_ronda"
       class="confetti"
       aria-hidden="true"
     >
-      <div class="confetti__piece"></div>
-      <div class="confetti__piece"></div>
-      <div class="confetti__piece"></div>
-      <div class="confetti__piece"></div>
-      <div class="confetti__piece"></div>
-      <div class="confetti__piece"></div>
-      <div class="confetti__piece"></div>
-      <div class="confetti__piece"></div>
-      <div class="confetti__piece"></div>
-      <div class="confetti__piece"></div>
-      <div class="confetti__piece"></div>
-      <div class="confetti__piece"></div>
+      <div class="confetti-burst confetti-burst--left">
+        <div v-for="n in 24" :key="'left-' + n" class="confetti__piece"></div>
+        <div class="cannon-flash"></div>
+      </div>
+
+      <div class="confetti-burst confetti-burst--right">
+        <div v-for="n in 24" :key="'right-' + n" class="confetti__piece"></div>
+        <div class="cannon-flash"></div>
+      </div>
+
+      <div class="confetti-burst confetti-burst--top">
+        <div v-for="n in 16" :key="'top-' + n" class="confetti__piece"></div>
+        <div class="cannon-flash"></div>
+      </div>
     </div>
 
     <div class="caixa-codi">
       {{ game.partida.codi_partida || 'XXXXX' }}
     </div>
 
-    <h1>HOW MUCH LIVE</h1>
+    <div class="app-bubble app-bubble--results">
+      <div class="bubble-content">
+        <div class="bubble-header">
+          <h1>HOW MUCH LIVE</h1>
+        </div>
 
-    <div v-if="game.partidaFinalizada" class="resposta-correcta card">
-      <h2>Partida finalitzada</h2>
-    </div>
-    <div v-else-if="game.resultadosRonda" class="resposta-correcta card">
-      <h2>
-        Resposta correcta: {{ game.resultadosRonda.resposta_correcta }}
-        {{ game.resultadosRonda.unitat }}
-      </h2>
-      <ul>
-        <li v-for="r in game.resultadosRonda.results" :key="r.playerId">
-          {{ r.nom }}: {{ r.valor_estimat ?? '—' }} → {{ r.punts }} punts
-          (total {{ r.total }})
-        </li>
-      </ul>
-    </div>
+        <div class="bubble-body">
+          <div v-if="game.partidaFinalizada" class="resposta-correcta card">
+            <h2>Partida finalitzada</h2>
+          </div>
+          <div v-else-if="game.resultadosRonda" class="resposta-correcta card">
+            <h2>
+              Resposta correcta: {{ game.resultadosRonda.resposta_correcta }}
+              {{ game.resultadosRonda.unitat }}
+            </h2>
+            <ul>
+              <li v-for="r in game.resultadosRonda.results" :key="r.playerId">
+                {{ r.nom }}: {{ r.valor_estimat ?? '—' }} → {{ r.punts }} punts
+                (total {{ r.total }})
+              </li>
+            </ul>
+          </div>
 
-    <Leaderboard
-      :jugadores="game.partidaFinalizada ? clasificacionFinalLista : jugadoresClasificacion"
-      :mi-id="game.partida.playerId"
-    />
+          <Leaderboard
+            :jugadores="game.partidaFinalizada ? clasificacionFinalLista : jugadoresClasificacion"
+            :mi-id="game.partida.playerId"
+          />
 
-    <div class="botones">
-      <v-btn color="#2c3e50" v-if="game.partida.role === 'host'" @click="tornarASala" :disabled="creandoNuevaPartida" class="boto-enrere">Tornar a sala</v-btn>
-      <v-btn color="#2c3e50" @click="salir" class="boto-enrere">Salir</v-btn>
+          <div class="botones">
+            <v-btn color="#2c3e50" v-if="game.partida.role === 'host'" @click="tornarASala" :disabled="creandoNuevaPartida" class="boto-enrere">Tornar a sala</v-btn>
+            <v-btn color="#2c3e50" @click="salir" class="boto-enrere">Salir</v-btn>
+          </div>
+        </div>
+      </div>
     </div>
   </div>
 </template>
