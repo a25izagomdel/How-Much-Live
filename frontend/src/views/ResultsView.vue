@@ -1,5 +1,5 @@
 <script setup>
-import { onMounted, computed, watch, ref } from 'vue'
+import { onMounted, onBeforeUnmount, computed, watch, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { useGameStore } from '../stores/game'
 import Leaderboard from '../components/Leaderboard.vue'
@@ -38,6 +38,42 @@ const maxDistancia = computed(() =>
 
 const ampladaBarra = (r) => 
   `${Math.max(6, 100 - ((r.distancia ?? 0) / maxDistancia.value) * 100)}%`
+
+const puntosAnimados = ref([])
+let contadorFrame = null
+
+const animarPunts = () => {
+  if (contadorFrame != null) cancelAnimationFrame(contadorFrame)
+
+  const lista = clasificacionFinalLista.value
+  if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    puntosAnimados.value = lista.map(j => j.punts)
+    return
+  }
+
+  puntosAnimados.value = lista.map(() => 0)
+  const inicio = performance.now()
+
+  const paso = (ahora) => {
+    const t = Math.min(1, (ahora - inicio) / 600)
+    const ease = 1 - Math.pow(1 - t, 3)
+    puntosAnimados.value = lista.map(j => Math.round(j.punts * ease))
+    if (t < 1) {
+      contadorFrame = requestAnimationFrame(paso)
+    } else {
+      contadorFrame = null
+    }
+  }
+  contadorFrame = requestAnimationFrame(paso)
+}
+
+watch(() => game.partidaFinalizada, (fin) => {
+  if (fin) animarPunts()
+}, { immediate: true })
+
+onBeforeUnmount(() => {
+  if (contadorFrame != null) cancelAnimationFrame(contadorFrame)
+})
 
 const creandoNuevaPartida = ref(false)
 
@@ -136,11 +172,21 @@ watch(
 
     <div v-if="game.partidaFinalizada" class="resposta-correcta card">
       <div class="final-corona">🏆</div>
-      <h2>Partida finalitzada</h2>
-      <p v-if="clasificacionFinalLista.length" class="final-campio">
-        Campió/a: <strong>{{ clasificacionFinalLista[0].nom }}</strong>
-        · {{ clasificacionFinalLista[0].punts }} punts
-      </p>
+      <h2 class="titol-final">Partida finalitzada</h2>
+      <div v-if="clasificacionFinalLista.length" class="podi">
+        <div
+          v-for="(j, i) in clasificacionFinalLista.slice(0, 3)"
+          :key="j.playerId"
+          class="podi__lloc"
+          :class="`podi__lloc--${i + 1}`"
+          :style="{ animationDelay: `${[1, 0, 2][i] * 110}ms` }"
+        >
+          <span class="podi__medalla">{{ ['🥇', '🥈', '🥉'][i] }}</span>
+          <span class="podi__posicio">{{ ['1r', '2n', '3r'][i] }}</span>
+          <strong class="podi__nom" :title="j.nom">{{ j.nom }}</strong>
+          <span class="podi__punts">{{ puntosAnimados[i] ?? j.punts }} punts</span>
+        </div>
+      </div>
     </div>
     <div v-else-if="game.resultadosRonda" class="resposta-correcta card">
       <h2>
@@ -216,10 +262,120 @@ watch(
   line-height: 1;
 }
 
-.final-campio {
+.titol-final {
+  animation: blurIn .6s ease both;
+}
+
+@keyframes blurIn {
+  from { opacity: 0; filter: blur(8px); letter-spacing: .3em; }
+  to { opacity: 1; filter: blur(0); letter-spacing: .14em; }
+}
+
+.podi {
+  display: flex;
+  align-items: flex-end;
+  gap: var(--space-2);
+  width: 100%;
   margin-top: var(--space-2);
+}
+
+.podi__lloc {
+  position: relative;
+  isolation: isolate;
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: var(--space-2) var(--space-1);
+  border-radius: var(--radius-sm);
+  background-color: var(--color-surface-soft);
+  border: 1.5px solid var(--color-border);
+  animation: fadeUp .45s ease both;
+}
+
+.podi__lloc--1 {
+  order: 2;
+  flex: 1.3;
+  margin-bottom: 12px;
+  padding: var(--space-3) var(--space-2);
+  border-color: #b8860b;
+  background-color: #fbf3df;
+}
+.podi__lloc--2 {
+  order: 1;
+  flex: 1.05;
+  border-color: #7d8794;
+  background-color: #f1f3f5;
+}
+.podi__lloc--3 {
+  order: 3;
+  flex: 1.05;
+  padding: var(--space-1) var(--space-1);
+  border-color: #a4652f;
+  background-color: #f7eee5;
+}
+
+.podi__lloc--1 .podi__medalla { font-size: 28px; }
+.podi__lloc--2 .podi__medalla { font-size: 22px; }
+.podi__lloc--3 .podi__medalla { font-size: 18px; }
+
+.podi__lloc--1 .podi__nom { font-size: var(--text-base); }
+.podi__lloc--3 .podi__nom { font-size: var(--text-xs); }
+
+.podi__lloc--1 .podi__punts { font-size: var(--text-sm); }
+.podi__lloc--3 .podi__punts { font-size: var(--text-xs); }
+
+.podi__lloc--1::before {
+  content: '';
+  position: absolute;
+  inset: -30%;
+  z-index: -1;
+  background: radial-gradient(circle, rgba(197, 160, 89, .45), transparent 65%);
+  animation: focus 2.2s ease-in-out infinite alternate;
+  pointer-events: none;
+}
+
+@keyframes focus {
+  from { opacity: .45; }
+  to { opacity: .9; }
+}
+
+@keyframes fadeUp {
+  from { opacity: 0; transform: translateY(12px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+.podi__medalla { font-size: 22px; line-height: 1; }
+
+.podi__posicio {
+  font-size: var(--text-xs);
+  font-weight: 700;
+  letter-spacing: .08em;
+  text-transform: uppercase;
+  color: var(--color-text-dark-muted);
+}
+
+.podi__nom {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   color: var(--color-text-dark);
-  font-weight: 600;
+  font-size: var(--text-sm);
+}
+
+.podi__punts {
+  font-size: var(--text-xs);
+  font-weight: 700;
+  color: var(--color-secondary-dark);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .titol-final,
+  .podi__lloc,
+  .podi__lloc--1::before { animation: none; }
 }
 
 .resultats-grafic {
