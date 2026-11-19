@@ -64,7 +64,7 @@ const salir = async () => {
   <div class="pantalla-lobby">
     <!-- Codi de la sala a dalt a l'esquerra -->
     <div class="caixa-codi">
-      {{ game.partida.codi_partida || 'XXXXX' }}
+      {{ game.partida.codi_partida || 'XXXX' }}
     </div>
 
     <!-- Títol i contingut dins la bombolla -->
