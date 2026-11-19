@@ -13,6 +13,10 @@ const participantRoutes = require("./routes/participant.routes.js");
 const respostaRoutes = require("./routes/resposta.routes.js");
 const PartidaService = require("./services/partida.service.js");
 const RondaRepository = require("./repositories/ronda.repository.js");
+
+const categoryRoutes = require("./routes/category.routes.js");
+const preguntaRoutes = require("./routes/pregunta.routes.js");
+
 const { consulta } = require("./utils/pool.js");
 const { enviarError } = require("./utils/http-error.js");
 const { CrearPartidaDTO, PartidaResponseDTO } = require("./dtos/partida.dto.js");
@@ -119,6 +123,9 @@ function createRouter(rooms) {
   router.get("/health", (req, res) => {
     res.json({ ok: true, rooms: rooms.size });
   });
+
+  router.use("/preguntas", preguntaRoutes);
+  router.use("/categories", categoryRoutes);
 
   router.get("/preguntes", (req, res) => {
     res.json(preguntas.map(({ answer, ...info }) => info)); // mostra les preguntes SENSE la resposta
