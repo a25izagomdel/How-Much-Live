@@ -359,6 +359,10 @@ const salirSala = async () => {
         )
       }else if(msg.type === 'GAME_FINISH'){
         partida.value.estat = 'acabada'
+        // Ja no cal la pregunta ni el resultat de l'última ronda: la pantalla
+        // final mostra el gràfic de punts acumulats.
+        preguntaActual.value = null
+        resultadosRonda.value = null
         partidaFinalizada.value = true
         clasificacionFinal.value = msg.payload.classificacio
         temporitzadorVot.value = null
