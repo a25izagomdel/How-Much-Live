@@ -1,4 +1,5 @@
 const preguntaRepository = require('../repositories/pregunta.repository');
+const AppError = require('../utils/app-error.js');
 
 class PreguntaService {
     async getAll() {
@@ -8,7 +9,7 @@ class PreguntaService {
     async getById(id) {
         const pregunta = await preguntaRepository.findById(id);
         if (!pregunta) {
-            throw new Error('La pregunta no existeix.');
+            throw new AppError(404, 'La pregunta no existeix.');
         }
         return pregunta;
     }
@@ -21,7 +22,7 @@ class PreguntaService {
     async update(id, data) {
         const preguntaActualitzada = await preguntaRepository.update(id, data);
         if (!preguntaActualitzada) {
-            throw new Error('La pregunta no existeix.');
+            throw new AppError(404, 'La pregunta no existeix.');
         }
         return preguntaActualitzada;
     }
@@ -29,7 +30,7 @@ class PreguntaService {
     async delete(id) {
         const eliminat = await preguntaRepository.delete(id);
         if (!eliminat) {
-            throw new Error('La pregunta no existeix.');
+            throw new AppError(404, 'La pregunta no existeix.');
         }
         return { missatge: 'Pregunta esborrada correctament.' };
     }
