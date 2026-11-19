@@ -3,6 +3,7 @@ import { onMounted, computed, watch, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { useGameStore } from '../stores/game'
 import Leaderboard from '../components/Leaderboard.vue'
+import FinalPointsChart from '../components/FinalPointsChart.vue'
 
 const router = useRouter()
 const game = useGameStore()
@@ -134,7 +135,12 @@ watch(
     <h1>HOW MUCH LIVE</h1>
 
     <div v-if="game.partidaFinalizada" class="resposta-correcta card">
+      <div class="final-corona">🏆</div>
       <h2>Partida finalitzada</h2>
+      <p v-if="clasificacionFinalLista.length" class="final-campio">
+        Campió/a: <strong>{{ clasificacionFinalLista[0].nom }}</strong>
+        · {{ clasificacionFinalLista[0].punts }} punts
+      </p>
     </div>
     <div v-else-if="game.resultadosRonda" class="resposta-correcta card">
       <h2>
@@ -172,8 +178,10 @@ watch(
       </div>
     </div>
 
+    <FinalPointsChart v-if="game.partidaFinalizada" />
     <Leaderboard
-      :jugadores="game.partidaFinalizada ? clasificacionFinalLista : jugadoresClasificacion"
+      v-else
+      :jugadores="jugadoresClasificacion"
       :mi-id="game.partida.playerId"
     />
 
@@ -201,6 +209,17 @@ watch(
   color: var(--color-text-dark);
   padding-bottom: var(--space-2);
   border-bottom: 1.5px solid rgba(142, 101, 60, 0.28);
+}
+
+.final-corona {
+  font-size: 40px;
+  line-height: 1;
+}
+
+.final-campio {
+  margin-top: var(--space-2);
+  color: var(--color-text-dark);
+  font-weight: 600;
 }
 
 .resultats-grafic {
@@ -273,31 +292,6 @@ watch(
   font-size: var(--text-xs);
   color: var(--color-text-dark-muted);
 }
-
-/* .resposta-correcta ul {
-  list-style: none;
-  padding: 0;
-  margin: 0;
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
-  text-align: left;
-  overflow-x: auto;
-} */
-
-/* .resposta-correcta li {
-  padding: 9px 14px;
-  border-radius: var(--radius-sm);
-  background-color: var(--color-surface-soft);
-  border: 1px solid rgba(142, 101, 60, 0.2);
-  color: var(--color-text-dark);
-  font-size: var(--text-sm);
-  font-weight: 600;
-} */
-
-/* .resposta-correcta li:nth-child(even) {
-  background-color: var(--color-surface-alt);
-} */
 
 .botones {
   max-width: 460px;
