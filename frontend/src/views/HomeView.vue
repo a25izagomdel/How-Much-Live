@@ -16,6 +16,11 @@ const potReprendre = ref(false)
 const categories = ref([])
 const idCategoria = ref(8) // General
 const numRondas = ref(5)
+const modeCrear = ref('clasic')
+const modes = [
+  { value: 'clasic', label: 'Clàssic' },
+  { value: 'impostor', label: 'Impostor' }
+]
 const rondesDisponibles = [1, 3, 5, 10, 15, 20]
 
 // Només s'ofereixen combinacions que la categoria pot cobrir sense repetir preguntes.
@@ -74,7 +79,8 @@ const crear = async () => {
       nom: name.value.trim(),
       id_categoria: idCategoria.value,
       num_rondas: numRondas.value,
-      num_participants: 5
+      num_participants: 5,
+      mode: modeCrear.value
     })
     await game.unirseSala(data.codi_partida, name.value.trim(), data.id_participant, data.token)
     router.push('/lobby')
@@ -119,6 +125,15 @@ const unirse = async () => {
           <label class="etiqueta">Categoria</label>
           <select v-model.number="idCategoria" class="camp-select">
             <option v-for="c in categories" :key="c.id_categoria" :value="c.id_categoria">{{ c.nom_categoria }}</option>
+          </select>
+        </div>
+
+        <div class="form__field">
+          <label class="etiqueta">Mode de joc</label>
+          <select v-model="modeCrear" class="camp-select">
+            <option v-for="mode in modes" :key="mode.value" :value="mode.value">
+              {{ mode.label }}
+            </option>
           </select>
         </div>
 

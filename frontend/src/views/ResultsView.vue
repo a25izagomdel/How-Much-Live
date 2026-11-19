@@ -38,7 +38,8 @@ const tornarASala = async () => {
       nom: game.partida.nom,
       id_categoria: 8,
       num_rondas: game.configuracio.numQuestions,
-      num_participants: 5
+      num_participants: 5,
+      mode: game.mode
     })
 
     game.notificarNuevaPartida(nuevaPartida.codi_partida)
@@ -115,7 +116,10 @@ watch(
       <h2>Partida finalitzada</h2>
     </div>
     <div v-else-if="game.resultadosRonda" class="resposta-correcta card">
-      <h2>
+      <h2 v-if="game.esImpostor">
+        Ronda acabada
+      </h2>
+      <h2 v-else>
         Resposta correcta: {{ game.resultadosRonda.resposta_correcta }}
         {{ game.resultadosRonda.unitat }}
       </h2>

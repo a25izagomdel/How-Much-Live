@@ -61,12 +61,13 @@ function assertTimer(payload, deadlineKey, duradaKey) {
   );
 }
 
-async function crearSala(nom, numRondas = 1) {
+async function crearSala(nom, numRondas = 1, extra = {}) {
   const res = await http('POST', `${API}/api/rooms`, {
     nom,
     id_categoria: 8,
     num_rondas: numRondas,
-    num_participants: 5
+    num_participants: 5,
+    ...extra
   });
   assert.equal(res.status, 201, `crear sala: HTTP ${res.status}`);
   return res.body;
@@ -1028,6 +1029,219 @@ async function main() {
         ok();
       }, 3000);
     });
+  });
+
+  console.log('\n=== MODES DE JOC: CLÀSSIC I IMPOSTOR ===\n');
+
+  await test('API: mode per defecte clàssic, impostor vàlid i valor invàlid', async () => {
+    const classica = await crearSala('mode-default', 1);
+    assert.equal(classica.mode, 'clasic');
+
+    const consulta = await http('GET', `${API}/api/rooms/${classica.codi_partida}`);
+    assert.equal(consulta.body.mode, 'clasic');
+
+    const impostora = await crearSala('mode-impostor', 1, { mode: 'impostor' });
+    assert.equal(impostora.mode, 'impostor');
+
+    const invalida = await http('POST', `${API}/api/rooms`, {
+      nom: 'mode-invalid',
+      id_categoria: 8,
+      num_rondas: 1,
+      num_participants: 5,
+      mode: '-mode-invalid-'
+    });
+    assert.equal(invalida.status, 400);
+  });
+
+  await test('WS: SET_MODE és només del host i només a la sala', async () => {
+    const sala = await crearSala('mode-host', 1);
+    const host = new Client('mode-host-host');
+    const player = new Client('mode-host-player');
+
+    try {
+      await host.connect();
+      await player.connect();
+
+      const joinedHost = await joinRoom(host, sala, 'mode-host', sala.id_participant, sala.token);
+      assert.equal(joinedHost.payload.mode, 'clasic');
+      await joinRoom(player, sala, 'mode-host-player');
+
+      player.send({ type: 'SET_MODE', mode: 'impostor' });
+      const noHost = await player.waitFor('ERROR', (m) => m.payload.code === 'NOT_HOST');
+      assert.ok(noHost);
+
+      host.send({ type: 'SET_MODE', mode: 'no-existeix' });
+      const invalid = await host.waitFor('ERROR', (m) => m.payload.code === 'MODE_INVALID');
+      assert.ok(invalid);
+
+      host.send({ type: 'SET_MODE', mode: 'impostor' });
+      const estadoHost = await host.waitFor('ROOM_STATE', (m) => m.payload.mode === 'impostor');
+      const estadoPlayer = await player.waitFor('ROOM_STATE', (m) => m.payload.mode === 'impostor');
+      assert.equal(estadoHost.payload.count, 2);
+      assert.equal(estadoPlayer.payload.count, 2);
+
+      // Un cop començada la partida, el mode queda bloquejat.
+      host.send({ type: 'ready', ready: true });
+      player.send({ type: 'ready', ready: true });
+      await host.waitFor('ROUND_STARTED');
+      await player.waitFor('ROUND_STARTED');
+
+      host.send({ type: 'SET_MODE', mode: 'clasic' });
+      const locked = await host.waitFor('ERROR', (m) => m.payload.code === 'MODE_LOCKED');
+      assert.ok(locked);
+    } finally {
+      host.close();
+      player.close();
+    }
+  });
+
+  await test('WS: exactament un impostor, pregunta i resultats censurats', async () => {
+    const sala = await crearSala('mode-ronda', 2, { mode: 'impostor' });
+    const clients = [
+      new Client('mode-ronda-host'),
+      new Client('mode-ronda-p2'),
+      new Client('mode-ronda-p3')
+    ];
+
+    try {
+      for (const client of clients) await client.connect();
+
+      const hostJoined = await joinRoom(
+        clients[0], sala, 'mode-ronda-host', sala.id_participant, sala.token
+      );
+      assert.equal(hostJoined.payload.mode, 'impostor');
+      await joinRoom(clients[1], sala, 'mode-ronda-p2');
+      await joinRoom(clients[2], sala, 'mode-ronda-p3');
+
+      await clients[0].waitFor('ROOM_STATE', (m) => m.payload.count === 3);
+      for (const client of clients) client.send({ type: 'ready', ready: true });
+
+      const rondes = [];
+      for (const client of clients) rondes.push(await client.waitFor('ROUND_STARTED'));
+
+      const impostors = rondes.filter((r) => r.payload.es_impostor === true);
+      assert.equal(impostors.length, 1, 'ha de sortir exactament un impostor');
+      const real = rondes.find((r) => !r.payload.es_impostor).payload.question;
+
+      for (const ronda of rondes) {
+        const question = ronda.payload.question;
+        if (ronda.payload.es_impostor) {
+          assert.equal(question.id_pregunta, null);
+          assert.equal(question.enunciat, null);
+          assert.equal(question.unitat, null);
+          assert.equal(question.minimo, real.minimo);
+          assert.equal(question.maximo, real.maximo);
+        } else {
+          assert.ok(question.id_pregunta);
+          assert.ok(question.enunciat);
+          assert.ok(question.unitat);
+          assert.equal(ronda.payload.es_impostor, undefined);
+        }
+      }
+
+      const indexImpostor = rondes.findIndex((r) => r.payload.es_impostor === true);
+      const impostor = clients[indexImpostor];
+
+      // Fa servir el mateix rang que la pregunta real i puntua igual.
+      impostor.send({
+        type: 'SUBMIT_ANSWER',
+        valor_estimat: Math.round((real.minimo + real.maximo) / 2)
+      });
+      await impostor.waitFor('ANSWER_RECEIVED', (m) => m.payload.accepted === true);
+
+      for (let i = 0; i < clients.length; i++) {
+        if (i === indexImpostor) continue;
+        const { minimo, maximo } = rondes[i].payload.question;
+        clients[i].send({
+          type: 'SUBMIT_ANSWER',
+          valor_estimat: Math.round((minimo + maximo) / 2)
+        });
+        await clients[i].waitFor('ANSWER_RECEIVED', (m) => m.payload.accepted === true);
+      }
+
+      const resultatImpostor = await impostor.waitFor('ROUND_RESULTS');
+      assert.equal(resultatImpostor.payload.es_impostor, true);
+      assert.equal(resultatImpostor.payload.enunciat, null);
+      assert.equal(resultatImpostor.payload.unitat, null);
+      assert.equal(resultatImpostor.payload.resposta_correcta, null);
+      assert.ok(resultatImpostor.payload.results.some((r) => r.valor_estimat !== null));
+      assert.equal(resultatImpostor.payload.results.length, 3);
+
+      for (let i = 0; i < clients.length; i++) {
+        if (i === indexImpostor) continue;
+        const resultat = await clients[i].waitFor('ROUND_RESULTS');
+        assert.equal(resultat.payload.es_impostor, undefined);
+        assert.ok(resultat.payload.enunciat);
+        assert.equal(resultat.payload.unitat, rondes[i].payload.question.unitat);
+        assert.ok('resposta_correcta' in resultat.payload);
+      }
+    } finally {
+      for (const client of clients) client.close();
+    }
+  });
+
+  await test('WS: el impostor conserva el seu paper en reconectar i NEW_GAME manté el mode', async () => {
+    const sala = await crearSala('mode-rejoin', 2, { mode: 'impostor' });
+    const host = new Client('mode-rejoin-host');
+    const player = new Client('mode-rejoin-player');
+
+    try {
+      await host.connect();
+      await player.connect();
+
+      const joinedHost = await joinRoom(host, sala, 'mode-rejoin-host', sala.id_participant, sala.token);
+      const joinedPlayer = await joinRoom(player, sala, 'mode-rejoin-player');
+      for (const client of [host, player]) client.send({ type: 'ready', ready: true });
+
+      const rondaHost = await host.waitFor('ROUND_STARTED');
+      const rondaPlayer = await player.waitFor('ROUND_STARTED');
+      const impostorClient = rondaHost.payload.es_impostor ? host : player;
+      const impostorJoined = impostorClient === host ? joinedHost : joinedPlayer;
+      const realSnapshot = (rondaHost.payload.es_impostor ? rondaPlayer : rondaHost).payload.question;
+
+      assert.ok(rondaHost.payload.es_impostor || rondaPlayer.payload.es_impostor);
+
+      impostorClient.close();
+      await sleep(50);
+
+      const reconnected = new Client('mode-rejoin-f5');
+      await reconnected.connect();
+      const snapshot = await joinRoom(
+        reconnected,
+        sala,
+        impostorJoined.payload.nom,
+        impostorJoined.payload.id_participant,
+        impostorJoined.payload.token
+      );
+
+      assert.equal(snapshot.payload.mode, 'impostor');
+      assert.equal(snapshot.payload.es_impostor, true);
+      assert.equal(snapshot.payload.pregunta.enunciat, null);
+      assert.equal(snapshot.payload.pregunta.unitat, null);
+      assert.equal(snapshot.payload.pregunta.id_pregunta, null);
+      assert.equal(snapshot.payload.pregunta.minimo, realSnapshot.minimo);
+      assert.equal(snapshot.payload.pregunta.maximo, realSnapshot.maximo);
+
+      // El host crea la partida nova amb el mateix mode i ho notifica per WS.
+      // El impostor podia ser l'host, així que qui envia i qui rep ha de ser
+      // el socket que continua obert després de la reconnexió.
+      const hostActiu = impostorClient === host ? reconnected : host;
+      const playerActiu = impostorClient === player ? reconnected : player;
+      const nueva = await crearSala('mode-nueva', 2, { mode: 'impostor' });
+      assert.equal(nueva.mode, 'impostor');
+
+      hostActiu.send({ type: 'NEW_GAME', codi_partida: nueva.codi_partida });
+      const aviso = await hostActiu.waitFor('NEW_GAME', (m) => m.payload.codi_partida === nueva.codi_partida);
+      await playerActiu.waitFor('NEW_GAME', (m) => m.payload.codi_partida === nueva.codi_partida);
+      assert.equal(aviso.payload.mode, 'impostor');
+
+      const consultaNueva = await http('GET', `${API}/api/rooms/${nueva.codi_partida}`);
+      assert.equal(consultaNueva.body.mode, 'impostor');
+      reconnected.close();
+    } finally {
+      host.close();
+      player.close();
+    }
   });
 
   console.log('\n=== RESULTADOS ===\n');
