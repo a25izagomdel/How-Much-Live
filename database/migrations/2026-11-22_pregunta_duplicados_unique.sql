@@ -107,7 +107,7 @@ SET @te_index_unic := (
 SET @sql := IF(
     @te_index_unic = 0,
     'CREATE UNIQUE INDEX uq_pregunta_enunciat_categoria ON PREGUNTA (enunciat(190), id_categoria)',
-    'SELECT ''PREGUNTA ja té l''índex únic uq_pregunta_enunciat_categoria'' AS avis'
+    'SELECT ''PREGUNTA ja té l''''índex únic uq_pregunta_enunciat_categoria'' AS avis'
 );
 
 PREPARE stmt FROM @sql;
