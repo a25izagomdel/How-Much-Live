@@ -191,10 +191,10 @@ Do not claim any of the ❌ rows exists. Source of truth: `docs/00-auditoria-i-p
 | M9 — Microservices | 🟡 Only one business service (`game-service`) |
 | M9 — Manager tool (password, start/stop, logs, alerts) | ❌ Registry + health only |
 | RAD-1 — ER + `schema.sql` + `dades-inicials.sql` + `CHECK` | 🟡 Schema exists as `init.sql`; no `CHECK`, non-canonical filenames |
-| RAD-2 — Sequelize models/CRUD/validations/association | 🟡 Models/CRUD/DTOs/1-N association on `server-datos`, no `sync()`; transactional category delete. REST validation pending |
+| RAD-2 — Sequelize models/CRUD/validations/association | 🟡 Models/CRUD/DTOs/1-N association on `server-datos`, no `sync()`; transactional category delete. REST validated on local stack |
 | RAD-3 — `mysql2` game + SQL ranking | 🟡 Live ranking in memory; `GET /api/partidas/:id/classificacio` uses `JOIN`/`SUM`/`GROUP BY` |
 | RAD-4 — Three transactional operations | ✅ `FOR UPDATE` on join, answer and round close; lock order `RONDA → PARTIDA → RESPUESTA` |
-| RAD-5 — `fs.promises` JSON/CSV import + `validarPregunta()` + JSON/CSV export | 🟡 Implemented on `server-datos` with transaction, duplicate detection and per-row errors; REST validation pending |
+| RAD-5 — `fs.promises` JSON/CSV import + `validarPregunta()` + JSON/CSV export | 🟡 Implemented on `server-datos` with transaction, duplicate detection and per-row errors; REST validated on local stack |
 | RAD-6 — Data layer separated, typed errors | ✅ With dead leftovers (`utils/db.js`, `utils/errors.js`, `diagnostic.js`) |
 | Docker Compose + Nginx + deploy | 🟡 CI runs 38 tests with a gate on deploy; production URL and Unity Play still need manual verification |
 | Kick-off docs (vision, UX, architecture, data, backlog) | ✅ Now in `docs/` |

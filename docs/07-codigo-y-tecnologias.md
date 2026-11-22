@@ -787,9 +787,11 @@ No dar por hechas estas filas. Detalle y plan en
 
 ✅ significa «implementado en el código», no «verificado en este entorno». Las 8 pruebas
 unitarias de `game-service/tests/dades.test.js` sí se ejecutaron en local (9/9 OK); la suite de
-38 pruebas de integración se ejecutó contra una instancia local del servicio (38/38 OK). Las
-REST de RAD-2/3/5 (`DADES_INTEGRATION=1`) dieron 9/11: importación JSON/CSV bloqueada porque el
-volumen MySQL local carece de `imagen_*` (migración `2026-11-19_pregunta_imagen.sql`).
+38 pruebas de integración se ejecutó contra una instancia local del servicio (38/38 OK en una
+pasada; 37/38 en otra por el health-check del manager en Docker contra el host). Las REST de
+RAD-2/3/5 (`DADES_INTEGRATION=1`) dieron **12/12 OK** tras aplicar la migración
+`2026-11-19_pregunta_imagen.sql` al volumen local y corregir un `this` no enlazado en el
+controlador de importación (Express no enlaza los métodos del controlador).
 Orden pendiente: **Electron → gestor M9 → CHECK/validación en Play**.
 
 ---

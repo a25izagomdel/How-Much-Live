@@ -7,6 +7,14 @@ const {
 const { enviarError } = require('../utils/http-error.js');
 const AppError = require('../utils/app-error.js');
 
+// Funció a nivell de mòdul: Express crida els mètodes del controlador sense
+// enllaçar `this`, així que qualsevol ajuda ha de ser independent de `this`.
+function exigirFitxer(req, extensio) {
+    if (!req.file) {
+        throw new AppError(400, `Cal adjuntar un fitxer ${extensio} amb el camp 'fitxer'.`);
+    }
+}
+
 class PreguntaController {
     async getAll(req, res) {
         try {
@@ -66,15 +74,9 @@ class PreguntaController {
         }
     }
 
-    _fitxer(req, extensio) {
-        if (!req.file) {
-            throw new AppError(400, `Cal adjuntar un fitxer ${extensio} amb el camp 'fitxer'.`);
-        }
-    }
-
     async importar(req, res) {
         try {
-            this._fitxer(req, 'JSON');
+            exigirFitxer(req, 'JSON');
             const informe = await preguntaService.importarJSON(req.file.path);
             return res.status(200).json(informe);
         } catch (error) {
@@ -84,7 +86,7 @@ class PreguntaController {
 
     async importarCSV(req, res) {
         try {
-            this._fitxer(req, 'CSV');
+            exigirFitxer(req, 'CSV');
             const informe = await preguntaService.importarCSV(req.file.path);
             return res.status(200).json(informe);
         } catch (error) {

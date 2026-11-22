@@ -33,7 +33,7 @@ L'abast del projecte inclou **dues aplicacions client** (Unity amb UI Toolkit i 
 | Base de dades | 🟡 Esquema operatiu amb capa Sequelize (RAD-2), importació/exportació JSON/CSV (RAD-5) i classificació SQL; falten restriccions `CHECK` |
 | Desplegament Docker + Nginx + Caddy | ✅ Caddy termina TLS i Nginx proxya `/api`, `/ws` i `/manager`; `ci.yml` + `deploy.yml` amb gate i `health-check.sh`, URL amb fallback |
 | Documentació tècnica | 🟡 En curs a [`docs/`](docs/) i [`doc/`](doc/) |
-| Proves | 🟡 38 proves d'integració (**38/38 OK** executades avui contra una instància local) i 9 proves unitàries de dades (`npm run test:dades`, 9/9 OK). Les REST de RAD-2/3/5 (`DADES_INTEGRATION=1`) donen 9/11: importació JSON/CSV falla perquè la BD local no té les columnes `imagen_*` |
+| Proves | 🟡 38 proves d'integració (**38/38 OK** en una passada, 37/38 en una altra perquè el manager dins de Docker no pot sondejar la instància local del host) i 9 proves unitàries (`npm run test:dades`, 9/9 OK). Amb `DADES_INTEGRATION=1`, **12/12 OK** (incloses importació JSON/CSV, exportacions i classificació SQL) |
 
 ### 3.1. Compliment de l'enunciat
 
