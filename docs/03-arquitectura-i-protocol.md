@@ -43,7 +43,8 @@ Components:
 - **frontend/**: SPA Vue 3 + Vite + Vuetify + Pinia. Tot el contacte amb el servidor
   (fetch + WebSocket) és a `src/stores/game.js`. L'Electron previst l'embolcalla sense canvis.
 - **game-service/**: API REST + servidor WS natiu (`ws`). CommonJS. Capes
-  `routes → controllers → services → repositories → MySQL`.
+  `routes → controllers → services → repositories → MySQL`. Les GET públiques de preguntes no
+  exposen `resposta_correcta`; les escriptures de preguntes exigeixen `x-admin-token`.
 - **service-manager/**: registre en memòria de serveis amb comprovació de salut periòdica.
 - **database/**: esquema i dades inicials. `init.sql` és la font de veritat.
 - **Caddy 2**: termina TLS segons `Caddyfile` i fa `reverse_proxy frontend:80`; no enruta `/api`,
@@ -53,18 +54,24 @@ Components:
 
 ## 2. Protocol WebSocket
 
-Endpoint: `/ws` (`path` del `WebSocketServer`; altres rutes es rebutgen amb 403). El handshake
-accepta clients sense capçalera `Origin` (nadius i tests), el mateix *hostname* de la petició i els
-orígens addicionals separats per comes de `WS_ALLOWED_ORIGINS`; la resta rep 403 (`verifyClient`).
-Els orígens loopback (`localhost`, `127.0.0.1`, `::1`) només s'accepten automàticament quan
-`NODE_ENV !== 'production'`; en producció cal que siguin el mateix host o estar a `WS_ALLOWED_ORIGINS`.
-Cada missatge és un JSON
-`{ "type": string, "payload": object }`. Els noms de camps són en català quan formen part del
-contracte de dades (`codi_partida`, `punts`, `valor_estimat`).
+Endpoint: `/ws` (`path` del `WebSocketServer`; una ruta diferent rep **HTTP 400**, mentre que un
+`Origin` no permès rep **403** al `verifyClient`). El handshake accepta clients sense capçalera
+`Origin` (nadius i tests), el mateix *hostname* de la petició i els orígens addicionals separats per
+comes de `WS_ALLOWED_ORIGINS`; la resta rep 403. Els orígens loopback (`localhost`, `127.0.0.1`,
+`::1`) només s'accepten automàticament quan `NODE_ENV !== 'production'`; en producció cal que siguin
+el mateix host o estar a `WS_ALLOWED_ORIGINS`.
+**Només els missatges de servidor a client** porten l'embolcall JSON
+`{ "type": string, "payload": object }`; els de client a servidor són **plans**
+(`{ "type": "JOIN_ROOM", "codi_partida": "…", "nom": "…" }`). Mai es registren missatges WS complets:
+el `JOIN_ROOM` de reconnexió inclou el token privat. Els noms de camps són en català quan formen part
+del contracte de dades (`codi_partida`, `punts`, `valor_estimat`).
 
 ### 2.1 Client → servidor
 
-| Tipus | Payload | Qui pot | Notes |
+Aquests missatges són **plans**: el `type` i els camps conviuen al mateix objecte JSON, sense clau
+`payload`. Això és el que envien tant el store de Pinia com el client Unity.
+
+| Tipus | Camps (planes) | Qui pot | Notes |
 |---|---|---|---|
 | `JOIN_ROOM` | `codi_partida`, `nom`, `id_participant?`, `token?` | Tothom | Amb `id_participant` **cal** el `token` privat per reprendre aquell participant; sense, alta pel nom, només si la partida és `esperant`. Si el nom ja existeix sense token → `NAME_IN_USE` |
 | `ready` / `READY` | `ready: boolean` | Jugadors | Marca *listo* al lobby |
@@ -74,6 +81,9 @@ contracte de dades (`codi_partida`, `punts`, `valor_estimat`).
 | `CLOSE_ROUND` | — | Amfitrió | Tanca la ronda oberta abans que tothom respongui; si no és host → `NOT_HOST`, si no hi ha ronda activa → `ROUND_NOT_ACTIVE` |
 
 ### 2.2 Servidor → client
+
+Aquests missatges **sí** que usen `{ type, payload }`; el contingut de `payload` és el que es detalla
+a continuació.
 
 | Tipus | Payload | Destinatari |
 |---|---|---|
@@ -216,13 +226,18 @@ necessita el proxy de Vite o Nginx.
 
 | Mètode | Ruta | Funció |
 |---|---|---|
-| `GET` | `/api/health` | Salut del servei i nombre de sales en memòria (`{ ok, rooms }`); **no** comprova la BD |
+| `GET` | `/api/health` | Salut del servei, nombre de sales en memòria i `adminConfigured` (`{ ok, rooms, adminConfigured }`); **no** comprova la BD |
+| `GET` | `/api/health/db` | Comprovació de BD amb `SELECT 1` |
 | `GET` | `/api/categoria` | Categories (`id_categoria`, `nom_categoria`) |
-| `GET` | `/api/preguntes` | Preguntes estàtiques sense resposta (JSON de `src/data/questions.json`) |
+| `GET` | `/api/preguntes` | Preguntes estàtiques **sense** `resposta_correcta` (JSON de `src/data/questions.json`) |
+| `GET/POST/PUT/DELETE` | `/api/preguntas` | CRUD del banc de preguntes (**admin**); els GET públics mai no exposen `resposta_correcta` |
+| `POST` | `/api/preguntas/importar`, `/api/preguntas/importar-csv` | Importació JSON/CSV (**admin**) |
+| `GET` | `/api/preguntas/exportar`, `/api/preguntas/exportar-csv` | Exportació JSON/CSV (**admin**) |
 | `POST` | `/api/rooms` | Crea sala + partida + rondes + amfitrió; retorna codi, `id_participant` i el `token` privat de l'amfitrió |
 | `GET` | `/api/rooms/:codi` | Estat bàsic de la sala (`estat`, `count`, `hostId`) |
 | `GET/POST` | `/api/partidas` | Llistat / creació de partides |
 | `GET/DELETE` | `/api/partidas/:id` | Consulta / esborrat |
+| `GET` | `/api/partidas/:id/classificacio` | Classificació SQL sota demanda amb `JOIN`/`SUM`/`GROUP BY`; no es desa en cap taula |
 | `PATCH` | `/api/partidas/:id/estat` | Canvi d'estat |
 | `GET/POST` | `/api/rondes` | Llistat / creació de rondes |
 | `GET/DELETE` | `/api/rondes/:id` | Consulta / esborrat |
@@ -235,8 +250,18 @@ necessita el proxy de Vite o Nginx.
 | `GET` | `/api/images/search?q=` | Cerca d'imatge a Unsplash (best-effort; sense clau a la resposta). Públic i sense límit de peticions |
 
 Qualsevol error no previst (500) respon amb `{"error":"Error intern del servidor"}`, sense detalls
-de SQL ni interns. `scripts/health-check.sh` comprova `/api/health`, `/health`, `/manager/health` i
-el handshake de `/ws` després de cada desplegament.
+de SQL ni interns.
+
+**Autenticació d'administració.** Totes les escriptures de preguntes (CRUD i importació/exportació)
+exigeixen la capçalera `x-admin-token`. El valor és `ADMIN_TOKEN`; només en desenvolupament
+(`NODE_ENV !== 'production'`) s'accepta `dev-admin-token` quan la variable no està definida. En
+producció sense `ADMIN_TOKEN` totes les operacions admin fallen tancat. Els GET públics de
+preguntes no requereixen token i no contenen `resposta_correcta`. `/api/health` informa de
+`adminConfigured` per poder verificar la configuració sense revelar el secret.
+
+`scripts/health-check.sh` comprova, després de cada desplegament, `/api/health` (inclòs
+`adminConfigured`), `/api/health/db` (`SELECT 1`), `/health`, `/manager/health` i el handshake de
+`/ws` enviant un `Origin` permès.
 
 Gestor (via Nginx a `/manager/...` o directe al port 4000):
 
@@ -257,7 +282,13 @@ Pendent (bloc C): `POST /services/:name/start`, `POST /services/:name/stop`,
   connexions, qui ha respost i estat de ronda; la BD desa el que ha de durar (preguntes,
   partides, respostes i punts). Reiniciar `game-service` perd les sales vives.
 - **El servidor no envia mai `resposta_correcta` abans de tancar la ronda.** Ni el REST ni el
-  WS l'exposen durant la votació.
+  WS l'exposen durant la votació; els GET públics del banc de preguntes tampoc la contenen.
+- **Preguntes: lectura pública, escriptura privada.** `x-admin-token` protegeix CRUD i
+  importació/exportació; el secret és de servidor (`ADMIN_TOKEN`) i `dev-admin-token` només s'accepta
+  en desenvolupament. El token de reconnexió de participant i el d'administració són secrets
+  independents i no s'han de registrar.
+- **Classificació consultable, no persistida.** `GET /api/partidas/:id/classificacio` la calcula amb
+  SQL sota demanda; no hi ha taula de classificació i el joc en directe manté el rànquing a memòria.
 - **Token privat de reconnexió.** `JOIN_ROOM` amb un `id_participant` exigeix també el `token` que
   només ha rebut aquell participant; sense token o amb un d'incorrecte, la reconnexió es rebutja
   (`TOKEN_REQUIRED` / `INVALID_TOKEN`). El token el genera sempre el servidor (`randomUUID()`) i

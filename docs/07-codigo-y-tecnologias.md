@@ -143,7 +143,7 @@ CommonJS. Usa `fetch` y `AbortSignal.timeout` nativos de Node (sin dependencias 
 | MySQL 8 vía imagen `tomsik68/xampp:8` | Base de datos `HowMuch`, 6 tablas, usuario `node_user` |
 | SQL crudo con `mysql2` | Capa de acceso real (repositorios) |
 | Transacciones `BEGIN / COMMIT / ROLLBACK` | Operaciones atómicas (crear partida, unirse, responder, cerrar ronda) |
-| Sequelize | **Pendiente (RAD-2)**: no hay ni una línea en el repositorio |
+| Sequelize 6.37.8 | RAD-2: modelos `Categoria`/`Pregunta`, asociación 1-N, CRUD y transacciones en `game-service/`; sin `sync()` |
 
 ### Cliente Unity (`Unity/My project/`)
 
@@ -223,7 +223,7 @@ tr1-dam-equip2/
 ├── docs/                        Entregables y auditoría (esta carpeta)
 ├── doc/                         Documentación operativa anterior y wireframes
 ├── scripts/
-│   ├── db-compat.sh             Migraciones automáticas en deploy (token, BIGINT e imágenes)
+│   ├── db-compat.sh             Migraciones automáticas en deploy (5: token, 2× BIGINT, imágenes, UNIQUE)
 │   └── health-check.sh          Verificación post-deploy (/api, /manager, /ws)
 ├── .github/workflows/
 │   ├── ci.yml                   node --check, build y 38 pruebas con MySQL efímero
@@ -354,8 +354,9 @@ estructura: `jugadors`, `respostes`, `estat`, `ronda`, `preguntes`, `config`, `h
 zod, delega en `PartidaService.create()` y carga las preguntas ya asignadas a las rondas desde MySQL.
 
 > Ojo: `/api/preguntes` lee `src/data/questions.json`, pero las rondas reales eligen filas de la
-> tabla `PREGUNTA`. Para cambiar las preguntas jugables hay que tocar `database/init.sql` (o el
-> futuro importador RAD-5), no ese JSON.
+> tabla `PREGUNTA`. Para cambiar las preguntas jugables hay que tocar `database/init.sql` o usar el
+> importador RAD-5 (protegido con `x-admin-token`), no ese JSON. Los GET públicos no devuelven
+> `resposta_correcta`.
 
 ### 5.3 Arquitectura en capas
 
@@ -510,6 +511,8 @@ respondido (por eso el frontend solo hace el `DELETE` al salir del lobby).
 | `2026-11-17_rejoin_token.sql` | **Vigente e idempotente.** Añade `rejoin_token`, rellena con `UUID()`, `NOT NULL` e índice único. Lo aplica `scripts/db-compat.sh` en cada deploy |
 | `2026-11-17_bigint_preguntas.sql` | **Vigente e idempotente.** Amplía a `BIGINT` los campos de `PREGUNTA`. Lo aplica `scripts/db-compat.sh` en cada deploy, después del token |
 | `2026-11-19_pregunta_imagen.sql` | **Vigente e idempotente.** Añade `imagen_url`, `imagen_keyword` e `imagen_alt` y rellena metadatos de las 15 preguntas iniciales. Lo aplica `scripts/db-compat.sh` en tercer lugar |
+| `2026-11-22_pregunta_duplicados_unique.sql` | **Vigente e idempotente.** Reasigna las `RONDA` de duplicados exactos y añade `UNIQUE (enunciat(190), id_categoria)`. Lo aplica `db-compat.sh` en cuarto lugar; aborta si hay colisiones de prefijo |
+| `2026-11-22_respuesta_valor_bigint.sql` | **Vigente e idempotente.** Amplía `RESPUESTA.valor_estimat` a `BIGINT`. Lo aplica `db-compat.sh` en quinto y último lugar |
 | `2026-11-15_compat_rejoin_token_nullable.sql` | Histórico; no aplicar con el código actual |
 | `2026-11-15_rollback_rejoin_token.sql` | Histórico; **no aplicar**, dejaría al código sin columna donde guardar el token |
 
@@ -534,7 +537,7 @@ sub-unidad (IDs 269 y 284) se expresan ahora en mil·litres. `datos_prueba.sql` 
 ```text
 Screens/      AccessScreen, LobbyScreen, QuestionScreen, ResultsScreen
 Components/   PlayerCard, PlayerCardHost, LeaderboardRow, ResultRow
-Styles/       main.uss, theme.uss, components.uss, screens.uss
+Styles/       main.uss, theme.uss, components.uss, screens.uss, status.uss
 Textures/     bg-gradient.png
 NetworkConfig.asset   URLs centralizadas (Local / Remot)
 ```
@@ -658,16 +661,19 @@ La orden remota es:
 
 ```bash
 cd "$DEPLOY_PATH" && git sparse-checkout set --no-cone '/*' '!/Unity/' \
-  && git pull origin main && sh scripts/db-compat.sh \
+  && git fetch origin main && git checkout "$HEAD_SHA" \
+  && sh scripts/db-compat.sh \
   && docker-compose up -d --build && sh scripts/health-check.sh
 ```
 
-`scripts/db-compat.sh` aplica, en orden y con fail-fast, `2026-11-17_rejoin_token.sql`,
-`2026-11-17_bigint_preguntas.sql` y `2026-11-19_pregunta_imagen.sql`; las dos migraciones históricas
-del 15/11 siguen sin aplicarse. `scripts/health-check.sh` verifica con reintentos `/api/health`, `/health`,
-`/manager/health` y el handshake `/ws` (HTTP 101); si falla, el deploy falla visiblemente. Las 38
-pruebas se ejecutaron el 18/11 en el stack de desarrollo local con **38/38 OK**; el CI las volverá
-a ejecutar cuando corra. No se ha validado el despliegue en producción.
+`scripts/db-compat.sh` aplica, en orden y con fail-fast, cinco migraciones idempotentes: las tres
+del 17/11 (token, `BIGINT` de `PREGUNTA` e imágenes) y las dos del 22/11 (`UNIQUE` de pregunta por
+categoría y `BIGINT` de `RESPUESTA`); las dos migraciones históricas del 15/11 siguen sin aplicarse.
+`scripts/health-check.sh` verifica con reintentos `/api/health` (`adminConfigured`), `/api/health/db`
+(`SELECT 1`), `/health`, `/manager/health` y el handshake `/ws` (HTTP 101) con un `Origin` permitido;
+si falla, el deploy falla visiblemente. Las 38 pruebas de integración se ejecutaron en el stack de
+desarrollo local con **38/38 OK** el 18/11 y de nuevo el **22/11** tras la tanda fase 1+2; el CI las
+ejecuta con MySQL 8 efímero. No se ha validado el despliegue en producción.
 
 ### 9.5 Entornos y direcciones
 
@@ -748,7 +754,7 @@ docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d --build   #
 docker compose ps
 docker compose down                            # NUNCA con -v si quieres conservar los datos
 
-# Inicialización (solo volumen nuevo) y migraciones del 17/11 (ya las aplica db-compat.sh)
+# Inicialización (solo volumen nuevo) y 5 migraciones vigentes (ya las aplica db-compat.sh)
 docker exec -i xampp_container2 /opt/lampp/bin/mysql -u root < database/init.sql
 docker exec -i xampp_container2 /opt/lampp/bin/mysql -u root < database/migrations/2026-11-17_rejoin_token.sql
 docker exec -i xampp_container2 /opt/lampp/bin/mysql -u root < database/migrations/2026-11-17_bigint_preguntas.sql
@@ -775,7 +781,7 @@ No dar por hechas estas filas. Detalle y plan en
 | REST/WS seguros (B02) | ✅ | Alta REST con `esperant` y sin token, `x-rejoin-token` en PATCH/DELETE, errores 500 opacos, `/ws` con verificación de `Origin` |
 | `CLOSE_ROUND` y timeout de voto (B04) | ✅ | Tres vías de cierre con guard `tancantRonda`; `VOTE_TIMEOUT_MS` (60 s por defecto), temporizador en memoria y compensación si falla la BD |
 | Electron (`electron/`) | ❌ | Falta el empaquetado de escritorio del frontend |
-| Sequelize (RAD-2) | 🟡 | Modelos `Categoria`/`Pregunta` sin `sync()`, CRUD, DTOs zod, asociación 1-N y borrado transaccional con `FOR UPDATE`. 8 pruebas unitarias OK; REST requiere stack |
+| Sequelize (RAD-2) | 🟡 | Modelos `Categoria`/`Pregunta` sin `sync()`, CRUD, DTOs zod, asociación 1-N y borrado transaccional con `FOR UPDATE`. 12 unitarias OK (12/12); 4 REST en CI y local (16/16) |
 | Importación/exportación JSON y CSV (RAD-5) | 🟡 | `validarPregunta()`, `fs.promises`, `csv-parse`/`csv-stringify`, una transacción por importación, duplicados y errores por fila. Endpoint de partida CSV/JSON y del banco |
 | Gestor M9 completo | ❌ | Solo registro + health; faltan password, start/stop, logs y alertas |
 | Clasificación SQL (RAD-3) | 🟡 | `GET /api/partidas/:id/classificacio` con `JOIN`/`SUM`/`GROUP BY`; el WS sigue usando la clasificación en memoria para la partida en directo |
@@ -785,13 +791,13 @@ No dar por hechas estas filas. Detalle y plan en
 | `BIGINT` / `SliderInt` en Unity | 🟡 | DTO con `long`, slider limitado a `int`; el controlador recorta el rango |
 | Validación de Unity en Play | 🟡 | Código, escena y snapshot implementados; requiere Unity Hub `6000.3.28f1` |
 
-✅ significa «implementado en el código», no «verificado en este entorno». Las 8 pruebas
-unitarias de `game-service/tests/dades.test.js` sí se ejecutaron en local (9/9 OK); la suite de
-38 pruebas de integración se ejecutó contra una instancia local del servicio (38/38 OK en una
-pasada; 37/38 en otra por el health-check del manager en Docker contra el host). Las REST de
-RAD-2/3/5 (`DADES_INTEGRATION=1`) dieron **12/12 OK** tras aplicar la migración
-`2026-11-19_pregunta_imagen.sql` al volumen local y corregir un `this` no enlazado en el
-controlador de importación (Express no enlaza los métodos del controlador).
+✅ significa «implementado en el código», no «verificado en este entorno». Las 12 pruebas
+unitarias de `game-service/tests/dades.test.js` se ejecutaron en local (**12/12 OK**); la suite de
+38 pruebas de integración se ejecutó contra una instancia local del servicio (**38/38 OK** el
+22/11 con la tanda fase 1+2; antes, 37/38 en una pasada por el health-check del manager en Docker
+contra el host). Las 4 REST de RAD-2/3/5 (`DADES_INTEGRATION=1`) dieron **16/16** en total (12
+unitarias + 4 REST) tras aplicar las cinco migraciones al volumen local. El token de administración
+(`x-admin-token`) protege todas las escrituras y los GET públicos no filtran `resposta_correcta`.
 Orden pendiente: **Electron → gestor M9 → CHECK/validación en Play**.
 
 ---
@@ -808,8 +814,9 @@ Orden pendiente: **Electron → gestor M9 → CHECK/validación en Play**.
 - `.env` nunca se versiona; `.env_example` coincide con `init.sql` e incluye `UNSPLASH_ACCESS_KEY`.
   La clave es privada del servidor: `UnsplashService` la usa con `fetch` y timeout de 4 s; sin clave
   o sin red la imagen se omite y la ronda continúa. Nunca loguear la clave ni los headers.
-- Migraciones idempotentes; `db-compat.sh` aplica en deploy las tres vigentes (token del 17/11,
-  `BIGINT` del 17/11 e imágenes del 19/11). No aplicar la migración de *rollback* del 15/11.
+- Migraciones idempotentes; `db-compat.sh` aplica en deploy las cinco vigentes (token y `BIGINT`
+  del 17/11, imágenes del 19/11, `UNIQUE` de pregunta y `BIGINT` de respuesta del 22/11). No aplicar
+  la migración de *rollback* del 15/11.
 - Un `POST /api/rooms` solo devuelve el token una vez; ni las consultas de participantes ni
   `POST /api/participants` lo exponen. `PATCH`/`DELETE` requieren `x-rejoin-token`.
 - Verificar siempre en servidor el estado de la partida, el rol del host y el permiso del token: la
@@ -817,8 +824,10 @@ Orden pendiente: **Electron → gestor M9 → CHECK/validación en Play**.
 - No usar `docker compose down -v` salvo que se quiera borrar el volumen `xampp_mysql`.
 - Verificación disponible aquí: `npm run build` (frontend, ejecutado en el contenedor),
   `node --check <archivo>` o `node -e "require('./src/routes.js')"` (servicios), `npm test`
-  (38 pruebas con el stack en marcha; **38/38 OK** el 18/11 en desarrollo local; el CI las volverá
-  a ejecutar cuando corra). Unity y Electron no se pueden construir ni probar en este entorno.
+  (38 pruebas con el stack en marcha; **38/38 OK** el 18/11 y el 22/11 en desarrollo local),
+  `npm run test:dades` (12 unitarias, **12/12**) y con `DADES_INTEGRATION=1` (**16/16**, 4 REST).
+  El CI ejecuta todas con MySQL 8 efímero. Unity y Electron no se pueden construir ni probar en
+  este entorno.
 
 ---
 

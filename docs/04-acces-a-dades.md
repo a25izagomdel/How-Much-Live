@@ -3,38 +3,42 @@
 ## 1. Model entitat-relació
 
 ```text
-+-----------+          +-----------+
-| CATEGORIA |1        N| PREGUNTA  |
-|-----------|----------|-----------|
-| id        |          | id        |
-| nom       |          | enunciat  |
-+-----+-----+          | resposta  |
-      |1               | unitat    |
-      |                | minimo    |
-      |N               | maximo    |
-+-----+-----------+    +-----+-----+
-| PARTIDA         |          |1
-|-----------------|          |
-| id              |          |N
-| codi (UNIQUE)   |    +-----+-----+
-| estat           |1  N| RONDA     |
-| data_inici      |----|-----------|
-| num_rondes      |    | id        |
-| num_participants|    | nombre    |
-+-----+-----------+    | estat     |
-      |1               +-----+-----+
-      |                      |1
-      |N                     |
-+-----+-----------+          |N
-| PARTICIPANTS    |1        N|
-|-----------------|----------+
-| id              |    +-----------+
-| nom             |    | RESPUESTA |
-|                 |----|-----------|
-+-----------------+  1 | valor     |
-                        | posicio   |
-                        | punts     |
-                        +-----------+
++---------------+        +---------------------------+
+| CATEGORIA     |1      N| PREGUNTA                  |
+|---------------|--------|---------------------------|
+| id_categoria  |        | id_pregunta               |
+| nom_categoria |        | enunciat                  |
++-------+-------+        | resposta_correcta BIGINT  |
+        |1               | unitat                    |
+        |                | minimo / maximo BIGINT    |
+        |N               | id_categoria              |
++-------+--------+       | imagen_url/keyword/alt    |
+| PARTIDA        |       +-------------+-------------+
+|----------------|                    |1
+| id_partida     |                    |
+| codi_partida UQ|                    |N
+| estat          |1  N +--------------+------+
+| data_inici     |----| RONDA                |
+| id_categoria   |    |----------------------|
+| num_rondas     |    | id_ronda             |
+| num_participants   | nombre_ronda         |
++-------+--------+    | estat                |
+        |1            | codi_partida         |
+        |             | id_pregunta          |
+        |N            +-----------+----------+
++-------+--------+                |1
+| PARTICIPANTS   |1             N|
+|----------------|--------------+
+| id_participant |     +---------------------------+
+| nom            |     | RESPUESTA                 |
+| codi_partida   |-----|---------------------------|
+| rejoin_token UQ|  1  | id_resposta               |
++---------------+      | id_participant            |
+                       | id_ronda                  |
+                       | valor_estimat BIGINT      |
+                       | posicio                   |
+                       | punts                     |
+                       +---------------------------+
 ```
 
 Cardinalitats:
@@ -48,12 +52,12 @@ Cardinalitats:
 
 | Taula | Columnes | Claus i restriccions |
 |---|---|---|
-| `CATEGORIA` | `id_categoria`, `nom_categoria` | PK `id_categoria`; `nom` NOT NULL |
+| `CATEGORIA` | `id_categoria`, `nom_categoria` | PK `id_categoria`; `nom_categoria` NOT NULL |
 | `PARTIDA` | `id_partida`, `estat`, `codi_partida`, `data_inici`, `id_categoria`, `num_rondas`, `num_participants` | PK; `codi_partida` UNIQUE; FK `id_categoria`; `estat` ENUM(`esperant`,`en curs`,`acabada`) |
 | `PARTICIPANTS` | `id_participant`, `nom`, `codi_partida`, `rejoin_token` | PK; `UNIQUE (codi_partida, nom)`; `rejoin_token` UNIQUE i NOT NULL (generat pel servidor); FK `codi_partida` |
 | `PREGUNTA` | `id_pregunta`, `enunciat`, `resposta_correcta`, `unitat`, `minimo`, `maximo`, `id_categoria`, `imagen_url`, `imagen_keyword`, `imagen_alt` | PK; FK `id_categoria`; `resposta_correcta` `BIGINT NOT NULL`; `minimo`/`maximo` `BIGINT NULL`; columnes d'imatge `NULL` |
 | `RONDA` | `id_ronda`, `nombre_ronda`, `estat`, `codi_partida`, `id_pregunta` | PK; FK `codi_partida`; FK `id_pregunta`; `estat` ENUM(`en espera`,`oberta`,`tancada`) |
-| `RESPUESTA` | `id_resposta`, `id_participant`, `id_ronda`, `valor_estimat`, `posicio`, `punts` | PK; `UNIQUE (id_participant, id_ronda)`; FK participant `RESTRICT`; FK ronda |
+| `RESPUESTA` | `id_resposta`, `id_participant`, `id_ronda`, `valor_estimat`, `posicio`, `punts` | PK; `UNIQUE (id_participant, id_ronda)`; `valor_estimat` `BIGINT`; FK participant `RESTRICT`; FK ronda |
 
 Pendent (RAD-1): afegir `CHECK` (`num_rondas > 0`, `num_participants > 0`,
 `minimo <= maximo`, `posicio >= 0`, `punts >= 0`, `nombre_ronda > 0`) i separar l'esquema
@@ -78,6 +82,16 @@ inicials. Si no s'aplica, `ronda.repository.js` detecta l'error de columna absen
 aquests camps, però no hi haurà foto. `UnsplashService` és best-effort: amb `UNSPLASH_ACCESS_KEY`
 absent o sense xarxa, la partida continua.
 
+El 22/11 s'han afegit dues migracions més, també idempotents i aplicades per `db-compat.sh` **després**
+de la d'imatges: `database/migrations/2026-11-22_pregunta_duplicados_unique.sql` (restricció única
+del títol de pregunta per categoria, per evitar duplicats en importar) i
+`database/migrations/2026-11-22_respuesta_valor_bigint.sql` (`RESPUESTA.valor_estimat` a `BIGINT`,
+per conservar estimacions grans amb la mateixa precisió que `PREGUNTA`). `init.sql` ja conté les
+cinc restriccions/columnes; un volum antic arriba al mateix esquema quan es desplega. Els dos
+fitxers del 15/11 són històrics i no s'han d'aplicar amb aquest codi. Les cinc s'han aplicat i
+verificat en local el 22/11 sobre `xampp_mysql` (índex únic present i `valor_estimat` `BIGINT`),
+i `/api/health/db` confirma la connexió amb `SELECT 1`.
+
 ## 3. Què es desa i què viu en memòria
 
 Criteri: una dada es desa si (a) ha de durar més que la ronda o el procés, (b) cal que SQL la
@@ -89,11 +103,11 @@ calculi o (c) una transacció l'ha de bloquejar i comprovar.
 | Partida (codi, estat, categoria, núm. rondes) | BD | El codi ha de ser únic i l'estat ha de sobreviure al procés |
 | Participants (nom i token) | BD | `UNIQUE (codi_partida, nom)` evita noms repetits; `rejoin_token` (únic, generat pel servidor) permet reprendre el participant sense suplantació |
 | Rondes (número, pregunta, estat) | BD | Cal bloquejar-les amb `FOR UPDATE` en respondre i tancar |
-| Respostes (valor, posició, punts) | BD | Avui la classificació es reconstrueix en memòria des d'aquestes files; l'objectiu RAD-3 és calcular-la amb SQL |
+| Respostes (valor, posició, punts) | BD | Amb aquestes files es calcula la classificació SQL sota demanda (`GET /api/partidas/:id/classificacio`); la partida en directe manté un rànquing en memòria |
 | Connexions obertes | Memòria | Ningú no les consulta a la BD; canvien a cada segon |
 | Qui ha respost en directe | Memòria (`sala.respostes`) | És estat de UI en temps real; la resposta ja és a la BD |
 | Estat de la ronda en curs | Memòria (`rondaTancada`, `tancantRonda`, `timerVot`) | És control de flux, no dada de negoci; el timeout es reprograma si falla la BD i s'atura amb la sala buida |
-| Classificació acumulada i final | **No es desa** | S'ha de calcular amb `JOIN`/`SUM`/`GROUP BY` sobre `RESPUESTA` (RAD-3, pendent); avui ho fa `classificacio()` a `websockets.js` mentre la sala és viva |
+| Classificació acumulada i final | **No es desa en una taula** | Es calcula amb `JOIN`/`SUM`/`GROUP BY` sobre `RESPUESTA` quan se sol·licita (RAD-3 resolt); mentre la sala és viva, `classificacio()` a `websockets.js` manté el rànquing en memòria per al joc en directe |
 | `posicio` i `punts` de la ronda en curs | BD en tancar | Un cop calculats formen part del resultat i s'exporten |
 
 ## 4. Operacions de persistència
@@ -101,7 +115,8 @@ calculi o (c) una transacció l'ha de bloquejar i comprovar.
 | Operació | Tecnologia | Notes |
 |---|---|---|
 | Crear categoria / llistar / editar / esborrar | **Sequelize** (RAD-2) | Bloquejar esborrat si té preguntes |
-| CRUD de preguntes i consultes amb `include` de categoria | **Sequelize** (RAD-2) | Models sobre taules existents, sense `sync()` |
+| CRUD de preguntes i consultes amb `include` de categoria | **Sequelize** (RAD-2) | Models sobre taules existents, sense `sync()`; les escriptures exigeixen `x-admin-token` |
+| GET públic del banc de preguntes | **mysql2** / JSON estàtic | `/api/preguntes` i `/api/preguntas` sense `resposta_correcta`; cap token requerit |
 | Crear partida + rondes + amfitrió | **mysql2**, transacció | Atomicitat: si falla una part, rollback |
 | Unir-se a una partida (WS) | **mysql2**, transacció + `FOR UPDATE` | Bloqueja `PARTIDA` i comprova límit i estat |
 | Alta de participant (REST) | **mysql2**, transacció + `FOR UPDATE` | Bloqueja `PARTIDA` i exigeix `estat === 'esperant'` (409 si no); no retorna el token |
@@ -167,7 +182,7 @@ Regles de `validarPregunta(pregunta) → { valid, errors }`:
 - `resposta_correcta`: enter.
 - `minimo` i `maximo`: enters i `minimo <= maximo`.
 - `resposta_correcta` dins de `[minimo, maximo]`.
-- `id_categoria`: enter existent a `CATEGORIA`.
+- `id_categoria`: enter positiu; **l'existència a `CATEGORIA` la comprova `pregunta.service.js`**, no `validarPregunta()`.
 - `unitat`: string opcional.
 
 La importació ha de desar les vàlides i retornar un resum:

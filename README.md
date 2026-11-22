@@ -21,7 +21,7 @@ L'abast del projecte inclou **dues aplicacions client** (Unity amb UI Toolkit i 
 
 ## 3. Estat actual del desenvolupament
 
-**Estat:** En desenvolupament. El joc web funciona de cap a cap, amb reconnexió per token, traspàs d'amfitrió diferit, tancament manual i per timeout de la ronda, `FOR UPDATE` a la resposta i CI amb gate de desplegament; el client Unity ja està al repositori (pendent de validar en Play), mentre que Electron i part de la capa de dades encara no existeixen. Les 38 proves d'integració s'han executat el 18/11 contra el stack de desenvolupament local amb **38/38 OK**; el CI les tornarà a executar quan corri.
+**Estat:** En desenvolupament. El joc web funciona de cap a cap, amb reconnexió per token, traspàs d'amfitrió diferit, tancament manual i per timeout de la ronda, `FOR UPDATE` a la resposta i CI amb gate de desplegament; el client Unity ja està al repositori (pendent de validar en Play), mentre que Electron i l'eina de gestió M9 encara no existeixen. Les 38 proves d'integració es van executar el 18/11 (**38/38 OK**); les proves de dades s'han reexecutat el 22/11 amb les cinc migracions aplicades (**12/12** unitàries i **16/16** amb `DADES_INTEGRATION=1`). La suite d'integració s'ha reexecutat el 22/11 amb la tanda integrada: **38/38 OK**.
 
 | Component | Estat |
 |---|---|
@@ -33,7 +33,7 @@ L'abast del projecte inclou **dues aplicacions client** (Unity amb UI Toolkit i 
 | Base de dades | 🟡 Esquema operatiu amb capa Sequelize (RAD-2), importació/exportació JSON/CSV (RAD-5) i classificació SQL; falten restriccions `CHECK` |
 | Desplegament Docker + Nginx + Caddy | ✅ Caddy termina TLS i Nginx proxya `/api`, `/ws` i `/manager`; `ci.yml` + `deploy.yml` amb gate i `health-check.sh`, URL amb fallback |
 | Documentació tècnica | 🟡 En curs a [`docs/`](docs/) i [`doc/`](doc/) |
-| Proves | 🟡 38 proves d'integració (**38/38 OK** en una passada, 37/38 en una altra perquè el manager dins de Docker no pot sondejar la instància local del host) i 9 proves unitàries (`npm run test:dades`, 9/9 OK). Amb `DADES_INTEGRATION=1`, **12/12 OK** (incloses importació JSON/CSV, exportacions i classificació SQL) |
+| Proves | 🟡 38 proves d'integració (**38/38 OK** el 22/11 amb la tanda fase 1+2; abans, 37/38 en una passada perquè el manager dins de Docker no podia sondejar la instància local del host), 12 proves unitàries (`npm run test:dades`, **12/12 OK**) i 4 proves REST amb `DADES_INTEGRATION=1` (**16/16** en total; importació JSON/CSV, exportacions, classificació SQL i ocultació de respostes) |
 
 ### 3.1. Compliment de l'enunciat
 
@@ -49,7 +49,7 @@ L'abast del projecte inclou **dues aplicacions client** (Unity amb UI Toolkit i 
 | RAD-2 — Sequelize | 🟡 Models/CRUD/validacions/associació a `game-service/`, sense `sync()` |
 | RAD-3 — Joc amb mysql2 | 🟡 Classificació en directe en memòria i consulta SQL amb endpoint REST |
 | RAD-4 — Transaccions | ✅ `FOR UPDATE` a `RONDA` en respondre i tancar; ordre `RONDA → PARTIDA → RESPUESTA` |
-| RAD-5 — Fitxers JSON/CSV | 🟡 Importació atòmica JSON/CSV i exportació JSON/CSV; proves REST pendents d'executar amb stack |
+| RAD-5 — Fitxers JSON/CSV | 🟡 Importació atòmica JSON/CSV i exportació JSON/CSV, amb `x-admin-token`; proves REST executades al CI i en local (16/16) |
 | RAD-6 — Capa de dades | ✅ |
 | Docker + Nginx + desplegament | ✅ CI amb 38 proves, gate per `workflow_run` i health-check post-deploy |
 
@@ -201,13 +201,16 @@ npm start
    docker exec -i xampp_container2 /opt/lampp/bin/mysql -u root < database/init.sql
    ```
 
-   Si el volum `xampp_mysql` és anterior al 17/11, el desplegament aplica automàticament les dues
-   migracions idempotents (`rejoin_token` i `BIGINT` de `PREGUNTA`) mitjançant `scripts/db-compat.sh`.
-   També les pots llançar a mà si cal:
+   Si el volum `xampp_mysql` és antic, el desplegament aplica automàticament les cinc migracions
+   idempotents vigents mitjançant `scripts/db-compat.sh`, en aquest ordre i amb fail-fast. També les
+   pots llançar a mà si cal:
 
    ```bash
    docker exec -i xampp_container2 /opt/lampp/bin/mysql -u root < database/migrations/2026-11-17_rejoin_token.sql
    docker exec -i xampp_container2 /opt/lampp/bin/mysql -u root < database/migrations/2026-11-17_bigint_preguntas.sql
+   docker exec -i xampp_container2 /opt/lampp/bin/mysql -u root < database/migrations/2026-11-19_pregunta_imagen.sql
+   docker exec -i xampp_container2 /opt/lampp/bin/mysql -u root < database/migrations/2026-11-22_pregunta_duplicados_unique.sql
+   docker exec -i xampp_container2 /opt/lampp/bin/mysql -u root < database/migrations/2026-11-22_respuesta_valor_bigint.sql
    ```
 
    No apliquis `2026-11-15_rollback_rejoin_token.sql` amb aquest codi: el deixaria sense columna on
@@ -221,7 +224,7 @@ npm start
    ```
 
 **Desplegament amb gate.** Un `push` a `main` (o a `develop`) executa
-`.github/workflows/ci.yml` (`node --check`, build del frontend i les 38 proves amb MySQL 8 efímer).
+`.github/workflows/ci.yml` (`node --check`, build del frontend, 38 proves d'integració i 12 proves unitàries + 4 de REST amb MySQL 8 efímer).
 `.github/workflows/deploy.yml` **no** escolta `push` directe: s'enganxa amb `workflow_run` quan CI
 acaba amb èxit, només si l'esdeveniment és `push` i la branca és `main`. Té `environment: production`,
 `concurrency`, `timeout-minutes` i requereix aprovació manual configurada com a *Required reviewers*
@@ -229,19 +232,21 @@ a GitHub → Settings → Environments → production (el YAML no la força). L'
 
 ```bash
 cd "$DEPLOY_PATH" && git sparse-checkout set --no-cone '/*' '!/Unity/' \
-  && git pull origin main && sh scripts/db-compat.sh \
+  && git fetch origin main && git checkout "$HEAD_SHA" \
+  && sh scripts/db-compat.sh \
   && docker-compose up -d --build && sh scripts/health-check.sh
 ```
 
 El `sparse-checkout` exclou `Unity/` (client d'escriptori) del working tree del servidor: es
-versiona, però no es desplega. `db-compat.sh` és l'única migració automàtica: aplica, en ordre i
-amb fail-fast, `database/migrations/2026-11-17_rejoin_token.sql` (columna, `UUID()`, `NOT NULL` i
-índex únic) i `database/migrations/2026-11-17_bigint_preguntas.sql` (`PREGUNTA` a `BIGINT`). El codi
-actual sempre desa el token i els volums antics arriben a l'esquema de `init.sql`. La resta de
-migracions de `database/migrations/` es llancen a mà i han de ser **idempotents**.
-`health-check.sh` verifica `/api/health`, `/health`, `/manager/health` i el handshake `/ws` (101)
-amb reintents; si falla, el desplegament falla. Les 38 proves s'han executat el 18/11 en el stack de
-desenvolupament local amb **38/38 OK**; el CI les tornarà a executar quan corri. Detalls, rollback i
+versiona, però no es desplega. El `checkout` utilitza el SHA exacte `workflow_run.head_sha` auditat
+pel CI, no un `main` mòbil. `db-compat.sh` és l'única migració automàtica: aplica, en ordre i amb
+fail-fast, cinc migracions idempotents (token, `BIGINT` de `PREGUNTA`, imatges, `UNIQUE` de pregunta
+per categoria i `BIGINT` de `RESPUESTA`). El codi actual sempre desa el token i els volums antics
+arriben a l'esquema de `init.sql`; la resta de fitxers de `database/migrations/` són històrics.
+`health-check.sh` verifica `/api/health` (`adminConfigured`), `/api/health/db` (`SELECT 1`),
+`/health`, `/manager/health` i el handshake `/ws` (101) amb un `Origin` permès i reintents; si
+falla, el desplegament falla. Les 38 proves s'han executat el 18/11 i de nou el 22/11 en el stack de
+desenvolupament local amb **38/38 OK**; el CI les executa amb MySQL 8 efímer. Detalls, rollback i
 recreació de la BD a
 [`docs/06-desplegament-i-operacions.md`](docs/06-desplegament-i-operacions.md).
 

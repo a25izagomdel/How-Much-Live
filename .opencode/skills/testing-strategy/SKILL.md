@@ -21,4 +21,4 @@ Lee `docs/00-auditoria-i-pla.md`, `docs/01-visio-i-abast.md` y `docs/05-product-
 Token ausente/incorrecto y no exposición; rejoin durante ronda; host refresh/transferencia; respuestas concurrentes; cierre de ronda y timeouts; persistencia tras reinicio; BIGINT y precisión JS/C#; errores REST/WS; sala vacía/gracia; rutas `/api`, `/ws`, `/manager`.
 
 ## Informe
-Por cada prueba: comando, entorno, resultado real, duración si disponible y limitaciones. Distingue no ejecutada, bloqueada y fallida. No modifiques datos de desarrollo compartidos; usa fixtures/BD aislada. La auditoría documenta 33 pruebas de integración y ausencia de CI para ellas: comprueba el estado actual.
+Por cada prueba: comando, entorno, resultado real, duración si disponible y limitaciones. Distingue no ejecutada, bloqueada y fallida. No modifiques datos de desarrollo compartidos; usa fixtures/BD aislada. Estado real a 22/11: 38 pruebas de integración, 12 unitarias de datos y 4 REST (`DADES_INTEGRATION=1`, 16/16), todas en CI con MySQL 8 efímero y gate de deploy; verifica siempre el estado actual en la auditoría.
