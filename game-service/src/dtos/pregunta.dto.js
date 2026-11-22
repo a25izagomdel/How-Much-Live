@@ -59,6 +59,14 @@ function PreguntaResponseDTO(pregunta) {
     };
 }
 
+// DTO públic: mateixos camps que el de resposta llevat de la solució. El banc
+// de preguntes és consultable per tothom, però resposta_correcta només s'ha
+// d'exposar a les rutes d'administració i d'exportació.
+function PreguntaPublicDTO(pregunta) {
+    const { resposta_correcta, ...publica } = PreguntaResponseDTO(pregunta);
+    return publica;
+}
+
 // Valida una pregunta importada i retorna { valid, errors } (RAD-5).
 function validarPregunta(pregunta) {
     if (!pregunta || typeof pregunta !== 'object' || Array.isArray(pregunta)) {
@@ -108,6 +116,7 @@ module.exports = {
     ActualitzarPreguntaDTO,
     CrearCategoriaImportDTO,
     PreguntaResponseDTO,
+    PreguntaPublicDTO,
     validarPregunta,
     normalitzarPregunta
 };

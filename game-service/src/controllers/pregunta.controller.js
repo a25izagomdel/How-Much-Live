@@ -2,7 +2,8 @@ const preguntaService = require('../services/pregunta.service.js');
 const {
     CrearPreguntaDTO,
     ActualitzarPreguntaDTO,
-    PreguntaResponseDTO
+    PreguntaResponseDTO,
+    PreguntaPublicDTO
 } = require('../dtos/pregunta.dto.js');
 const { enviarError } = require('../utils/http-error.js');
 const AppError = require('../utils/app-error.js');
@@ -19,7 +20,7 @@ class PreguntaController {
     async getAll(req, res) {
         try {
             const preguntes = await preguntaService.getAll();
-            return res.json(preguntes.map(PreguntaResponseDTO));
+            return res.json(preguntes.map(PreguntaPublicDTO));
         } catch (error) {
             return enviarError(res, error);
         }
@@ -29,7 +30,7 @@ class PreguntaController {
         try {
             const { id } = req.params;
             const pregunta = await preguntaService.getById(id);
-            return res.json(PreguntaResponseDTO(pregunta));
+            return res.json(PreguntaPublicDTO(pregunta));
         } catch (error) {
             return enviarError(res, error);
         }

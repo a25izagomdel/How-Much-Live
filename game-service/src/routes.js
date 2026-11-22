@@ -20,6 +20,8 @@ const preguntaRoutes = require("./routes/pregunta.routes.js");
 
 const { consulta } = require("./utils/pool.js");
 const { enviarError } = require("./utils/http-error.js");
+const AppError = require("./utils/app-error.js");
+const { adminConfigured } = require("./middleware/admin.js");
 const { CrearPartidaDTO, PartidaResponseDTO } = require("./dtos/partida.dto.js");
 const { RondaResponseDTO } = require("./dtos/ronda.dto.js");
 
@@ -139,7 +141,24 @@ function createRouter(rooms) {
   router.use("/images", imageRoutes);
 
   router.get("/health", (req, res) => {
-    res.json({ ok: true, rooms: rooms.size });
+    res.json({
+      ok: true,
+      rooms: rooms.size,
+      // False només en producció sense ADMIN_TOKEN: les rutes d'admin
+      // estan llavors tancades i el desplegament ha de fallar visiblement.
+      adminConfigured: adminConfigured()
+    });
+  });
+
+  // Comprovació de BD a banda: /health continua sent barat i no toca MySQL.
+  router.get("/health/db", async (req, res) => {
+    try {
+      await consulta("SELECT 1 AS ok");
+      return res.json({ ok: true });
+    } catch (error) {
+      console.error("[API] error en la comprovació de BD:", error.code ?? error.name);
+      return enviarError(res, new AppError(503, "La base de dades no està disponible"));
+    }
   });
 
   // Es manté /preguntas (guionet baix) per compatibilitat i s'afegeix l'àlies

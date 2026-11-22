@@ -14,6 +14,12 @@ const RespostaService = require("./services/resposta.service.js");
 const RondaRepository = require("./repositories/ronda.repository.js");
 const RespostaRepository = require("./repositories/resposta.repository.js");
 const { UnsplashService } = require("./services/unsplash.service.js");
+const { aBigInt } = require("./utils/bigint.js");
+const { distanciaBigInt } = require("./utils/puntuacio.js");
+const {
+  ActualitzarRespostaDTO,
+  valorEstimatPublic
+} = require("./dtos/resposta.dto.js");
 
 const MISSATGE_ERROR_GENERIC = "Error intern del servidor";
 
@@ -347,7 +353,9 @@ function connect(server, rooms) {
             participant.id_participant,
             rondaActual.id_ronda
           );
-          if (respostaActual) resposta = respostaActual.valor_estimat;
+          if (respostaActual) {
+            resposta = valorEstimatPublic(respostaActual.valor_estimat);
+          }
         }
       } catch (e) {
         console.error(
@@ -381,7 +389,7 @@ function connect(server, rooms) {
     // sala perquè el comptador i el tancament automàtic siguin correctes.
     if (!anterior && respostaActual) {
       sala.respostes.set(jugador.id, {
-        valor_estimat: respostaActual.valor_estimat,
+        valor_estimat: valorEstimatPublic(respostaActual.valor_estimat),
         at: Date.now(),
       });
     }
@@ -411,8 +419,10 @@ function connect(server, rooms) {
         ? {
             id_pregunta: rondaActual.id_pregunta,
             enunciat: rondaActual.enunciat,
-            minimo: rondaActual.minimo,
-            maximo: rondaActual.maximo,
+            // PREGUNTA.minimo/maximo són BIGINT: amb bigNumberStrings poden
+            // arribar com a cadena i trencar l'aritmètica del client.
+            minimo: valorEstimatPublic(rondaActual.minimo),
+            maximo: valorEstimatPublic(rondaActual.maximo),
             unitat: rondaActual.unitat,
             imagen_url: rondaActual.imagen_url ?? null,
             imagen_alt: rondaActual.imagen_alt ?? null,
@@ -682,8 +692,9 @@ function connect(server, rooms) {
         question: {
           id_pregunta: p.id_pregunta,
           enunciat: p.enunciat,
-          minimo: p.minimo,
-          maximo: p.maximo,
+          // BIGINT → número quan és segur, cadena decimal només si el supera.
+          minimo: valorEstimatPublic(p.minimo),
+          maximo: valorEstimatPublic(p.maximo),
           unitat: p.unitat,
           imagen_url: p.imagen_url ?? null,
           imagen_alt: p.imagen_alt ?? null,
@@ -707,12 +718,26 @@ function connect(server, rooms) {
     }
 
     const p = sala.preguntes[sala.ronda];
-    const valor_estimat = Math.round(Number(msg.valor_estimat));
 
-    if (!Number.isFinite(valor_estimat)) {
+    // RESPUESTA.valor_estimat és BIGINT: s'accepta un enter segur o una cadena
+    // decimal i es compara amb BigInt contra els límits de la pregunta.
+    const validacio = ActualitzarRespostaDTO.safeParse({
+      valor_estimat: msg.valor_estimat,
+    });
+
+    if (!validacio.success) {
       return error(ws, "TYPE_NUM", "Valor no numèric");
     }
-    if (valor_estimat < p.minimo || valor_estimat > p.maximo) {
+
+    const valor_estimat = validacio.data.valor_estimat;
+    const valorBig = aBigInt(valor_estimat);
+    const minim = aBigInt(p.minimo);
+    const maxim = aBigInt(p.maximo);
+
+    if (valorBig === null) {
+      return error(ws, "TYPE_NUM", "Valor no numèric");
+    }
+    if ((minim !== null && valorBig < minim) || (maxim !== null && valorBig > maxim)) {
       return error(
         ws,
         "MIN_MAX",
@@ -815,14 +840,16 @@ function connect(server, rooms) {
 
     const results = [...sala.jugadors.values()].map((j) => {
       const r = perParticipant.get(j.id_participant);
-      const valor_estimat = r
-        ? r.valor_estimat
-        : sala.respostes.get(j.id)?.valor_estimat ?? null;
+      // Prioritzem el valor validat en memòria: mysql2 pot retornar BIGINT
+      // grans com a Number i ja no podríem recuperar la precisió exacta.
+      const valor_estimat = valorEstimatPublic(
+        sala.respostes.get(j.id)?.valor_estimat ?? r?.valor_estimat ?? null
+      );
       const punts = r ? r.punts : 0;
-      const distancia =
-        valor_estimat == null
-          ? null
-          : Math.abs(valor_estimat - p.resposta_correcta);
+      const distanciaBig = distanciaBigInt(valor_estimat, p.resposta_correcta);
+      const distancia = distanciaBig === null
+        ? null
+        : valorEstimatPublic(distanciaBig);
 
       j.punts += punts;
 
@@ -857,7 +884,7 @@ function connect(server, rooms) {
       id_ronda: p.id_ronda,
       nombre_ronda: sala.ronda + 1,
       enunciat: p.enunciat,
-      resposta_correcta: p.resposta_correcta,
+      resposta_correcta: valorEstimatPublic(p.resposta_correcta),
       unitat: p.unitat,
       results,
       classificacio: classificacio(sala),

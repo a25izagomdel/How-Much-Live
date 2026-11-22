@@ -2,6 +2,7 @@ const express = require('express');
 const router = express.Router();
 const multer = require('multer');
 const preguntaController = require('../controllers/pregunta.controller');
+const { requireAdmin } = require('../middleware/admin.js');
 const { enviarError } = require('../utils/http-error.js');
 const AppError = require('../utils/app-error.js');
 const path = require('path');
@@ -27,15 +28,17 @@ const pujarFitxer = (req, res, next) => {
 };
 
 // Les rutes estàtiques van abans de /:id perquè Express no les interpreti com a id.
-router.get('/exportar', preguntaController.exportarJSON);
-router.get('/exportar-csv', preguntaController.exportarCSV);
-router.post('/importar', pujarFitxer, preguntaController.importar);
-router.post('/importar-csv', pujarFitxer, preguntaController.importarCSV);
+// Importar, exportar i escriure el banc són operacions d'administració: els
+// lectura (/ i /:id) continuen sent públiques i sense resposta correcta.
+router.get('/exportar', requireAdmin, preguntaController.exportarJSON);
+router.get('/exportar-csv', requireAdmin, preguntaController.exportarCSV);
+router.post('/importar', requireAdmin, pujarFitxer, preguntaController.importar);
+router.post('/importar-csv', requireAdmin, pujarFitxer, preguntaController.importarCSV);
 
 router.get('/', preguntaController.getAll);
 router.get('/:id', preguntaController.getById);
-router.post('/', preguntaController.create);
-router.put('/:id', preguntaController.update);
-router.delete('/:id', preguntaController.delete);
+router.post('/', requireAdmin, preguntaController.create);
+router.put('/:id', requireAdmin, preguntaController.update);
+router.delete('/:id', requireAdmin, preguntaController.delete);
 
 module.exports = router;
