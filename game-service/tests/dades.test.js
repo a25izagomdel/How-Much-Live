@@ -4,7 +4,14 @@
 const assert = require('node:assert/strict');
 const { stringify } = require('csv-stringify/sync');
 
-const { validarPregunta, normalitzarPregunta, CrearPreguntaDTO } = require('../src/dtos/pregunta.dto.js');
+const {
+    validarPregunta, normalitzarPregunta, CrearPreguntaDTO,
+    PreguntaResponseDTO, PreguntaPublicDTO
+} = require('../src/dtos/pregunta.dto.js');
+const {
+    CrearRespostaDTO, ActualitzarRespostaDTO, RespostaResponseDTO, valorEstimatPublic
+} = require('../src/dtos/resposta.dto.js');
+const { calcularPunts, distanciaBigInt } = require('../src/utils/puntuacio.js');
 const { aBigInt } = require('../src/utils/bigint.js');
 const { statusPerError } = require('../src/utils/http-error.js');
 const sequelize = require('../src/config/sequelize.js');
@@ -66,6 +73,67 @@ async function main() {
         }).resposta_correcta, gran);
         assert.equal(String(aBigInt(gran)), gran);
         assert.equal(aBigInt('9223372036854775808'), null);
+    });
+
+    await prova('PreguntaPublicDTO amaga la resposta correcta', () => {
+        const pregunta = {
+            id_pregunta: 1, enunciat: 'Prova', resposta_correcta: 40075,
+            unitat: 'km', minimo: 1, maximo: 100, id_categoria: 3,
+            categoria: { nom_categoria: 'Ciència' }
+        };
+        const publica = PreguntaPublicDTO(pregunta);
+        assert.equal('resposta_correcta' in publica, false);
+        assert.equal(publica.enunciat, 'Prova');
+        assert.equal(publica.id_pregunta, 1);
+        assert.equal(publica.nom_categoria, 'Ciència');
+        assert.equal(PreguntaResponseDTO(pregunta).resposta_correcta, 40075);
+    });
+
+    await prova('resposta BIGINT: cadena decimal acceptada i número insegur rebutjat', () => {
+        const gran = '11000000000000000';
+        const valid = ActualitzarRespostaDTO.safeParse({ valor_estimat: gran });
+        assert.equal(valid.success, true);
+        assert.equal(valid.data.valor_estimat, gran);
+        assert.equal(CrearRespostaDTO.safeParse({
+            id_participant: 1, id_ronda: 1, valor_estimat: gran
+        }).success, true);
+
+        const invalids = [
+            Number.MAX_SAFE_INTEGER + 1, 1.5, -1.5, '1.5', 'abc', '', null,
+            Infinity, NaN, '9223372036854775808'
+        ];
+        invalids.forEach((valor) => {
+            assert.equal(
+                ActualitzarRespostaDTO.safeParse({ valor_estimat: valor }).success,
+                false,
+                `no hauria de passar: ${String(valor)}`
+            );
+        });
+
+        assert.equal(valorEstimatPublic(gran), gran);
+        assert.equal(valorEstimatPublic('40075'), 40075);
+        assert.equal(valorEstimatPublic(40075), 40075);
+        assert.equal(RespostaResponseDTO({
+            id_resposta: 1, id_participant: 2, id_ronda: 3,
+            valor_estimat: gran, posicio: 1, punts: 3
+        }).valor_estimat, gran);
+    });
+
+    await prova('distància BIGINT exacta i puntuació amb empats', () => {
+        const correcta = '11000000000000000';
+        assert.equal(distanciaBigInt('11000000000000001', correcta), 1n);
+        assert.equal(distanciaBigInt('10999999999999999', correcta), 1n);
+        assert.equal(distanciaBigInt(correcta, correcta), 0n);
+        assert.equal(valorEstimatPublic(distanciaBigInt('11000000000000001', correcta)), 1);
+
+        const respostes = [
+            { id_resposta: 1, valor_estimat: '11000000000000001' },
+            { id_resposta: 2, valor_estimat: correcta },
+            { id_resposta: 3, valor_estimat: '10999999999999999' }
+        ];
+        const calcul = calcularPunts(respostes, correcta);
+        assert.deepEqual(calcul.map((r) => r.posicio), [2, 1, 2]);
+        assert.deepEqual(calcul.map((r) => r.punts), [2, 5, 2]);
     });
 
     await prova('CrearPreguntaDTO aplica les invariants de rang', () => {
@@ -163,13 +231,54 @@ async function main() {
     if (process.env.DADES_INTEGRATION === '1') {
         const API = process.env.API_BASE_TEST || 'http://localhost:8080';
         const sufix = Date.now().toString(36);
+        const ADMIN_HEADERS = {
+            'x-admin-token': process.env.ADMIN_TOKEN || 'dev-admin-token'
+        };
 
         async function pujar(ruta, nom, contingut, tipus) {
             const cos = new FormData();
             cos.append('fitxer', new Blob([contingut], { type: tipus }), nom);
-            const res = await fetch(`${API}${ruta}`, { method: 'POST', body: cos });
+            const res = await fetch(`${API}${ruta}`, {
+                method: 'POST', headers: ADMIN_HEADERS, body: cos
+            });
             return { status: res.status, body: await res.json() };
         }
+
+        await prova('REST: GET públic sense resposta i escriptures amb token', async () => {
+            const llista = await fetch(`${API}/api/preguntas`);
+            assert.equal(llista.status, 200);
+            const preguntes = await llista.json();
+            assert.ok(Array.isArray(preguntes) && preguntes.length > 0);
+            const id = preguntes[0].id_pregunta;
+
+            for (const ruta of ['/api/preguntas', '/api/preguntes']) {
+                const res = await fetch(`${API}${ruta}`);
+                assert.equal(res.status, 200, ruta);
+                const dades = await res.json();
+                assert.ok(Array.isArray(dades) && dades.length > 0, ruta);
+                assert.ok(
+                    dades.every((p) => !('resposta_correcta' in p) && !('answer' in p)),
+                    `${ruta} exposa la resposta correcta`
+                );
+
+                const detall = await fetch(`${API}${ruta}/${id}`);
+                assert.equal(detall.status, 200, `${ruta}/${id}`);
+                const pregunta = await detall.json();
+                assert.equal(pregunta.resposta_correcta, undefined, ruta);
+                assert.equal(pregunta.answer, undefined, ruta);
+            }
+
+            const exportar = await fetch(`${API}/api/preguntas/exportar`);
+            assert.equal(exportar.status, 403);
+            const crear = await fetch(`${API}/api/preguntas`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    enunciat: 'Prova sense token', resposta_correcta: 1, id_categoria: 8
+                })
+            });
+            assert.equal(crear.status, 403);
+        });
 
         await prova('REST: importació JSON documentada amb categoria nova', async () => {
             const res = await pujar('/api/preguntas/importar', 'preguntes.json', JSON.stringify({
@@ -191,12 +300,16 @@ async function main() {
             assert.equal(res.status, 200, JSON.stringify(res.body));
             assert.equal(res.body.importades, 1);
 
-            const exportacio = await fetch(`${API}/api/preguntas/exportar`);
+            const exportacio = await fetch(`${API}/api/preguntas/exportar`, {
+                headers: ADMIN_HEADERS
+            });
             assert.equal(exportacio.status, 200);
             const dades = await exportacio.json();
             assert.ok(Array.isArray(dades.categories) && Array.isArray(dades.preguntes));
 
-            const csvBanc = await fetch(`${API}/api/preguntas/exportar-csv`);
+            const csvBanc = await fetch(`${API}/api/preguntas/exportar-csv`, {
+                headers: ADMIN_HEADERS
+            });
             assert.equal(csvBanc.status, 200);
             assert.match(await csvBanc.text(), /imagen_keyword/);
         });

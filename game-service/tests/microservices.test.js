@@ -290,6 +290,13 @@ async function main() {
     assert.equal(res.status, 200);
     assert.equal(res.body.ok, true);
     assert.equal(typeof res.body.rooms, 'number');
+    assert.equal(typeof res.body.adminConfigured, 'boolean');
+    // El valor depèn de l'entorn del contenidor del servidor, no del procés
+    // de test: només en podem comprovar el tipus de manera independent.
+
+    const db = await http('GET', `${API}/api/health/db`);
+    assert.equal(db.status, 200);
+    assert.equal(db.body.ok, true);
   });
 
   await test('GET /api/preguntes → array sin respuesta', async () => {
