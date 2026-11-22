@@ -90,7 +90,11 @@ jobs:
           # scripts/health-check.sh comprova /api/health (amb adminConfigured),
           # /api/health/db (SELECT 1), /health, /manager/health i el handshake
           # /ws amb Origin permès, amb un máxim de 30 intents per endpoint.
+          # Els build s'executen d'un en un: `up -d --build` construeix les
+          # tres imatges en paral·lel i el `npm install` del frontend pot ser
+          # mort per l'OOM killer (exit 137) en una VM petita. Després s'aixeca
+          # el stack amb --no-build per no tornar a construir-ho tot.
           ssh -i ~/.ssh/deploy_key \
             -p "$SSH_PORT" \
             "$SSH_USER@$SSH_HOST" \
-            "cd '$DEPLOY_PATH' && git sparse-checkout set --no-cone '/*' '!/Unity/' && git fetch origin main && git checkout '$HEAD_SHA' && sh scripts/db-compat.sh && docker-compose up -d --build && sh scripts/health-check.sh"
+            "cd '$DEPLOY_PATH' && git sparse-checkout set --no-cone '/*' '!/Unity/' && git fetch origin main && git checkout '$HEAD_SHA' && sh scripts/db-compat.sh && docker-compose build game-service && docker-compose build service-manager && docker-compose build frontend && docker-compose up -d --no-build && sh scripts/health-check.sh"
