@@ -498,8 +498,12 @@ respondido (por eso el frontend solo hace el `DELETE` al salir del lobby).
 Todas las migraciones, incluso las automáticas, tienen que ser idempotentes porque `init.sql` solo
 se lee con un volumen nuevo: un contenedor en marcha nunca vuelve a ejecutarlo.
 
-Otros ficheros: `preguntas.sql` es un extra opcional de 70 preguntas (IDs 16–85, `INSERT IGNORE`,
-sin categoría General) que el deploy no aplica; `datos_prueba.sql` y `script_BBDD.sql` están obsoletos.
+Otros ficheros: `preguntas.sql` es un extra opcional de preguntas (IDs 16–499, `INSERT IGNORE`,
+sin categoría General) que el deploy no aplica. Todas las respuestas y rangos son enteros y
+respetan el tipo `BIGINT` de `init.sql`: el script ya no altera el esquema de `PREGUNTA`. Los
+valores fraccionarios originales se redondearon al entero más cercano y las dos preguntas
+sub-unidad (IDs 269 y 284) se expresan ahora en mil·litres. `datos_prueba.sql` y
+`script_BBDD.sql` están obsoletos.
 
 ---
 
@@ -755,7 +759,7 @@ No dar por hechas estas filas. Detalle y plan en
 | Gestor M9 completo | ❌ | Solo registro + health; faltan password, start/stop, logs y alertas |
 | Clasificación SQL (RAD-3) | ❌ | Se calcula en memoria; no se puede consultar una partida acabada |
 | Restricciones `CHECK` (RAD-1) | ❌ | Faltan validaciones a nivel de esquema |
-| Distancia y gráfico en resultados | ❌ | `ROUND_RESULTS` no envía `distancia` |
+| Distancia y gráfico en resultados | ✅ | `ROUND_RESULTS` envía `distancia`; `ResultsView.vue` pinta barras y `Leaderboard` muestra `puntsRonda` |
 | `BIGINT` / `SliderInt` en Unity | 🟡 | DTO con `long`, slider limitado a `int`; el controlador recorta el rango |
 | Validación de Unity en Play | 🟡 | Código, escena y snapshot implementados; requiere Unity Hub `6000.3.28f1` |
 

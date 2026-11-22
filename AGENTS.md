@@ -20,7 +20,10 @@ the file you edit.
 - `docs/` holds the project deliverables (vision, UX/UI, architecture and protocol, data access,
   backlog) plus the audit and roadmap in `docs/00-auditoria-i-pla.md`. `doc/` holds older
   operational docs (Docker guide, service-manager notes, Penpot wireframes, DB screenshots).
-- `.github/workflows/deploy.yml` is the only CI: on push to `main` it SSHes to the server and runs
+- `.github/workflows/ci.yml` checks syntax, builds the frontend and runs the 38 integration tests
+  with an ephemeral MySQL 8 for pushes/PRs to `main`/`develop`. `.github/workflows/deploy.yml` is
+  triggered by `workflow_run` after a successful CI on `main`, requires manual `production` approval
+  and SSHes to the server to run
   `git sparse-checkout set --no-cone '/*' '!/Unity/' && git pull origin main && sh scripts/db-compat.sh && docker-compose up -d --build`.
   The `sparse-checkout` step keeps the `Unity/` desktop client out of the production working tree
   (it is versioned, but never deployed; it runs before the pull so it also works on a fresh clone).
@@ -106,9 +109,11 @@ docker exec -i xampp_container2 /opt/lampp/bin/mysql -u root < database/init.sql
 - Ignore `database/datos_prueba.sql` (stale columns `num_ronda_total`, `num_ronda`) and
   `database/script_BBDD.sql` (older duplicate schema). Only `init.sql` is runnable; `migrations/`
   holds manual, historical scripts.
-- `database/preguntas.sql` (main-only commit `e149c1d`) is an **optional** seed of 70 extra
-  questions (IDs 16–85, no General category). It uses `INSERT IGNORE` and is not applied by the
-  deploy; run it by hand only if you want those questions.
+- `database/preguntas.sql` is an **optional** seed of extra questions (IDs 16–499, no General
+  category). It uses `INSERT IGNORE`, is not applied by the deploy, and no longer alters the schema:
+  every answer and range is an integer compatible with the `BIGINT` columns from `init.sql`.
+  Fractional values were rounded to the nearest integer; the two sub-unit questions (IDs 269 and
+  284) are now expressed in millilitres.
 - Category `8` ("General") is a wildcard: any question is valid. Game states are Catalan enums:
   partida `esperant|en curs|acabada`, ronda `en espera|oberta|tancada`.
 - Rebuild images after changing `package.json`; dev mode only bind-mounts `frontend/` and
@@ -180,35 +185,36 @@ Do not claim any of the ❌ rows exists. Source of truth: `docs/00-auditoria-i-p
 | DI — Vue + Vuetify + Pinia | 🟡 Works; mixed hand-written CSS/HTML, no transitions, `alert()` for errors |
 | DI — Electron | ❌ No `electron/` dir, no dependency |
 | Unity + UI Toolkit | 🟡 UI Toolkit + C# HTTP/WS client (`NativeWebSocket`) + `SampleScene.unity` wired; pending manual Play verification in Unity Hub `6000.3.28f1` |
-| M9 — REST + native WS | 🟡 Works; missing host round-close and voting timeout |
+| M9 — REST + native WS | 🟡 Works; host `CLOSE_ROUND`, `VOTE_TIMEOUT_MS`, `FOR UPDATE` and token header implemented |
 | M9 — Microservices | 🟡 Only one business service (`game-service`) |
 | M9 — Manager tool (password, start/stop, logs, alerts) | ❌ Registry + health only |
 | RAD-1 — ER + `schema.sql` + `dades-inicials.sql` + `CHECK` | 🟡 Schema exists as `init.sql`; no `CHECK`, non-canonical filenames |
 | RAD-2 — Sequelize models/CRUD/validations/association | ❌ Zero Sequelize code |
 | RAD-3 — `mysql2` game + SQL ranking | 🟡 Pool and unique answer exist; ranking computed in memory, no `JOIN`/`SUM`/`GROUP BY` endpoint |
-| RAD-4 — Three transactional operations | 🟡 `FOR UPDATE` on join; **not** on answer (round is read without lock) |
+| RAD-4 — Three transactional operations | ✅ `FOR UPDATE` on join, answer and round close; lock order `RONDA → PARTIDA → RESPUESTA` |
 | RAD-5 — `fs.promises` JSON import + `validarPregunta()` + CSV export | ❌ Absent |
 | RAD-6 — Data layer separated, typed errors | ✅ With dead leftovers (`utils/db.js`, `utils/errors.js`, `diagnostic.js`) |
-| Docker Compose + Nginx + deploy | 🟡 Local only; production URL pending, no tests in CI |
+| Docker Compose + Nginx + deploy | 🟡 CI runs 38 tests with a gate on deploy; production URL and Unity Play still need manual verification |
 | Kick-off docs (vision, UX, architecture, data, backlog) | ✅ Now in `docs/` |
 
 ## Known gaps and bugs
 
-1. **Round can stall forever.** Only `sala.respostes.size === sala.jugadors.size` closes it; no
-   `CLOSE_ROUND` for the host and no timeout.
-2. **Answer race (RAD-4).** `resposta.service.create` validates the round with `findById` (no
-   `FOR UPDATE`); a late answer can be stored while another transaction closes the round and end up
-   without points.
-3. **REST join bypasses the game state.** `POST /api/participants` locks `PARTIDA` but does not
-   check `estat === 'esperant'`; only `onJoin` blocks it.
-4. **Results lack distance and chart.** `ROUND_RESULTS` omits `distancia`; `ResultsView.vue` paints
-   a flat list.
+1. **~~Round can stall forever~~ → resolved.** It closes when everyone answers, via host
+   `CLOSE_ROUND`, or via the `VOTE_TIMEOUT_MS` timer; all three go through `finalitzarRonda()`.
+2. **~~Answer race (RAD-4)~~ → resolved.** Answering and closing lock `RONDA` with `FOR UPDATE`
+   and follow the `RONDA → PARTIDA → RESPUESTA` order.
+3. **~~REST join bypasses the game state~~ → resolved.** `POST /api/participants` checks
+   `estat === 'esperant'` under `FOR UPDATE` and no longer returns the token.
+4. **~~Results lack distance and chart~~ → resolved.** `ROUND_RESULTS` sends `distancia` and
+   `ResultsView.vue` paints distance bars plus `puntsRonda` in the leaderboard.
 5. **No SQL ranking.** No `GET /api/partidas/:id/classificacio`; proved ranking lives only in
    memory, so finished games cannot be queried without a live room.
 6. **No `CHECK` constraints** (`num_rondas > 0`, `minimo <= maximo`, `posicio >= 0`, …).
 7. **Manager is not the M9 tool** (no password, start/stop, logs, alerts).
-8. **The 33 tests do not run in CI.** They need MySQL and both services, and the deploy workflow
-   does not even hit `/health`; a regression can reach production unnoticed.
+8. **~~The tests do not run in CI~~ → resolved.** `ci.yml` runs the 38 integration tests with an
+   ephemeral MySQL 8 and gates `deploy.yml`, which ends with `scripts/health-check.sh`. The script
+   does not check the DB with `SELECT 1` and does not send an `Origin` header, so those two cases
+   still need manual verification.
 9. **Deferred host transfer has a 60 s window.** A disconnecting host keeps the role if it rejoins
    with its token inside `TEMPS_GRACIA`; only after that interval does the role move to the first
    connected player. Until then no new round can be started. The full 60 s handover is only verified

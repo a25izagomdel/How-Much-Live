@@ -8,12 +8,17 @@ import TimerBar from '../components/TimerBar.vue'
 const router = useRouter()
 const game = useGameStore()
 
+const puntosRonda = computed(() => new Map(
+  (game.resultadosRonda?.results ?? []).map(r => [r.playerId, r.punts])
+))
+
 const jugadoresClasificacion = computed(() => {
   const lista = game.resultadosRonda?.classificacio ?? game.clasificacion
   return lista.map(j => ({
     playerId: j.playerId,
     nom: j.nom,
     punts: j.punts,
+    puntsRonda: puntosRonda.value.get(j.playerId) ?? 0,
     avatar: j.avatar
   }))
 })
@@ -22,9 +27,17 @@ const clasificacionFinalLista = computed(() =>
   game.clasificacionFinal.map(j => ({
     playerId: j.playerId,
     nom: j.nom,
-    punts: j.punts
+    punts: j.punts,
+    puntsRonda: 0
   }))
 )
+
+const maxDistancia = computed(() =>
+  Math.max(1, ...(game.resultadosRonda?.results ?? []).map(r => r.distancia ?? 0))
+)
+
+const ampladaBarra = (r) =>
+  `${Math.max(6, 100 - ((r.distancia ?? 0) / maxDistancia.value) * 100)}%`
 
 const creandoNuevaPartida = ref(false)
 
@@ -80,6 +93,16 @@ watch(
   }
 )
 
+watch(
+  () => game.resultadosRonda,
+  (resultats) => {
+    if (resultats && router.currentRoute.value.name !== 'results') {
+      router.push('/results')
+    }
+  },
+  { immediate: true }
+)
+
 </script>
 
 <template>
@@ -106,7 +129,7 @@ watch(
     </div>
 
     <div class="caixa-codi">
-      {{ game.partida.codi_partida || 'XXXXX' }}
+      {{ game.partida.codi_partida || 'XXXX' }}
     </div>
 
     <h1>HOW MUCH LIVE</h1>
@@ -124,12 +147,35 @@ watch(
         etiqueta="Propera pregunta"
         :temporitzador="game.partida.estat_connexio ? game.temporitzadorResultats : null"
       />
-      <ul>
-        <li v-for="r in game.resultadosRonda.results" :key="r.playerId">
-          {{ r.nom }}: {{ r.valor_estimat ?? '—' }} → {{ r.punts }} punts
-          (total {{ r.total }})
-        </li>
-      </ul>
+      <div class="resultats-grafic">
+        <div
+          v-for="r in game.resultadosRonda.results"
+          :key="r.playerId"
+          class="resultat-fila"
+          :class="{'resultat-fila--yo' : r.playerId === game.partida.playerId}"
+        >
+          <div class="resultat-cap">
+            <strong>
+              {{ r.nom }}
+              <span v-if="r.playerId === game.partida.playerId" class="resultat-yo">TÚ</span>
+            </strong>
+            <span class="resultat-punts">+{{ r.punts }}p · {{ r.total }}p total</span>
+          </div>
+          <div class="resultat-barra">
+            <div
+              class="resultat-barra__fill"
+              :class="{'resultat-barra__fill--exacte' : r.distancia === 0}"
+              :style="{width: ampladaBarra(r)}"
+            >
+            </div>
+          </div>
+          <div class="resultat-dades">
+            <span>{{ r.valor_estimat ?? '-' }} {{ game.resultadosRonda.unitat }}</span>
+            <span v-if="r.distancia != null">a {{ r.distancia }} {{ game.resultadosRonda.unitat }} de la resposta</span>
+            <span v-else>Sense resposta</span>
+          </div>
+        </div>
+      </div>
     </div>
 
     <Leaderboard
@@ -169,29 +215,75 @@ watch(
   align-self: center;
 }
 
-.resposta-correcta ul {
-  list-style: none;
-  padding: 0;
-  margin: 0;
+.resultats-grafic {
   display: flex;
   flex-direction: column;
-  gap: var(--space-2);
-  text-align: left;
-  overflow-x: auto;
+  gap: var(--space-3);
+  width: 100%;
 }
 
-.resposta-correcta li {
-  padding: 9px 14px;
+.resultat-fila {
+  padding: 10px 12px;
   border-radius: var(--radius-sm);
   background-color: var(--color-surface-soft);
   border: 1px solid rgba(142, 101, 60, 0.2);
   color: var(--color-text-dark);
-  font-size: var(--text-sm);
-  font-weight: 600;
+  text-align: left;
 }
 
-.resposta-correcta li:nth-child(even) {
+.resultat-fila--yo {
+  border-color: var(--color-primary);
   background-color: var(--color-surface-alt);
+}
+
+.resultat-cap {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-2);
+  font-size: var(--text-sm);
+}
+
+.resultat-yo {
+  margin-left: var(--space-2);
+  padding: 1px 6px;
+  border-radius: var(--radius-pill);
+  background-color: var(--color-primary);
+  color: var(--color-bg);
+  font-size: var(--text-xs);
+  font-weight: 700;
+}
+
+.resultat-punts {
+  color: var(--color-success-border);
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.resultat-barra {
+  height: 8px;
+  margin: 8px 0 6px;
+  border-radius: var(--radius-pill);
+  background-color: var(--color-pending);
+  overflow: hidden;
+}
+
+.resultat-barra__fill {
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, var(--color-success-border), var(--color-success));
+  transition: width 0.5s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.resultat-barra__fill--exacte {
+  background: linear-gradient(90deg, var(--color-primary), var(--color-primary-hover));
+}
+
+.resultat-dades {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-2);
+  font-size: var(--text-xs);
+  color: var(--color-text-dark-muted);
 }
 
 .botones {

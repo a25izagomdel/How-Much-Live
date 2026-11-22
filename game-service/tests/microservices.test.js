@@ -443,6 +443,15 @@ async function main() {
       assert.equal(resultadosHost.payload.results.length, 2);
       assert.equal(resultadosHost.payload.id_ronda, resultadosPlayer.payload.id_ronda);
       assert.ok('resposta_correcta' in resultadosHost.payload);
+      assert.ok(
+        resultadosHost.payload.results.every(
+          (r) => r.distancia === null || typeof r.distancia === 'number'
+        )
+      );
+      assert.deepEqual(
+        resultadosHost.payload.results.map((r) => r.distancia),
+        resultadosPlayer.payload.results.map((r) => r.distancia)
+      );
       assert.equal(resultadosHost.payload.classificacio.length, 2);
       assertTimer(resultadosHost.payload, 'deadline_resultats', 'durada_resultats_ms');
 

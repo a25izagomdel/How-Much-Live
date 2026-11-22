@@ -39,7 +39,7 @@ L'abast del projecte inclou **dues aplicacions client** (Unity amb UI Toolkit i 
 
 | Bloc | Estat |
 |---|---|
-| DI — Vue + Vuetify + Pinia | 🟡 Falten animacions, diferència/gràfic als resultats i missatges d'error no bloquejants |
+| DI — Vue + Vuetify + Pinia | 🟡 Falten animacions i missatges d'error no bloquejants; els resultats ja mostren diferència/gràfic |
 | DI — Electron | ❌ |
 | Unity + UI Toolkit | 🟡 UI Toolkit + scripts C# (HTTP/WebSocket, `GameManager`, controladors) i `SampleScene.unity` configurada; pendent de validar en Play amb Unity Hub |
 | M9 — API REST + WebSocket | ✅ `CLOSE_ROUND`, timeout, Origin, errors opacs; l'alta REST valida l'estat i no exposa token |

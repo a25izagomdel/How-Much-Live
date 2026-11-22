@@ -16,8 +16,8 @@ Nginx + Caddy, CI amb gate de deploy i una suite d'integració de **38 proves**,
 corri). Però respecte a l'abast obligatori
 falta **aproximadament la meitat**, i no és cosmètica: Electron, RAD-2 (Sequelize), RAD-5
 (fitxers) i l'eina de gestió de microserveis (M9) no existeixen; el client Unity ja està implementat
-però pendent de validar en Play, i continuen havent-hi buits funcionals (classificació SQL,
-`distancia`/gràfic i `CHECK`, entre d'altres).
+però pendent de validar en Play, i continuen havent-hi buits funcionals (classificació SQL i
+`CHECK`, entre d'altres).
 
 > **Nota de reversió (15/11/2026).** Els canvis funcionals i d'infra del 13 de novembre es van
 > revertir perquè el joc no acabava de funcionar: reconnexió amb token privat, traspàs d'amfitrió,
@@ -98,8 +98,9 @@ Llegenda: ✅ complert · 🟡 parcial · ❌ absent.
 
 ### 3.2 Forats que continuen oberts
 
-4. **Resultats sense diferència ni gràfic.** `ROUND_RESULTS` envia `valor_estimat`, `punts` i
-   `posicio`, però no `distancia`; `ResultsView.vue` pinta una llista plana.
+4. **~~Resultats sense diferència ni gràfic~~ → resolt.** `ROUND_RESULTS` inclou `distancia` per a
+   cada resposta i `ResultsView.vue` pinta barres de distància amb el marcador «TÚ» i passa
+   `puntsRonda` al `Leaderboard`.
 5. **Classificació no calculada en SQL.** No hi ha endpoint tipus
    `GET /api/partidas/:id/classificacio`; es reconstrueix en memòria i no es pot consultar una
    partida acabada sense sala viva. Incompleix RAD-3.
@@ -136,7 +137,7 @@ Llegenda: ✅ complert · 🟡 parcial · ❌ absent.
 Estat a 18/11: B00 (documentació), B01 (RAD-4), B02 (REST/WS segurs), B03 (client Unity), B04
 (tancament de ronda) i B05 (CI/deploy) s'han implementat. La resta del pla —de B06 a B15— continua
 pendent: Electron, Sequelize/RAD-2, RAD-5, eina de gestió M9, classificació SQL, `CHECK`,
-`distancia`/gràfic, BIGINT/SliderInt a Unity, validació en Play i neteja de fitxers morts. Les
+BIGINT/SliderInt a Unity, validació en Play i neteja de fitxers morts. Les
 línies següents conserven el pla original amb els elements ja fets marcats com a tals.
 
 ### Bloc A — Backend i dades obligatoris (1 setmana)
@@ -147,7 +148,8 @@ línies següents conserven el pla original amb els elements ja fets marcats com
    exportació CSV amb `csv-stringify`.
 3. ✅ **Fet (B01/B02):** RAD-4 amb `FOR UPDATE` a la ronda en respondre i en tancar, ordre de
    bloqueig `RONDA → PARTIDA → RESPUESTA` i comprovació d'`estat === 'esperant'` a l'alta REST.
-4. Endpoint de classificació amb `JOIN`/`SUM`/`GROUP BY` i `distancia` a `ROUND_RESULTS`.
+4. Endpoint de classificació amb `JOIN`/`SUM`/`GROUP BY` (**pendent**); `distancia` a
+   `ROUND_RESULTS` ✅ **fet**.
 5. ✅ **Fet (B04):** flux de joc amb `CLOSE_ROUND` per a l'amfitrió i temps límit configurable
    (`VOTE_TIMEOUT_MS`, 60 s per defecte; timer en memòria).
 6. `ON DELETE CASCADE` de `RESPUESTA` → `PARTICIPANTS` perquè baixar un participant no falli.

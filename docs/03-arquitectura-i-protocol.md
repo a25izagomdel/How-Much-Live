@@ -82,15 +82,17 @@ contracte de dades (`codi_partida`, `punts`, `valor_estimat`).
 | `ROUND_STARTED` | `nombre_ronda`, `num_rondas`, `question{id_pregunta, enunciat, minimo, maximo, unitat}`, `deadline_vot`, `durada_vot_ms`, `ara_servidor_ms` | Tota la sala |
 | `ANSWER_RECEIVED` | `accepted: true` | Només a qui respon |
 | `VOTE_PROGRESS` | `answered`, `total`, `deadline_vot`, `durada_vot_ms`, `ara_servidor_ms` | Tota la sala (sense valors de resposta) |
-| `ROUND_RESULTS` | `id_ronda`, `nombre_ronda`, `enunciat`, `resposta_correcta`, `unitat`, `results[{playerId, id_participant, nom, valor_estimat, punts, posicio, total}]`, `classificacio[{posicio, playerId, id_participant, nom, punts}]`, `deadline_resultats`, `durada_resultats_ms`, `ara_servidor_ms` | Tota la sala |
+| `ROUND_RESULTS` | `id_ronda`, `nombre_ronda`, `enunciat`, `resposta_correcta`, `unitat`, `results[{playerId, id_participant, nom, valor_estimat, distancia, punts, posicio, total}]`, `classificacio[{posicio, playerId, id_participant, nom, punts}]`, `deadline_resultats`, `durada_resultats_ms`, `ara_servidor_ms` | Tota la sala |
 | `GAME_FINISH` | `classificacio[...]` | Tota la sala |
 | `NEW_GAME` | `codi_partida`, `id_participant_host`, `token` | Tota la sala, un missatge per jugador; `id_participant_host` i `token` només amb valor per a l'amfitrió |
 | `ERROR` | `code`, `message` | Només a qui ha provocat l'error |
 
-`ROUND_RESULTS` encara **no** inclou la distància; el frontend l'ha de rebre com a `distancia`
-per poder mostrar-la i dibuixar el gràfic (vegeu `00-auditoria-i-pla.md` §3.4).
+`ROUND_RESULTS` inclou `distancia` per a cada resposta (`null` si el jugador no ha respost) per
+poder mostrar-la i dibuixar el gràfic (vegeu `00-auditoria-i-pla.md` §3.2, punt 4). Abans d'emetre'l es
+reenvia un `ROOM_STATE` amb els punts acumulats ja actualitzats per si algun client perd el missatge
+de resultats.
 
-Els camps de temps són additiu i només informatius: `deadline_vot` i `deadline_resultats` són
+Els camps de temps són additius i només informatius: `deadline_vot` i `deadline_resultats` són
 epoch-ms absoluts, `durada_*_ms` és la durada configurada i `ara_servidor_ms` és l'hora del
 servidor en emetre el missatge. El client calcula el temps restant com a
 `(deadline − ara_servidor_ms) − (rellotge_monòton_local − rellotge_local_en_rebre)`, ho limita a
