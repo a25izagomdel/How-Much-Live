@@ -89,6 +89,25 @@ class PartidaController {
         }
     }
 
+    static async classificacio(req, res) {
+        try {
+            return res.status(200).json(await service.classificacio(Number(req.params.id)));
+        } catch (error) {
+            enviarError(res, error);
+        }
+    }
+
+    static async exportarJSON(req, res) {
+        try {
+            const dades = await service.exportarJSON(Number(req.params.id));
+            res.setHeader('Content-Type', 'application/json; charset=utf-8');
+            res.setHeader('Content-Disposition', `attachment; filename="Partida_${dades.partida.codi_partida}.json"`);
+            return res.status(200).json(dades);
+        } catch (error) {
+            enviarError(res, error);
+        }
+    }
+
     static async exportarCSV(req, res) {
         try {
             const { nomFitxer, contingut } = await service.exportarCSV(

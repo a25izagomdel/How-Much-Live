@@ -1,20 +1,20 @@
 const preguntaService = require('../services/pregunta.service.js');
-const { 
+const {
     CrearPreguntaDTO,
     ActualitzarPreguntaDTO,
     PreguntaResponseDTO
-} = require("../dtos/pregunta.dto.js");
-const { enviarError } = require("../utils/http-error.js");
+} = require('../dtos/pregunta.dto.js');
+const { enviarError } = require('../utils/http-error.js');
+const AppError = require('../utils/app-error.js');
 
 class PreguntaController {
-    
     async getAll(req, res) {
-      try {
-        const preguntes = await preguntaService.getAll();
-        return res.json(preguntes.map(PreguntaResponseDTO));
-      } catch (error) {
-        return enviarError(res, error);
-      }
+        try {
+            const preguntes = await preguntaService.getAll();
+            return res.json(preguntes.map(PreguntaResponseDTO));
+        } catch (error) {
+            return enviarError(res, error);
+        }
     }
 
     async getById(req, res) {
@@ -60,20 +60,52 @@ class PreguntaController {
         try {
             const { id } = req.params;
             await preguntaService.delete(id);
-            return res.json({ message: "Pregunta eliminada correctament" });
+            return res.json({ message: 'Pregunta eliminada correctament' });
         } catch (error) {
             return enviarError(res, error);
         }
     }
 
+    _fitxer(req, extensio) {
+        if (!req.file) {
+            throw new AppError(400, `Cal adjuntar un fitxer ${extensio} amb el camp 'fitxer'.`);
+        }
+    }
+
     async importar(req, res) {
         try {
-            if (!req.file) {
-                return res.status(400).json({ error: "Cal adjuntar un fitxer JSON amb el camp 'fitxer'" });
-            }
-
+            this._fitxer(req, 'JSON');
             const informe = await preguntaService.importarJSON(req.file.path);
             return res.status(200).json(informe);
+        } catch (error) {
+            return enviarError(res, error);
+        }
+    }
+
+    async importarCSV(req, res) {
+        try {
+            this._fitxer(req, 'CSV');
+            const informe = await preguntaService.importarCSV(req.file.path);
+            return res.status(200).json(informe);
+        } catch (error) {
+            return enviarError(res, error);
+        }
+    }
+
+    async exportarJSON(req, res) {
+        try {
+            return res.status(200).json(await preguntaService.exportarJSON());
+        } catch (error) {
+            return enviarError(res, error);
+        }
+    }
+
+    async exportarCSV(req, res) {
+        try {
+            const { nomFitxer, contingut } = await preguntaService.exportarCSV();
+            res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+            res.setHeader('Content-Disposition', `attachment; filename="${nomFitxer}"`);
+            return res.status(200).send(contingut);
         } catch (error) {
             return enviarError(res, error);
         }

@@ -14,10 +14,12 @@ resultats, classificació, reconnexió després d'un F5, tancament manual i per 
 Nginx + Caddy, CI amb gate de deploy i una suite d'integració de **38 proves**, executades el
 18/11 contra el stack de desenvolupament local amb **38/38 OK** (el CI les tornarà a executar quan
 corri). Però respecte a l'abast obligatori
-falta **aproximadament la meitat**, i no és cosmètica: Electron, RAD-2 (Sequelize), RAD-5
-(fitxers) i l'eina de gestió de microserveis (M9) no existeixen; el client Unity ja està implementat
-però pendent de validar en Play, i continuen havent-hi buits funcionals (classificació SQL i
-`CHECK`, entre d'altres).
+falta encara una part important: Electron i l'eina de gestió de microserveis (M9) no existeixen;
+el client Unity ja està implementat però pendent de validar en Play, i continuen havent-hi buits
+funcionals (`CHECK`, entre d'altres). En aquesta branca (`server-datos`) s'han afegit i
+verificat amb proves unitàries la capa Sequelize (RAD-2), la importació/exportació JSON i CSV
+(RAD-5) i l'endpoint de classificació SQL (RAD-3); les proves REST d'aquestes funcions
+requereixen el stack en marxa i estan preparades sota `DADES_INTEGRATION=1`.
 
 > **Nota de reversió (15/11/2026).** Els canvis funcionals i d'infra del 13 de novembre es van
 > revertir perquè el joc no acabava de funcionar: reconnexió amb token privat, traspàs d'amfitrió,
@@ -61,14 +63,14 @@ però pendent de validar en Play, i continuen havent-hi buits funcionals (classi
 | **M9 — Microserveis** | 🟡 | `game-service/` + `service-manager/`, però només **un** servei de negoci. L'enunciat en demana diversos amb criteri semàntic. |
 | **M9 — Eina de gestió** | ❌ | El gestor només registra serveis i comprova salut. No arrenca/atura, no mostra logs, no alerta d'errors i no té password. Ho admet `doc/gestor_microservicios_cambios.md` §7. |
 | **RAD-1 — Model i scripts** | 🟡 | `database/init.sql` crea 6 taules amb PK/FK/UNIQUE, però **cap `CHECK`** i amb noms no canònics (`schema.sql`, `dades-inicials.sql`). `datos_prueba.sql` i `script_BBDD.sql` són obsolets i segueixen versionats. |
-| **RAD-2 — Sequelize** | ❌ | Zero codi Sequelize al repositori. Sense models, CRUD, validacions ni associació categoria→preguntes. |
-| **RAD-3 — Joc amb mysql2** | 🟡 | Pool únic (`utils/pool.js`), `UNIQUE (id_participant, id_ronda)`, preguntes sense repetició. Però la classificació es calcula **en memòria** (`classificacio()` a `websockets.js`) i no hi ha endpoint amb `JOIN`/`SUM`/`GROUP BY`. |
+| **RAD-2 — Sequelize** | 🟡 | Models `Categoria`/`Pregunta` sobre `CATEGORIA`/`PREGUNTA` sense `sync()`, CRUD, DTO zod, associació 1-N, bloqueig d'esborrat de categoria amb preguntes i transaccions. Implementat a `game-service/`; pendent de validar les proves REST amb MySQL. |
+| **RAD-3 — Joc amb mysql2** | 🟡 | Pool únic (`utils/pool.js`), `UNIQUE (id_participant, id_ronda)`, preguntes sense repetició. A més hi ha `GET /api/partidas/:id/classificacio` amb `JOIN`/`SUM`/`GROUP BY`; el càlcul en memòria del WS es manté per al joc en directe. |
 | **RAD-4 — Transaccions** | ✅ | Crear partida, unir-se, respondre i tancar ronda són transaccionals. Ordre de bloqueig `RONDA → PARTIDA → RESPUESTA`: `findByIdAmbBloqueig()` fa `FOR UPDATE` a `RONDA` en respondre i en tancar; l'alta REST bloqueja `PARTIDA` i valida l'estat. |
-| **RAD-5 — Fitxers** | ❌ | No hi ha `fs.promises`, `validarPregunta()`, importació JSON ni `csv-stringify`/exportació CSV. |
+| **RAD-5 — Fitxers** | 🟡 | `validarPregunta()`, importació JSON/CSV amb `fs.promises` + `csv-parse` en una transacció, duplicats i errors per fila; exportació JSON/CSV del banc i de la partida amb `csv-stringify`. Proves unitàries OK; REST pendent d'executar amb stack. |
 | **RAD-6 — Capa de dades** | ✅ | `routes → controllers → services → repositories`, `AppError`, errors MySQL traduïts. Restes mortes: `utils/db.js`, `utils/errors.js`, `diagnostic.js`, `backend/`. |
 | **Docker + Nginx + Caddy + desplegament** | ✅ | `docker-compose.yml`, `frontend/nginx.conf` (`/api`, `/ws`, `/manager`), `Caddyfile` (TLS i `reverse_proxy frontend:80`). `ci.yml` compila i executarà les proves; `deploy.yml` només corre amb `workflow_run` de CI exitós a `main`, aprovació de `production` i `scripts/health-check.sh`. URL amb fallback i secret `PRODUCTION_URL`. |
 | **Documentació kick-off** | ✅ | Aquest `docs/` conté visió, UX/UI, arquitectura i protocol, accés a dades, backlog i auditoria; `doc/` té les guies operatives. |
-| **Proves** | 🟡 | 38 proves d'integració a `game-service/tests/microservices.test.js` (afegeixen alta REST amb partida iniciada, capçalera `x-rejoin-token`, `CLOSE_ROUND` i rebuig d'altres rutes WS). **Executades 18/11 al stack de desenvolupament local: 38/38 OK.** `ci.yml` les tornarà a executar quan corri. No n'hi ha d'unitàries. |
+| **Proves** | 🟡 | 38 proves d'integració a `game-service/tests/microservices.test.js` (**38/38 OK** executades avui) i 9 proves unitàries noves a `game-service/tests/dades.test.js` (`npm run test:dades`, 9/9 OK). Les REST de RAD-2/3/5 (`DADES_INTEGRATION=1`) fan 9/11: les dues d'importació fallen perquè el volum MySQL local no té `imagen_*` (migració `2026-11-19_pregunta_imagen.sql` pendent d'aplicar). |
 
 Llegenda: ✅ complert · 🟡 parcial · ❌ absent.
 
@@ -141,19 +143,20 @@ Llegenda: ✅ complert · 🟡 parcial · ❌ absent.
 
 Estat a 18/11: B00 (documentació), B01 (RAD-4), B02 (REST/WS segurs), B03 (client Unity), B04
 (tancament de ronda) i B05 (CI/deploy) s'han implementat. La resta del pla —de B06 a B15— continua
-pendent: Electron, Sequelize/RAD-2, RAD-5, eina de gestió M9, classificació SQL, `CHECK`,
+pendent: Electron, eina de gestió M9, `CHECK`,
 BIGINT/SliderInt a Unity, validació en Play i neteja de fitxers morts. Les
 línies següents conserven el pla original amb els elements ja fets marcats com a tals.
 
 ### Bloc A — Backend i dades obligatoris (1 setmana)
 
-1. RAD-2: `sequelize` + models `Categoria`/`Pregunta` sense `sync()`, CRUD, validacions,
-   associació 1-N i bloqueig d'esborrat de categoria amb preguntes.
-2. RAD-5: importació JSON amb `fs.promises` + `validarPregunta() → { valid, errors }`, i
-   exportació CSV amb `csv-stringify`.
+1. ✅ **Fet a `server-datos`:** RAD-2 amb `sequelize`, models `Categoria`/`Pregunta` sense
+   `sync()`, CRUD, validacions, associació 1-N i bloqueig transaccional d'esborrat.
+2. ✅ **Fet a `server-datos`:** RAD-5 amb `fs.promises`, `validarPregunta() → { valid, errors }`,
+   importació JSON/CSV transaccional i exportacions JSON/CSV (`csv-stringify`).
 3. ✅ **Fet (B01/B02):** RAD-4 amb `FOR UPDATE` a la ronda en respondre i en tancar, ordre de
    bloqueig `RONDA → PARTIDA → RESPUESTA` i comprovació d'`estat === 'esperant'` a l'alta REST.
-4. Endpoint de classificació amb `JOIN`/`SUM`/`GROUP BY` (**pendent**); `distancia` a
+4. ✅ **Fet a `server-datos`:** endpoint `GET /api/partidas/:id/classificacio` amb
+   `JOIN`/`SUM`/`GROUP BY`; `distancia` a
    `ROUND_RESULTS` ✅ **fet**.
 5. ✅ **Fet (B04):** flux de joc amb `CLOSE_ROUND` per a l'amfitrió i temps límit configurable
    (`VOTE_TIMEOUT_MS`, 60 s per defecte; timer en memòria).

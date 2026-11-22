@@ -2,32 +2,50 @@ const CategoryModel = require('../models/category.model.js');
 const PreguntaModel = require('../models/pregunta.model.js');
 
 class CategoryRepository {
-    async findAll() {
-        return await CategoryModel.findAll({
-            include: { model: PreguntaModel, as: 'preguntes' }
+    async findAll(options = {}) {
+        return CategoryModel.findAll({
+            include: { model: PreguntaModel, as: 'preguntes' },
+            ...options
         });
     }
 
-    async findById(id) {
-        return await CategoryModel.findByPk(id, {
-            include: { model: PreguntaModel, as: 'preguntes' }
+    async findById(id, options = {}) {
+        return CategoryModel.findByPk(id, {
+            include: { model: PreguntaModel, as: 'preguntes' },
+            ...options
         });
     }
 
-    async create(data) {
-        return await CategoryModel.create(data);
+    async findByNom(nom, options = {}) {
+        return CategoryModel.findOne({ where: { nom_categoria: nom }, ...options });
     }
 
-    async update(id, data) {
-        const categoria = await CategoryModel.findByPk(id);
-        if (!categoria) return null;
-        return await categoria.update(data);
+    // SELECT ... FOR UPDATE dins de la transacció indicada (RAD-2/RAD-4).
+    async findByIdAmbBloqueig(id, transaccio) {
+        return CategoryModel.findByPk(id, {
+            transaction: transaccio,
+            lock: transaccio.LOCK.UPDATE
+        });
     }
 
-    async delete(id) {
-        const categoria = await CategoryModel.findByPk(id);
+    async create(data, options = {}) {
+        return CategoryModel.create(data, options);
+    }
+
+    async update(id, data, options = {}) {
+        const categoria = await CategoryModel.findByPk(id, options);
         if (!categoria) return null;
-        await categoria.destroy();
+        return categoria.update(data, options);
+    }
+
+    async countPreguntes(id, options = {}) {
+        return PreguntaModel.count({ where: { id_categoria: id }, ...options });
+    }
+
+    async delete(id, options = {}) {
+        const categoria = await CategoryModel.findByPk(id, options);
+        if (!categoria) return null;
+        await categoria.destroy(options);
         return true;
     }
 }

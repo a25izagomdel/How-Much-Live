@@ -79,18 +79,52 @@ class PartidaRepository {
     }
 
     // Obté la classificació final de la partida, amb els participants i els seus punts totals.
+    // S'hi uneix RONDA perquè les respostes comptabilitzades siguin només les
+    // d'aquesta partida, i es desempata per nom perquè l'ordre sigui determinista.
     async obtenirClassificacioFinal(codi_partida) {
-    const sql = `
-        SELECT 
-            p.nom AS participant,
-            COALESCE(SUM(r.punts), 0) AS punts_totals
-        FROM PARTICIPANTS p
-        LEFT JOIN RESPUESTA r ON p.id_participant = r.id_participant
-        WHERE p.codi_partida = ?
-        GROUP BY p.id_participant, p.nom
-        ORDER BY punts_totals DESC
-    `;
-    return await consulta(sql, [codi_partida]);
+        const sql = `
+            SELECT
+                p.id_participant,
+                p.nom AS participant,
+                COALESCE(SUM(re.punts), 0) AS punts_totals
+            FROM PARTICIPANTS p
+            LEFT JOIN RESPUESTA re ON re.id_participant = p.id_participant
+            LEFT JOIN RONDA ro ON ro.id_ronda = re.id_ronda AND ro.codi_partida = p.codi_partida
+            WHERE p.codi_partida = ?
+            GROUP BY p.id_participant, p.nom
+            ORDER BY punts_totals DESC, p.nom ASC
+        `;
+        return await consulta(sql, [codi_partida]);
+    }
+
+    // Una sola lectura consistent amb tot el detall necessari per exportar.
+    async obtenirDadesExportacio(codi_partida) {
+        const sql = `
+            SELECT
+                pa.codi_partida,
+                pt.nom AS nom_participant,
+                ro.nombre_ronda AS ronda,
+                pr.enunciat AS pregunta,
+                pr.resposta_correcta,
+                re.valor_estimat,
+                ABS(CAST(re.valor_estimat AS SIGNED) - CAST(pr.resposta_correcta AS SIGNED)) AS distancia,
+                re.posicio,
+                re.punts,
+                SUM(re.punts) OVER (
+                    PARTITION BY re.id_participant
+                    ORDER BY ro.nombre_ronda
+                    ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW
+                ) AS total
+            FROM PARTIDA pa
+            JOIN RONDA ro ON ro.codi_partida = pa.codi_partida
+            JOIN PREGUNTA pr ON pr.id_pregunta = ro.id_pregunta
+            JOIN RESPUESTA re ON re.id_ronda = ro.id_ronda
+            JOIN PARTICIPANTS pt ON pt.id_participant = re.id_participant
+                AND pt.codi_partida = pa.codi_partida
+            WHERE pa.codi_partida = ?
+            ORDER BY ro.nombre_ronda ASC, re.posicio ASC, pt.nom ASC
+        `;
+        return await consulta(sql, [codi_partida]);
     }
 
     // Obté el detall de les respostes de cada participant per ronda, amb la pregunta, la resposta correcta i la resposta donada.
@@ -108,6 +142,7 @@ class PartidaRepository {
             JOIN PREGUNTA pr ON ro.id_pregunta = pr.id_pregunta
             JOIN RESPUESTA re ON ro.id_ronda = re.id_ronda
             JOIN PARTICIPANTS pa ON re.id_participant = pa.id_participant
+                AND pa.codi_partida = ro.codi_partida
             WHERE ro.codi_partida = ?
             ORDER BY ro.nombre_ronda ASC, re.posicio ASC
         `;

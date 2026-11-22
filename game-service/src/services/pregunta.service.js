@@ -1,8 +1,50 @@
 const fs = require('fs/promises');
-const categoryRepository = require('../repositories/category.repository');
-const preguntaRepository = require('../repositories/pregunta.repository');
-const { validarPregunta } = require('../dtos/pregunta.dto');
+const { parse } = require('csv-parse/sync');
+const { stringify } = require('csv-stringify/sync');
+const sequelize = require('../config/sequelize.js');
+const categoryRepository = require('../repositories/category.repository.js');
+const preguntaRepository = require('../repositories/pregunta.repository.js');
+const {
+    validarPregunta,
+    normalitzarPregunta,
+    PreguntaResponseDTO,
+    CrearCategoriaImportDTO
+} = require('../dtos/pregunta.dto.js');
 const AppError = require('../utils/app-error.js');
+
+// Accepta les capçaleres documentades i els àlies habituals per no perdre informació.
+const CAPCALERES_CSV = {
+    enunciat: 'enunciat',
+    pregunta: 'enunciat',
+    question: 'enunciat',
+    resposta_correcta: 'resposta_correcta',
+    resposta: 'resposta_correcta',
+    answer: 'resposta_correcta',
+    unitat: 'unitat',
+    unit: 'unitat',
+    minimo: 'minimo',
+    min: 'minimo',
+    maximo: 'maximo',
+    max: 'maximo',
+    id_categoria: 'id_categoria',
+    categoria: 'id_categoria',
+    category: 'id_categoria',
+    imagen_url: 'imagen_url',
+    image_url: 'imagen_url',
+    imagen_keyword: 'imagen_keyword',
+    image_keyword: 'imagen_keyword',
+    imagen_alt: 'imagen_alt',
+    image_alt: 'imagen_alt'
+};
+
+// Els números BIGINT es deixen com a cadena per no perdre precisió; el DTO
+// i el model validen el rang amb BigInt abans de desar-los.
+function buitANull(valor) {
+    if (valor === undefined || valor === null || (typeof valor === 'string' && valor.trim() === '')) {
+        return null;
+    }
+    return typeof valor === 'string' ? valor.trim() : valor;
+}
 
 class PreguntaService {
     async getAll() {
@@ -18,7 +60,6 @@ class PreguntaService {
     }
 
     async create(data) {
-        // Aquí podries afegir lògica de negoci addicional si fos necessària
         return await preguntaRepository.create(data);
     }
 
@@ -38,93 +79,245 @@ class PreguntaService {
         return { missatge: 'Pregunta esborrada correctament.' };
     }
 
+    // Importació JSON: accepta tant un array de preguntes com el format documentat
+    // { categories: [...], preguntes: [...] }. Les categories noves es creen dins
+    // de la mateixa transacció que les preguntes: no hi ha importacions parcials.
     async importarJSON(rutaFitxer) {
-        //Llegir el fitxer des del disc dur de forma asíncrona amb fs.promises
-        let contingut;
-        try {
-            contingut = await fs.readFile(rutaFitxer, 'utf-8');
-        } catch (error) {
-            throw new AppError(400, "No s'ha pogut llegir el fitxer pujat.");
-        }
-
-        //Convertir el text del fitxer a un objecte JavaScript amb JSON.parse
         let dades;
         try {
+            const contingut = await fs.readFile(rutaFitxer, 'utf-8');
             dades = JSON.parse(contingut);
         } catch (error) {
-            // Si el fitxer té una coma mal posada o no és un JSON real, esborrem el fitxer temporal i avisem
             await fs.unlink(rutaFitxer).catch(() => {});
-            throw new AppError(400, 'El fitxer no conté un JSON vàlid.');
+            if (error instanceof SyntaxError) {
+                throw new AppError(400, 'El fitxer no conté un JSON vàlid.');
+            }
+            throw new AppError(400, 'No s\'ha pogut llegir el fitxer pujat.');
         }
 
-        // Comprovem que el JSON contingui una llista [...] i no un sol objecte {...} o un text
-        if (!Array.isArray(dades)) {
+        let categories = [];
+        let preguntes;
+        if (Array.isArray(dades)) {
+            preguntes = dades;
+        } else if (dades && typeof dades === 'object' && Array.isArray(dades.preguntes)) {
+            preguntes = dades.preguntes;
+            categories = Array.isArray(dades.categories) ? dades.categories : [];
+        } else {
             await fs.unlink(rutaFitxer).catch(() => {});
-            throw new AppError(400, 'El fitxer JSON ha de contenir una llista (array) de preguntes.');
+            throw new AppError(400, 'El JSON ha de ser una llista de preguntes o un objecte amb "preguntes".');
         }
 
-        //Carreguem totes les categories de la base de dades per saber quins IDs existeixen realment
-        const categories = await categoryRepository.findAll();
-        // Guardem els IDs en un 'Set' perquè comprovar si existeixen sigui instantani
-        const idsCategories = new Set(categories.map(c => c.id_categoria));
+        return this._importar({ categories, preguntes, rutaFitxer, format: 'json' });
+    }
 
-        // Preparem dues llistes buides per fer el recompte final
-        const guardades = [];
+    // Importació CSV: mateixes validacions i mateixa transacció que el JSON.
+    async importarCSV(rutaFitxer) {
+        let preguntes;
+        try {
+            const contingut = await fs.readFile(rutaFitxer, 'utf-8');
+            const files = parse(contingut, {
+                bom: true,
+                trim: true,
+                skip_empty_lines: true,
+                relax_column_count: true,
+                columns: (capcalera) => capcalera.map((nom) => {
+                    const clau = String(nom).trim().toLowerCase();
+                    return CAPCALERES_CSV[clau] || clau;
+                })
+            });
+            if (files.length === 0) {
+                throw new Error('CSV buit');
+            }
+            const capcaleres = Object.keys(files[0]);
+            if (!capcaleres.includes('enunciat') || !capcaleres.includes('resposta_correcta')) {
+                throw new Error('Capçaleres obligatòries absents');
+            }
+            preguntes = files.map((fila) => ({
+                enunciat: fila.enunciat ?? null,
+                resposta_correcta: buitANull(fila.resposta_correcta),
+                unitat: buitANull(fila.unitat),
+                minimo: buitANull(fila.minimo),
+                maximo: buitANull(fila.maximo),
+                id_categoria: buitANull(fila.id_categoria),
+                imagen_url: buitANull(fila.imagen_url),
+                imagen_keyword: buitANull(fila.imagen_keyword),
+                imagen_alt: buitANull(fila.imagen_alt)
+            }));
+        } catch (error) {
+            await fs.unlink(rutaFitxer).catch(() => {});
+            throw new AppError(400, 'El fitxer CSV no és vàlid o no té les capçaleres esperades.');
+        }
+
+        return this._importar({ categories: [], preguntes, rutaFitxer, format: 'csv' });
+    }
+
+    // Pipeline compartit per JSON i CSV. Totes les categories i preguntes vàlides
+    // s'escriuen en una única transacció: si falla qualsevol operació de BD,
+    // no queda cap importació parcial. Les preguntes invàlides es descarten i
+    // s'informen amb el format documentat { index, errors }.
+    async _importar({ categories, preguntes, rutaFitxer, format }) {
         const descartades = [];
+        const categoriesDescartades = [];
+        const categoriesCreades = [];
 
-        //Recorrem les preguntes del JSON una per una
-        for (let i = 0; i < dades.length; i++) {
-            const item = dades[i];
+        const clauDuplicat = (enunciat, id_categoria) =>
+            `${String(enunciat).trim().toLocaleLowerCase('ca')}|${id_categoria}`;
 
-            // Cridem la funció validarPregunta() del DTO per revisar tipus de dades i rangs (minimo/maximo)
-            const { valid, errors } = validarPregunta(item);
+        try {
+            return await sequelize.transaction(async (transaccio) => {
+                const opcions = { transaction: transaccio };
 
-            // Si les dades bàsiques són correctes, comprovem també que l'id_categoria existeixi a MariaDB
-            if (valid && !idsCategories.has(item.id_categoria)) {
-                errors.push(`La categoria amb id_categoria=${item.id_categoria} no existeix.`);
-            }
-
-            // Si la pregunta té algun error (de format o de categoria inexistent), la descartem
-            if (!valid || errors.length > 0) {
-                descartades.push({
-                    fila: i + 1, // Guardem en quina posició del JSON estava per facilitar la correcció
-                    enunciat: item?.enunciat || '(Sense enunciat)',
-                    motius: errors // Llista amb tots els motius pels quals s'ha rebutjat
+                // Categories existents: es reutilitzen, no se'n crea cap de duplicada.
+                const categoriesBD = await categoryRepository.findAll({
+                    attributes: ['id_categoria', 'nom_categoria'],
+                    ...opcions
                 });
-                continue; // Saltem a la següent pregunta del bucle sense desar aquesta
-            }
+                const categoriesPerNom = new Map();
+                const idsCategoria = new Set();
+                categoriesBD.forEach((c) => {
+                    categoriesPerNom.set(String(c.nom_categoria).trim().toLocaleLowerCase('ca'), c.id_categoria);
+                    idsCategoria.add(Number(c.id_categoria));
+                });
 
-            //Si ha passat totes les validacions, la desem a la base de dades mitjançant Sequelize
-            try {
-                const novaPregunta = await preguntaRepository.create({
-                    enunciat: item.enunciat.trim(),
-                    resposta_correcta: item.resposta_correcta,
-                    unitat: item.unitat,
-                    minimo: item.minimo,
-                    maximo: item.maximo,
-                    id_categoria: item.id_categoria
+                for (const [index, categoria] of categories.entries()) {
+                    const validacio = CrearCategoriaImportDTO.safeParse(categoria);
+                    if (!validacio.success) {
+                        categoriesDescartades.push({
+                            index,
+                            errors: validacio.error.issues.map(
+                                (issue) => `categories.${index}.${issue.path.join('.')}: ${issue.message}`
+                            )
+                        });
+                        continue;
+                    }
+
+                    const nom = validacio.data.nom_categoria.trim();
+                    const nomClau = nom.toLocaleLowerCase('ca');
+                    const idSollicitat = validacio.data.id_categoria !== undefined
+                        ? Number(validacio.data.id_categoria)
+                        : null;
+
+                    if (categoriesPerNom.has(nomClau)) {
+                        // Ja existeix una categoria amb aquest nom: la reutilitzem.
+                        continue;
+                    }
+                    if (idSollicitat !== null && idsCategoria.has(idSollicitat)) {
+                        // L'id existeix però el nom és diferent: no canviem dades existents.
+                        categoriesPerNom.set(nomClau, idSollicitat);
+                        continue;
+                    }
+
+                    const dadesCategoria = { nom_categoria: nom };
+                    if (idSollicitat !== null) dadesCategoria.id_categoria = idSollicitat;
+                    const creada = await categoryRepository.create(dadesCategoria, opcions);
+                    categoriesPerNom.set(nomClau, creada.id_categoria);
+                    idsCategoria.add(Number(creada.id_categoria));
+                    categoriesCreades.push({ id_categoria: creada.id_categoria, nom_categoria: nom });
+                }
+
+                // El CSV pot portar el nom de la categoria en lloc de l'id.
+                const preguntesPreparades = preguntes.map((pregunta, index) => {
+                    const preparada = { ...pregunta };
+                    const valorCategoria = preparada.id_categoria;
+                    if (typeof valorCategoria === 'string' && valorCategoria.trim() !== '' && !/^\d+$/.test(valorCategoria.trim())) {
+                        const idPerNom = categoriesPerNom.get(valorCategoria.trim().toLocaleLowerCase('ca'));
+                        preparada.id_categoria = idPerNom === undefined ? valorCategoria.trim() : idPerNom;
+                    } else if (valorCategoria !== null && valorCategoria !== undefined && valorCategoria !== '') {
+                        preparada.id_categoria = Number(valorCategoria);
+                    }
+                    return { index, preparada };
                 });
-                // L'afegim a la llista de preguntes guardades amb èxit
-                guardades.push(novaPregunta);
-            } catch (error) {
-                // Si Sequelize llança algun error inesperat en desar, la posem a descartades amb el motiu
-                descartades.push({
-                    fila: i + 1,
-                    enunciat: item.enunciat,
-                    motius: [error.message]
+
+                const valides = [];
+                preguntesPreparades.forEach(({ index, preparada }) => {
+                    const { valid, errors } = validarPregunta(preparada);
+                    const errorsFinals = [...errors];
+                    if (Number.isInteger(Number(preparada.id_categoria)) &&
+                        !idsCategoria.has(Number(preparada.id_categoria))) {
+                        errorsFinals.push('id_categoria no existeix a CATEGORIA.');
+                    }
+                    if (errorsFinals.length > 0) {
+                        descartades.push({ index, errors: errorsFinals });
+                    } else {
+                        valides.push({ index, dades: normalitzarPregunta(preparada) });
+                    }
                 });
-            }
+
+                // Duplicats dins del fitxer i contra el banc existent.
+                const enunciatsBD = await preguntaRepository.findEnunciats(opcions);
+                const clausVistes = new Set(
+                    enunciatsBD.map((p) => clauDuplicat(p.enunciat, p.id_categoria))
+                );
+                const perImportar = [];
+                valides.forEach(({ index, dades }) => {
+                    const clau = clauDuplicat(dades.enunciat, dades.id_categoria);
+                    if (clausVistes.has(clau)) {
+                        descartades.push({ index, errors: ['enunciat duplicat (mateixa categoria).'] });
+                        return;
+                    }
+                    clausVistes.add(clau);
+                    perImportar.push(dades);
+                });
+
+                if (perImportar.length > 0) {
+                    await preguntaRepository.bulkCreate(perImportar, opcions);
+                }
+
+                return {
+                    total: preguntes.length,
+                    importades: perImportar.length,
+                    descartades,
+                    categoriesCreades,
+                    categoriesDescartades,
+                    format
+                };
+            });
+        } finally {
+            // El fitxer pujat és temporal tant si la importació acaba bé com malament.
+            await fs.rm(rutaFitxer, { force: true }).catch(() => {});
         }
+    }
 
-        //Netegem el fitxer temporal que havia pujat multer a la carpeta 'uploads/'
-        await fs.unlink(rutaFitxer).catch(() => {});
+    // Exportació JSON en el mateix format que accepta la importació.
+    async exportarJSON() {
+        const [categories, preguntes] = await Promise.all([
+            categoryRepository.findAll(),
+            preguntaRepository.findAll()
+        ]);
 
-        //Retornem l'informe complet al Controller perquè l'enviï al client (Vue o Thunder Client)
         return {
-            total: dades.length,
-            guardades: guardades.length,
-            descartades: descartades.length,
-            motius: descartades
+            categories: categories.map((c) => ({
+                id_categoria: c.id_categoria,
+                nom_categoria: c.nom_categoria
+            })),
+            preguntes: preguntes.map(PreguntaResponseDTO)
+        };
+    }
+
+    // Exportació CSV del banc de preguntes, amb el nom de la categoria.
+    async exportarCSV() {
+        const preguntes = await preguntaRepository.findAll();
+        const contingut = stringify(preguntes.map(PreguntaResponseDTO), {
+            header: true,
+            delimiter: ',',
+            columns: {
+                id_pregunta: 'id_pregunta',
+                enunciat: 'enunciat',
+                resposta_correcta: 'resposta_correcta',
+                unitat: 'unitat',
+                minimo: 'minimo',
+                maximo: 'maximo',
+                id_categoria: 'id_categoria',
+                nom_categoria: 'nom_categoria',
+                imagen_url: 'imagen_url',
+                imagen_keyword: 'imagen_keyword',
+                imagen_alt: 'imagen_alt'
+            }
+        });
+
+        return {
+            nomFitxer: 'Preguntes_HowMuchLive.csv',
+            contingut
         };
     }
 }

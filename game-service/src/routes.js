@@ -142,12 +142,17 @@ function createRouter(rooms) {
     res.json({ ok: true, rooms: rooms.size });
   });
 
+  // Es manté /preguntas (guionet baix) per compatibilitat i s'afegeix l'àlies
+  // /preguntes, que és el que fa servir la documentació. La ruta estàtica
+  // /preguntes es registra abans per no revelar respostes correctes.
   router.use("/preguntas", preguntaRoutes);
   router.use("/categories", categoryRoutes);
 
   router.get("/preguntes", (req, res) => {
     res.json(preguntas.map(({ answer, ...info }) => info)); // mostra les preguntes SENSE la resposta
   });
+
+  router.use("/preguntes", preguntaRoutes);
 
   router.get("/categoria", async (req, res) => {
     try {
