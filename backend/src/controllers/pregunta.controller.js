@@ -65,6 +65,19 @@ class PreguntaController {
             return enviarError(res, error);
         }
     }
+
+    async importar(req, res) {
+        try {
+            if (!req.file) {
+                return res.status(400).json({ error: "Cal adjuntar un fitxer JSON amb el camp 'fitxer'" });
+            }
+
+            const informe = await preguntaService.importarJSON(req.file.path);
+            return res.status(200).json(informe);
+        } catch (error) {
+            return enviarError(res, error);
+        }
+    }
 }
 
 module.exports = new PreguntaController();

@@ -1,3 +1,5 @@
+const { stringify } = require('csv-stringify/sync');
+
 const PartidaRepository = require('../repositories/partida.repository.js');
 const RondaRepository = require('../repositories/ronda.repository.js');
 const ParticipantRepository = require('../repositories/participant.repository.js');
@@ -100,6 +102,68 @@ class PartidaService {
         await this.getById(id);
 
         return this.repository.delete(id);
+    }
+
+    async exportarCSV(id_partida) {
+        // 1. Reutilizamos tu propio método getById (lanza 404 si no existe)
+        const partida = await this.getById(id_partida);
+
+        // 2. Comprobamos que la partida esté acabada
+        if (partida.estat !== 'acabada') {
+            throw new AppError(400, 'Només es poden exportar partides acabades.');
+        }
+
+        // 3. Pedimos los datos al repositorio usando partida.codi_partida
+        const classificacio = await this.repository.obtenirClassificacioFinal(partida.codi_partida);
+        const detallRespostes = await this.repository.obtenirDetallRespostes(partida.codi_partida);
+
+        const classificacioAmbPosicio = classificacio.map((fila, index) => ({
+            posicio: `${index + 1}º`,
+            participant: fila.participant,
+            punts_totals: fila.punts_totals
+        }));
+
+        // 4. Convertimos ambos resultados a CSV con csv-stringify
+        const csvClassificacio = stringify(classificacioAmbPosicio, {
+            header: true,
+            delimiter: ';',
+            columns: {
+                posicio: 'Posició',
+                participant: 'Nom del Participant',
+                punts_totals: 'Punts Totals'
+            }
+        });
+
+        const csvDetall = stringify(detallRespostes, {
+            header: true,
+            delimiter: ';',
+            columns: {
+                ronda: 'Ronda',
+                pregunta: 'Pregunta',
+                resposta_correcta: 'Resposta Correcta',
+                participant: 'Nom del Participant',
+                resposta_donada: 'Resposta del Participant',
+                posicio: 'Posició',
+                punts_ronda: 'Punts obtinguts per Ronda'
+            }
+        });
+
+        const contingut = [
+            '\uFEFFRESUM DE PARTIDA;How Much?! LIVE',
+            `Codi de Partida;${partida.codi_partida}`,
+            `Estat;${partida.estat.toUpperCase()}`,
+            '',
+            'CLASSIFICACIÓ FINAL',
+            csvClassificacio.trim(),
+            '',
+            'DETALL PER RONDA',
+            csvDetall.trim()
+        ].join('\n');
+
+        return {
+            nomFitxer: `Partida_${partida.codi_partida}.csv`,
+            contingut
+        };
     }
 }
 

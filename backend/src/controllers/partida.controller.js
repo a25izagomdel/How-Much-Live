@@ -88,6 +88,21 @@ class PartidaController {
             enviarError(res, error);
         }
     }
+
+    static async exportarCSV(req, res) {
+        try {
+            const { nomFitxer, contingut } = await service.exportarCSV(
+                Number(req.params.id)
+            );
+
+            res.setHeader("Content-Type", "text/csv; charset=utf-8");
+            res.setHeader("Content-Disposition", `attachment; filename="${nomFitxer}"`);
+            return res.status(200).send(contingut);
+
+        } catch (error) {
+            enviarError(res, error);
+        }
+    }
 }
 
 module.exports = PartidaController;

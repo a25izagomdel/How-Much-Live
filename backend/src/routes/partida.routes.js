@@ -9,4 +9,6 @@ router.post("/", PartidaController.create);
 router.patch("/:id/estat", PartidaController.actualitzarEstat);
 router.delete("/:id", PartidaController.delete);
 
+router.get("/:id/exportar-csv", PartidaController.exportarCSV);
+
 module.exports = router;

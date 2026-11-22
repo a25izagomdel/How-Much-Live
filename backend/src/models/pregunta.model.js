@@ -13,20 +13,6 @@ const PreguntaModel = sequelize.define('Pregunta', {
         allowNull: false,
         validate: {
             notEmpty: { msg: 'L\'enunciat no pot estar buit.' },
-
-            minimMenorqueMaxim() {
-                if (this.minimo !== null && this.maximo !== null && this.minimo >= this.maximo) {
-                    throw new Error('El mínim ha de ser menor que el màxim.');
-                }
-            },
-            respostaCorrectaDinsRang() {
-                if (this.minimo !== null && this.minimo !== undefined && this.resposta_correcta < this.minimo) {
-                    throw new Error('La resposta correcta no pot ser més petita que el valor mínim.');
-                }
-                if (this.maximo !== null && this.maximo !== undefined && this.resposta_correcta > this.maximo) {
-                    throw new Error('La resposta correcta no pot ser més gran que el valor màxim.');
-                }
-            }
         }
     },
     resposta_correcta: {

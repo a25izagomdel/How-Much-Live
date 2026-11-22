@@ -33,8 +33,37 @@ function PreguntaResponseDTO(pregunta) {
     };
 }
 
+//valida cada pregunta del JSON i retorna { valid, errors }
+function validarPregunta(pregunta) {
+    const errors = [];
+
+    // 1. Comprovem les regles bàsiques amb el teu CrearPreguntaDTO
+    const resultat = CrearPreguntaDTO.safeParse(pregunta);
+    if (!resultat.success) {
+        resultat.error.issues.forEach(issue => {
+            errors.push(`${issue.path.join('.')}: ${issue.message}`);
+        });
+    }
+
+    // 2. Comprovem la coherència del rang (minimo <= resposta_correcta <= maximo)
+    if (pregunta && typeof pregunta === "object") {
+        if (pregunta.minimo > pregunta.maximo) {
+            errors.push("El valor 'minimo' no pot ser més gran que 'maximo'");
+        }
+        if (pregunta.resposta_correcta < pregunta.minimo || pregunta.resposta_correcta > pregunta.maximo) {
+            errors.push("La 'resposta_correcta' ha d'estar entre 'minimo' i 'maximo'");
+        }
+    }
+
+    return {
+        valid: errors.length === 0,
+        errors
+    };
+}
+
 module.exports = {
     CrearPreguntaDTO,
     ActualitzarPreguntaDTO,
-    PreguntaResponseDTO
+    PreguntaResponseDTO,
+    validarPregunta
 };
