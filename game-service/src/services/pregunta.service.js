@@ -46,6 +46,14 @@ function buitANull(valor) {
     return typeof valor === 'string' ? valor.trim() : valor;
 }
 
+// Sequelize embolcalla el codi de MySQL dins de parent/original. La clau única
+// de PREGUNTA pot detectar duplicats que la comprovació prèvia no veu (col·lació,
+// prefix de 190 caràcters o una importació concurrent).
+function esDuplicatBD(error) {
+    const codi = error?.original?.code || error?.parent?.code || error?.code;
+    return codi === 'ER_DUP_ENTRY' || error?.name === 'SequelizeUniqueConstraintError';
+}
+
 class PreguntaService {
     async getAll() {
         return await preguntaRepository.findAll();
@@ -159,6 +167,7 @@ class PreguntaService {
         const descartades = [];
         const categoriesDescartades = [];
         const categoriesCreades = [];
+        let importades = 0;
 
         const clauDuplicat = (enunciat, id_categoria) =>
             `${String(enunciat).trim().toLocaleLowerCase('ca')}|${id_categoria}`;
@@ -256,16 +265,38 @@ class PreguntaService {
                         return;
                     }
                     clausVistes.add(clau);
-                    perImportar.push(dades);
+                    perImportar.push({ index, dades });
                 });
 
                 if (perImportar.length > 0) {
-                    await preguntaRepository.bulkCreate(perImportar, opcions);
+                    try {
+                        await preguntaRepository.bulkCreate(perImportar.map((f) => f.dades), opcions);
+                        importades = perImportar.length;
+                    } catch (error) {
+                        if (!esDuplicatBD(error)) throw error;
+
+                        // Un INSERT multi-fila de MySQL falla sencer: no s'ha
+                        // desat cap pregunta. Reintentem fila a fila dins de la
+                        // MATEIXA transacció per descartar només les que xoquen
+                        // amb la clau única i conservar la resta del fitxer.
+                        for (const { index, dades } of perImportar) {
+                            try {
+                                await preguntaRepository.create(dades, opcions);
+                                importades += 1;
+                            } catch (errorFila) {
+                                if (!esDuplicatBD(errorFila)) throw errorFila;
+                                descartades.push({
+                                    index,
+                                    errors: ['enunciat duplicat a la base de dades (mateixa categoria).']
+                                });
+                            }
+                        }
+                    }
                 }
 
                 return {
                     total: preguntes.length,
-                    importades: perImportar.length,
+                    importades,
                     descartades,
                     categoriesCreades,
                     categoriesDescartades,

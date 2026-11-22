@@ -5,6 +5,11 @@ const dbConfig = require('../config/database');
 // Un únic pool per a tota l'aplicació, amb la mateixa configuració del T1
 const pool = mysql.createPool({
     ...dbConfig, // host, port, user, password, database...
+    // Els BIGINT (resposta_correcta, valor_estimat) han de tornar com a cadena
+    // decimal: convertir-los a Number pot perdre precisió en reconstruir
+    // l'estat de la partida des de la BD (per exemple, en reconnectar).
+    supportBigNumbers: true,
+    bigNumberStrings: true,
     connectionLimit: 10, // Màxim de connexions obertes alhora
     waitForConnections: true, // Si estan totes ocupades, espera torn
     queueLimit: 0 // Cua d'espera sense límit

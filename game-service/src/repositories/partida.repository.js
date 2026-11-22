@@ -79,8 +79,10 @@ class PartidaRepository {
     }
 
     // Obté la classificació final de la partida, amb els participants i els seus punts totals.
-    // S'hi uneix RONDA perquè les respostes comptabilitzades siguin només les
-    // d'aquesta partida, i es desempata per nom perquè l'ordre sigui determinista.
+    // Primer es restringeixen les RONDA a la partida i després s'hi uneixen les
+    // RESPUESTA: així SUM només compta respostes d'una ronda d'aquesta partida
+    // (una RESPUESTA òrfana o d'una altra partida no pot afegir punts).
+    // Es desempata per nom perquè l'ordre sigui determinista.
     async obtenirClassificacioFinal(codi_partida) {
         const sql = `
             SELECT
@@ -88,8 +90,8 @@ class PartidaRepository {
                 p.nom AS participant,
                 COALESCE(SUM(re.punts), 0) AS punts_totals
             FROM PARTICIPANTS p
-            LEFT JOIN RESPUESTA re ON re.id_participant = p.id_participant
-            LEFT JOIN RONDA ro ON ro.id_ronda = re.id_ronda AND ro.codi_partida = p.codi_partida
+            LEFT JOIN RONDA ro ON ro.codi_partida = p.codi_partida
+            LEFT JOIN RESPUESTA re ON re.id_ronda = ro.id_ronda AND re.id_participant = p.id_participant
             WHERE p.codi_partida = ?
             GROUP BY p.id_participant, p.nom
             ORDER BY punts_totals DESC, p.nom ASC

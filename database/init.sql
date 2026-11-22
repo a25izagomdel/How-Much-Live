@@ -101,6 +101,11 @@ CREATE TABLE IF NOT EXISTS PREGUNTA (
     imagen_keyword VARCHAR(150) NULL,
     imagen_alt VARCHAR(255) NULL,
 
+    -- Unicat per enunciat dins d'una categoria. El prefix de 190 caràcters
+    -- és vàlid per a VARCHAR(1000) utf8mb4: 190 × 4 + 4 bytes d'id_categoria
+    -- = 764 bytes, dins del límit clàssic de 767 bytes d'InnoDB.
+    UNIQUE KEY uq_pregunta_enunciat_categoria (enunciat(190), id_categoria),
+
     FOREIGN KEY (id_categoria)
         REFERENCES CATEGORIA(id_categoria)
 );
@@ -132,7 +137,7 @@ CREATE TABLE IF NOT EXISTS RESPUESTA (
     id_resposta INT AUTO_INCREMENT PRIMARY KEY,
     id_participant INT NOT NULL,
     id_ronda INT NOT NULL,
-    valor_estimat INT NOT NULL,
+    valor_estimat BIGINT NOT NULL,
     posicio INT NOT NULL,
     punts INT NOT NULL,
 

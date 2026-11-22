@@ -112,6 +112,10 @@ class RondaService {
             return this.getById(id_ronda);
         }
 
+        if (!["en espera", "oberta", "tancada"].includes(estat)) {
+            throw new AppError(400, "Estat de ronda no vàlid");
+        }
+
         const conn = await obtenirConnexio();
 
         try {
@@ -136,6 +140,12 @@ class RondaService {
                 throw new AppError(409, "No es pot modificar una partida acabada");
             }
 
+            // Un cop tancada, la ronda no es reobre: els punts ja estan
+            // calculats i una transició enrere desordenaria la classificació.
+            if (ronda.estat === "tancada") {
+                throw new AppError(409, "No es pot reobrir una ronda tancada");
+            }
+
             const actualitzada = await this.repository.actualitzarEstat(id_ronda, estat, conn);
 
             await conn.commit();
@@ -150,12 +160,14 @@ class RondaService {
         }
     }
 
+    // POST /api/rondes/:id/calcular fa servir el mateix camí que el tancament
+    // del WebSocket: bloqueig RONDA → PARTIDA → RESPUESTA, validació de la
+    // transició i recàlcul de punts dins de la transacció. No es calcula mai
+    // fora d'una transacció perquè podria xocar amb una resposta tardana.
     async calcular(id) {
-        await this.getById(id);
+        await this.tancar(id);
 
-        await this.respostaService.calcularPuntsRonda(id);
-
-        return this.repository.findById(id);
+        return this.getById(id);
     }
 
     async delete(id) {

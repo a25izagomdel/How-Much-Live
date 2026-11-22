@@ -8,17 +8,21 @@
 #     pas de compatibilitat;
 #   - abans del 17/11/2026: PREGUNTA.resposta_correcta/minimo/maximo són INT;
 #   - abans del 19/11/2026: PREGUNTA no té imagen_url/imagen_keyword/imagen_alt.
+#   - abans del 22/11/2026: PREGUNTA pot tenir enunciats duplicats i
+#     RESPUESTA.valor_estimat encara és INT.
 #
 # El codi actual sempre genera i desa un rejoin_token, així que el desplegament
-# aplica, en aquest ordre i amb fail-fast, les migracions vigents:
+# aplica, en aquest ordre i amb fail-fast, les cinc migracions vigents:
 #   1. rejoin_token: afegeix la columna si falta, omple els participants antics
 #      amb UUID(), la deixa NOT NULL i crea l'índex únic.
 #   2. BIGINT de PREGUNTA: eixampla resposta_correcta, minimo i maximo a BIGINT.
 #   3. imatges de PREGUNTA: afegeix imagen_url, imagen_keyword i imagen_alt i
 #      omple els metadats de les 15 preguntas inicials. El servei d'imatges és
 #      best-effort, però així el volum antic coincideix amb init.sql.
+#   4. duplicats de PREGUNTA: crea l'índex únic que evita preguntes repetides.
+#   5. BIGINT de RESPUESTA: eixampla valor_estimat a BIGINT.
 #
-# Totes tres són idempotents (comproven information_schema abans de cada DDL),
+# Totes cinc són idempotents (comproven information_schema abans de cada DDL),
 # no eliminen columnes ni taules i no toquen les migracions històriques del
 # 15/11 (rollback i compatibilitat nullable), que són incompatibles amb el codi
 # actual. No es modifica database/init.sql.
@@ -36,9 +40,11 @@ set -u
 SQL_TOKEN="database/migrations/2026-11-17_rejoin_token.sql"
 SQL_BIGINT="database/migrations/2026-11-17_bigint_preguntas.sql"
 SQL_IMAGEN="database/migrations/2026-11-19_pregunta_imagen.sql"
+SQL_DUPLICADOS="database/migrations/2026-11-22_pregunta_duplicados_unique.sql"
+SQL_RESPUESTA_BIGINT="database/migrations/2026-11-22_respuesta_valor_bigint.sql"
 CONTENIDOR="xampp_container2"
 
-for SQL in "$SQL_TOKEN" "$SQL_BIGINT" "$SQL_IMAGEN"; do
+for SQL in "$SQL_TOKEN" "$SQL_BIGINT" "$SQL_IMAGEN" "$SQL_DUPLICADOS" "$SQL_RESPUESTA_BIGINT"; do
     if [ ! -f "$SQL" ]; then
         echo "ERROR: no trobo $SQL; cal executar-ho des de l'arrel del repositori." >&2
         exit 1
@@ -81,11 +87,14 @@ aplicar_migracio() {
 }
 
 # Ordre: primer el token (el codi actual no pot inserir participants sense la
-# columna), després els BIGINT i finalment les columnes d'imatge. Si una falla,
-# no s'intenten les següents i el desplegament s'atura.
+# columna), després els BIGINT de PREGUNTA, les columnes d'imatge, l'índex de
+# duplicats i finalment el BIGINT de RESPUESTA. Si una falla, no s'intenten les
+# següents i el desplegament s'atura.
 aplicar_migracio "$SQL_TOKEN" || exit 1
 aplicar_migracio "$SQL_BIGINT" || exit 1
 aplicar_migracio "$SQL_IMAGEN" || exit 1
+aplicar_migracio "$SQL_DUPLICADOS" || exit 1
+aplicar_migracio "$SQL_RESPUESTA_BIGINT" || exit 1
 
 echo "==> Migracions de compatibilitat verificades."
 exit 0
