@@ -134,6 +134,9 @@ jobs:
           DB_USER: node_user
           DB_PASSWORD: node_pass
           PORT: '3000'
+          # Token de prova (no secret): el middleware d'admin el llegeix a cada
+          # petició i les proves REST de dades l'han d'enviar com a capçalera.
+          ADMIN_TOKEN: dev-admin-token
           SERVICE_MANAGER_URL: http://127.0.0.1:4000
           SERVICE_NAME: game
           SERVICE_URL: http://127.0.0.1:3000
@@ -181,3 +184,17 @@ jobs:
           WS_URL_TEST: ws://127.0.0.1:3000/ws
           MANAGER_VIA_NGINX: http://127.0.0.1:4000
         run: npm --prefix game-service test
+
+      - name: Proves REST de dades (DADES_INTEGRATION)
+        # Les 3 proves REST de RAD-2/3/5 també han de passar abans del deploy.
+        env:
+          DADES_INTEGRATION: '1'
+          API_BASE_TEST: http://127.0.0.1:3000
+          # Token de prova, el mateix valor no secret que rep game-service.
+          ADMIN_TOKEN: dev-admin-token
+        run: npm --prefix game-service run test:dades
+
+      # Aquest job no aixeca el contenidor frontend/Nginx: només MySQL efímer,
+      # service-manager i game-service en directe. Per això no es pot comprovar
+      # aquí el proxy /api ni /manager; els comprova scripts/health-check.sh al
+      # servidor, després de `docker-compose up -d --build` al workflow de deploy.
