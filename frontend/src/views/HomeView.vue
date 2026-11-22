@@ -1,7 +1,8 @@
 <script setup>
-import { ref, onMounted } from 'vue'
+import { ref, computed, watch, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { useGameStore } from '../stores/game'
+import { API_BASE } from '../config'
 
 const router = useRouter()
 const game = useGameStore()
@@ -9,15 +10,43 @@ const game = useGameStore()
 const name = ref('')
 const code = ref('')
 const mostrarUnirse = ref(false)
+const mostrarCrear = ref(false)
+const potReprendre = ref(false)
 
 const categories = ref([])
 const idCategoria = ref(8) // General
 const numRondas = ref(5)
-const rondesOptions = [5, 10, 15, 20]
+const rondesDisponibles = [1, 3, 5, 10, 15, 20]
+
+// Només s'ofereixen combinacions que la categoria pot cobrir sense repetir preguntes.
+const numPreguntesCategoria = computed(() => {
+  const categoria = categories.value.find(c => c.id_categoria === idCategoria.value)
+  return categoria?.num_preguntas ?? null
+})
+
+const rondesOptions = computed(() => {
+  const maxim = numPreguntesCategoria.value
+  if (maxim === null || maxim <= 0) return rondesDisponibles
+
+  const opcions = rondesDisponibles.filter(n => n <= maxim)
+  // Si la categoria té un nombre de preguntes que no és a la llista,
+  // s'afegeix com a opció màxima per aprofitar-les totes.
+  if (maxim <= 20 && !opcions.includes(maxim)) opcions.push(maxim)
+  return opcions
+})
+
+watch([idCategoria, rondesOptions], () => {
+  if (!rondesOptions.value.includes(numRondas.value)) {
+    numRondas.value = rondesOptions.value[rondesOptions.value.length - 1]
+  }
+})
 
 onMounted(async () => {
+  // Si aquesta pestanya té una partida guardada, oferim tornar-hi.
+  potReprendre.value = game.hiHaSessio()
+
   try {
-    const res = await fetch('/api/categoria')
+    const res = await fetch(`${API_BASE}/categoria`)
     if (res.ok) categories.value = await res.json()
   } catch (e) {
     console.error('No s\'han pogut carregar les categories', e)
@@ -29,6 +58,15 @@ onMounted(async () => {
   }
 })
 
+const reprendre = async () => {
+  const ok = await game.restaurarSession()
+  if (ok) {
+    router.push(game.rutaActual)
+  } else {
+    potReprendre.value = false
+  }
+}
+
 const crear = async () => {
   if (!name.value.trim()) return alert('Escriu un nom!')
   try {
@@ -38,7 +76,7 @@ const crear = async () => {
       num_rondas: numRondas.value,
       num_participants: 5
     })
-    await game.unirseSala(data.codi_partida, name.value.trim(), data.id_participant)
+    await game.unirseSala(data.codi_partida, name.value.trim(), data.id_participant, data.token)
     router.push('/lobby')
   } catch (e) { alert(e.message) }
 }
@@ -54,59 +92,120 @@ const unirse = async () => {
 
 <template>
   <div class="pantalla-inici">
-    <h1 class="titol">HOW MUCH LIVE</h1>
-
-    <div class="caixa-formulari">
-      <label class="etiqueta">Username</label>
-      <input
-        v-model="name"
-        type="text"
-        placeholder="Introdueix el teu username"
-        class="camp-text"
-      />
-
-      <!-- Botons d'Inici -->
-      <div v-if="!mostrarUnirse">
-        <label class="etiqueta">Categoria</label>
-        <select v-model.number="idCategoria" class="camp-select">
-          <option v-for="c in categories" :key="c.id_categoria" :value="c.id_categoria">{{ c.nom_categoria }}</option>
-        </select>
-
-        <label class="etiqueta">Nombre de rondes</label>
-        <select v-model.number="numRondas" class="camp-select">
-          <option v-for="n in rondesOptions" :key="n" :value="n">{{ n }}</option>
-        </select>
-
-        <div class="fila-botons">
-          <button class="boto-fosc" @click="crear">
-            Crear Sala
-          </button>
-          <button class="boto-fosc" @click="mostrarUnirse = true">
-            Unir-se a sala
-          </button>
+    <div class="app-bubble app-bubble--intro">
+      <div class="bubble-content">
+        <div class="bubble-header">
+          <h1 class="titol">HOW MUCH LIVE</h1>
         </div>
-      </div>
 
-      <!-- Formulari d'Unir-se amb codi -->
-      <div v-else class="zona-codi">
-        <label class="etiqueta">Codi de la Sala</label>
-        <input
-          v-model="code"
-          type="text"
-          placeholder="Ex: 12345"
-          class="camp-text"
-          maxlength="5"
-        />
-        <div class="fila-botons mt-2">
-          <button class="boto-fosc" @click="unirse">
-            Entrar
-          </button>
-          <button class="boto-enrere" @click="mostrarUnirse = false">
-            Enrere
-          </button>
+        <div class="bubble-body">
+          <div class="caixa-formulari card card--dark form home-card">
+            <div class="form__field">
+              <label class="etiqueta">Username</label>
+              <input
+                v-model="name"
+                type="text"
+                placeholder="Introdueix el teu username"
+                class="camp-text"
+              />
+            </div>
+
+            <!-- Partida en curs en aquesta pestanya -->
+            <div v-if="potReprendre && !mostrarCrear && !mostrarUnirse" class="form__section">
+              <p class="text-reprendre">Tens una partida en curs.</p>
+              <button class="boto-fosc" @click="reprendre">
+                Tornar a la partida
+              </button>
+            </div>
+
+            <!-- Botons d'Inici -->
+            <div v-if="mostrarCrear" class="form__section">
+              <div class="form__field">
+                <label class="etiqueta">Categoria</label>
+                <select v-model.number="idCategoria" class="camp-select">
+                  <option v-for="c in categories" :key="c.id_categoria" :value="c.id_categoria">{{ c.nom_categoria }}</option>
+                </select>
+              </div>
+
+              <div class="form__field">
+                <label class="etiqueta">Nombre de rondes</label>
+                <select v-model.number="numRondas" class="camp-select">
+                  <option v-for="n in rondesOptions" :key="n" :value="n">{{ n }}</option>
+                </select>
+              </div>
+
+              <div class="fila-botons">
+                <button class="boto-fosc" @click="crear">
+                  Crear Sala
+                </button>
+                <button class="boto-enrere" @click="mostrarCrear = false">
+                  Enrere
+                </button>
+              </div>
+            </div>
+
+            <!-- Formulari d'Unir-se amb codi -->
+            <div v-if="mostrarUnirse" class="zona-codi form__section">
+              <div class="form__field">
+                <label class="etiqueta">Codi de la Sala</label>
+                <input
+                  v-model="code"
+                  type="text"
+                  placeholder="Ex: 1234"
+                  class="camp-text"
+                  maxlength="5"
+                />
+              </div>
+              <div class="fila-botons">
+                <button class="boto-fosc" @click="unirse">
+                  Entrar
+                </button>
+                <button class="boto-enrere" @click="mostrarUnirse = false">
+                  Enrere
+                </button>
+              </div>
+            </div>
+
+            <div v-if="!mostrarCrear && !mostrarUnirse" class="fila-botons">
+              <button class="boto-fosc" @click="mostrarCrear = true">
+                Crear Sala
+              </button>
+              <button class="boto-fosc" @click="mostrarUnirse = true">
+                Unir-se a Sala
+              </button>
+            </div>
+          </div>
         </div>
       </div>
     </div>
   </div>
 </template>
+
+<style scoped>
+.home-card {
+  padding: var(--space-5);
+  gap: var(--space-4);
+}
+
+.form__section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding-top: var(--space-2);
+  border-top: 1px solid rgba(197, 160, 89, 0.22);
+}
+
+.text-reprendre {
+  margin: 0;
+  text-align: center;
+  font-weight: 600;
+  color: var(--color-text-dark-muted);
+}
+
+@media (max-width: 480px) {
+  .home-card {
+    padding: var(--space-4);
+  }
+}
+</style>
 

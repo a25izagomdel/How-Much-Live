@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  ResultRow.uxml — una línia del detall de la ronda (ResultsView.vue):
+  "Nom: valor estimat → punts punts (total X)"
+  En portrait la línia es va a una targeta petita de text adaptable.
+-->
+<ui:UXML xmlns:ui="UnityEngine.UIElements">
+    <ui:Style src="../Styles/main.uss" />
+    <ui:Label name="result-text" text="Jugador: 0 → 0 punts (total 0)" class="result-row result-row--mobile" />
+</ui:UXML>

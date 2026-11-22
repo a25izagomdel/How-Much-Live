@@ -1,0 +1,344 @@
+/* ============================================================================
+ * screens.uss — maquetació pròpia de cada pantalla
+ * Equivalents a .pantalla-inici, .caixa-formulari, .contingut-lobby,
+ * .zona-iniciar, .contenidor-titol, .contador-ronda, .targeta-pregunta,
+ * .contenidor-imatge, .zona-resposta i .contenidor-slider.
+ * Maquetació vertical: una sola columna, sense panells laterals.
+ * ==========================================================================*/
+
+/* ---------------------------------------------------------------------------
+ * Accés  (HomeView.vue)  ·  .caixa-formulari
+ * -------------------------------------------------------------------------*/
+.form-card {
+    width: 100%;
+    max-width: 520px;
+}
+
+.panel {
+    width: 100%;
+}
+
+.access-scroll,
+.lobby-scroll,
+.results-scroll {
+    width: 100%;
+    flex-grow: 1;
+    min-height: 0;
+}
+
+/* ---------------------------------------------------------------------------
+ * Lobby  (LobbyView.vue)  ·  .contingut-lobby / .zona-iniciar
+ * -------------------------------------------------------------------------*/
+.lobby-content {
+    width: 100%;
+    max-width: none;
+}
+
+.players-list {
+    width: 100%;
+}
+
+/* Accions en columna: INICIAR i SALIR queden junts i accessibles a sota. */
+.lobby-actions {
+    flex-direction: column;
+    align-items: center;
+    justify-content: flex-start;
+    width: 100%;
+    max-width: 360px;
+    margin-top: 12px;
+}
+
+.lobby-actions .btn {
+    margin-left: 0;
+    margin-bottom: 10px;
+}
+
+.btn--start {
+    min-width: 0;
+    max-width: 360px;
+}
+
+/* ---------------------------------------------------------------------------
+ * Pregunta  (QuestionView.vue)
+ * -------------------------------------------------------------------------*/
+/* Títol i comptador apilats; ja no hi ha desplaçament horitzontal. */
+.question-header {
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    width: 100%;
+    margin-bottom: 8px;
+}
+
+.question-header .title {
+    margin-bottom: 6px;
+}
+
+.round-counter {
+    margin-left: 0;
+    margin-bottom: 8px;
+    padding: 6px 14px;
+    min-height: 34px;
+    color: var(--c-gold);
+    border-width: 1px;
+    border-color: var(--c-gold);
+    border-radius: 20px;
+    font-size: 16px;
+    -unity-font-style: bold;
+    letter-spacing: 3px;
+    white-space: nowrap;
+}
+
+/* El text i la imatge poden créixer sense empenyere els botons fora de pantalla. */
+.question-scroll {
+    width: 100%;
+    flex-grow: 1;
+    min-height: 0;
+    max-height: 48%;
+}
+
+.question-card {
+    width: 100%;
+    max-width: none;
+    align-items: center;
+    padding: 12px 14px;
+}
+
+.question-text {
+    width: 100%;
+    color: var(--c-ink);
+    font-size: var(--fs-h2);
+    -unity-font-style: bold;
+    -unity-text-align: middle-center;
+    white-space: normal;
+    margin-bottom: 10px;
+}
+
+/* .contenidor-imatge: marc més baix per deixar espai a la resposta. */
+.image-frame {
+    position: relative;
+    width: 100%;
+    height: 170px;
+    justify-content: center;
+    align-items: center;
+    margin-bottom: 0;
+    background-color: #eceae4;
+    border-width: 1px;
+    border-color: var(--c-gold-dark);
+    border-radius: 8px;
+    overflow: hidden;
+}
+
+/* La imatge cobreix el marc sense desplaçar el text d'ajuda. */
+.question-image {
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    -unity-background-scale-mode: scale-and-crop;
+}
+
+.image-placeholder {
+    color: var(--c-gold-dark);
+    font-size: var(--fs-minmax);
+    -unity-text-align: middle-center;
+    white-space: normal;
+}
+
+/* .zona-resposta: fora de l'scroll per mantenir l'acció accessible. */
+.answer-zone {
+    width: 100%;
+    max-width: 520px;
+    align-items: stretch;
+    margin-top: 10px;
+}
+
+.answer-value-row {
+    flex-direction: row;
+    align-items: flex-end;
+    justify-content: center;
+    min-height: 40px;
+    margin-bottom: 6px;
+}
+
+.answer-value {
+    color: var(--c-gold);
+    font-size: var(--fs-answer);
+    -unity-font-style: bold;
+}
+
+.answer-unit {
+    margin-left: 6px;
+    margin-bottom: 4px;
+    color: var(--c-gold);
+    font-size: 18px;
+    -unity-font-style: bold;
+}
+
+/* .contenidor-slider: extrem, slider i extrem en columna. */
+.slider-row {
+    flex-direction: column;
+    align-items: stretch;
+    width: 100%;
+    margin-bottom: 8px;
+}
+
+.slider-min,
+.slider-max {
+    width: 100%;
+    color: var(--c-gold-dark);
+    font-size: var(--fs-minmax);
+    -unity-font-style: bold;
+    white-space: nowrap;
+    -unity-text-align: middle-center;
+}
+
+/* .boto-respondre: ampli, però sense ocupar tota la pantalla. */
+.btn--answer {
+    max-width: 360px;
+}
+
+/* Barra de progrés de votació (oculta fins al primer VOTE_PROGRESS). */
+.vote-progress {
+    width: 100%;
+    max-width: 360px;
+    min-height: 22px;
+    height: 22px;
+    margin-top: 10px;
+}
+
+.vote-progress .unity-progress-bar__container {
+    min-height: 22px;
+    height: 22px;
+}
+
+.vote-progress .unity-progress-bar__background {
+    background-color: rgba(197, 160, 89, 0.2);
+    border-width: 1px;
+    border-color: var(--c-gold-dark);
+    border-radius: 6px;
+}
+
+.vote-progress .unity-progress-bar__progress {
+    background-color: var(--c-gold);
+    border-radius: 5px;
+}
+
+.vote-progress .unity-progress-bar__title {
+    color: var(--c-ink);
+    font-size: 12px;
+    -unity-font-style: bold;
+}
+
+/* Barres fines de compte enrere (temps de votació i següent pregunta).
+ * El farcit és daurat sobre una pista daurada translúcida; l'etiqueta va a sota,
+ * fora dels 6 px de la barra perquè el text sigui llegible. Només s'hi afegeixen
+ * les classes --warning i --danger als últims segons (paleta del CSS del Vue). */
+.time-progress {
+    width: 100%;
+    max-width: 360px;
+    height: 22px;
+    min-height: 22px;
+    margin-top: 6px;
+    margin-bottom: 4px;
+}
+
+.time-progress .unity-progress-bar__container {
+    height: 22px;
+    min-height: 22px;
+    justify-content: flex-start;
+}
+
+.time-progress .unity-progress-bar__background {
+    height: 6px;
+    min-height: 6px;
+    flex-shrink: 0;
+    background-color: rgba(197, 160, 89, 0.2);
+    border-width: 1px;
+    border-color: var(--c-gold-dark);
+    border-radius: 3px;
+}
+
+.time-progress .unity-progress-bar__progress {
+    height: 6px;
+    min-height: 6px;
+    flex-shrink: 0;
+    background-color: var(--c-gold);
+    border-radius: 3px;
+}
+
+.time-progress .unity-progress-bar__title {
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 7px;
+    bottom: 0;
+    margin: 0;
+    color: var(--c-gold-dark);
+    font-size: 11px;
+    -unity-font-style: bold;
+    -unity-text-align: middle-center;
+    white-space: nowrap;
+}
+
+/* A resultats el fons és fosc: s'aclara l'etiqueta i es manté el farcit daurat. */
+.next-round-progress .unity-progress-bar__title {
+    color: var(--c-gold);
+}
+
+/* --color-warning (#d99b26) i --color-error (#c94a4a) del CSS del Vue. */
+.time-progress--warning .unity-progress-bar__progress {
+    background-color: #d99b26;
+}
+
+.time-progress--warning .unity-progress-bar__title {
+    color: #d99b26;
+}
+
+.time-progress--danger .unity-progress-bar__progress {
+    background-color: #c94a4a;
+}
+
+.time-progress--danger .unity-progress-bar__title {
+    color: #ffb4a2;
+}
+
+/* ---------------------------------------------------------------------------
+ * Resultats  (ResultsView.vue)
+ * -------------------------------------------------------------------------*/
+.correct-block {
+    width: 100%;
+    align-items: center;
+    margin-bottom: 12px;
+}
+
+.correct-title {
+    width: 100%;
+    color: var(--c-cream);
+    font-size: var(--fs-h2);
+    -unity-font-style: bold;
+    -unity-text-align: middle-center;
+    white-space: normal;
+    margin-bottom: 8px;
+}
+
+.results-list {
+    width: 100%;
+    align-items: stretch;
+}
+
+/* Accions de resultats apilades a la part inferior. */
+.results-actions {
+    flex-direction: column;
+    align-items: center;
+    justify-content: flex-start;
+    width: 100%;
+    max-width: 360px;
+    margin-top: 12px;
+}
+
+.results-actions .btn {
+    margin-left: 0;
+    margin-bottom: 10px;
+}

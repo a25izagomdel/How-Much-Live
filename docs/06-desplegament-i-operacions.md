@@ -1,0 +1,281 @@
+# Desplegament i operacions
+
+## 1. Com es desplega
+
+El desplegament ja **no** el dispara directament un `push`. Un `push` a `main` (o a `develop`)
+executa `.github/workflows/ci.yml`; quan aquest acaba amb èxit a `main`, `.github/workflows/deploy.yml`
+s'hi enganxa amb `workflow_run`, espera l'aprovació de l'entorn `production` i entra per SSH al
+servidor per executar:
+
+```bash
+cd "$DEPLOY_PATH"
+git sparse-checkout set --no-cone '/*' '!/Unity/'
+git pull origin main
+sh scripts/db-compat.sh
+docker-compose up -d --build
+sh scripts/health-check.sh
+```
+
+Què implica:
+
+| Pas | Motiu / conseqüència |
+|---|---|
+| `git sparse-checkout set --no-cone '/*' '!/Unity/'` | Configura el working tree del servidor per excloure `Unity/`: el client d'escriptori es versiona a `develop`/`main`, però no s'ha de desplegar. És idempotent i s'executa abans del `pull` perquè la primera vegada el servidor encara no té res descarregat. La resta de fitxers (i els build de Docker) no canvien: cap Dockerfile fa servir `Unity/` com a context |
+| `git pull origin main` | Si el directori de producció té canvis locals, el pull pot fallar o deixar un estat híbrid: comprova `git status` abans de desplegar. Amb sparse-checkout actiu, un `pull` que afegeix fitxers de `Unity/` no els escriu al disc ni genera canvis pendents |
+| `db-compat.sh` | Aplica les tres migracions idempotents vigents, en ordre i amb fail-fast: `2026-11-17_rejoin_token.sql` (columna, `UUID()`, `NOT NULL`, índex únic), `2026-11-17_bigint_preguntas.sql` (`PREGUNTA` a `BIGINT`) i `2026-11-19_pregunta_imagen.sql` (`imagen_url`/`imagen_keyword`/`imagen_alt`). És l'**única** migració automàtica; si el contenidor no existeix no fa res. Si alguna falla, el job falla i **no** es reconstrueix el stack |
+| `up -d --build` | Reconstrueix les imatges i recrea els contenidors; els serveis estan caiguts o servint la versió vella mentre dura la construcció (1–3 min en una VM petita) |
+| `health-check.sh` | Comprova amb reintents (30 × 2 s per endpoint) `/api/health`, `/health` (directe del gestor), `/manager/health` (via Nginx) i el handshake `/ws` (HTTP 101). Si alguna falla, el job de deploy falla explícitament; no llegeix `.env` ni secrets |
+
+Per comprovar la exclusió al servidor: `git -C "$DEPLOY_PATH" sparse-checkout list` ha de mostrar
+`/*` i `!/Unity/`. Per tornar a materialitzar el directori en un entorn que no sigui producció:
+`git -C "$DEPLOY_PATH" sparse-checkout disable`.
+
+Més enllà d'aquest pas de compatibilitat, el workflow **no** aplica altres migracions. Les de
+`database/migrations/` que no siguin les tres vigents (les històriques del 15/11) s'han d'aplicar a
+mà (vegeu §3). La verificació
+automàtica posterior la fa `scripts/health-check.sh` (§6) i la verificació funcional segueix sent
+manual (§6); les proves les executa el workflow de CI (vegeu §1.1).
+
+> **Nota històrica.** Entre el 13 i el 15 de novembre el workflow va portar migracions automàtiques,
+> `--ff-only`, aturada prèvia del servei i un `healthcheck.sh`. Tot això es va revertir amb la resta
+> dels canvis funcionals; si es vol recuperar, és al commit `ce18650`. El `db-compat.sh` actual és
+> hereu del pas de compatibilitat que es va afegir després del revert: primer feia nullable la
+> columna perquè el codi sense token pogués inserir, i des del 17/11 aplica la migració definitiva
+> perquè el codi sempre desa el token.
+
+### 1.1 CI i gate de desplegament
+
+| Workflow | Quan corre | Què fa |
+|---|---|---|
+| `.github/workflows/ci.yml` (`name: CI`) | `push` i `pull_request` a `main` i `develop` | Node 24.12; `node --check` de tots els `.js` de serveis i tests, `npm run build` del frontend i un job d'integració amb MySQL 8 efímer, `service-manager` i `game-service` en marxa, que executa `npm test` (38 proves d'integració) |
+| `.github/workflows/deploy.yml` | `workflow_run` del workflow `CI` quan acaba | Només si `conclusion == success`, `event == push` i `head_branch == main`; `environment: production`, `concurrency: production-deploy` (sense cancel·lar en curs) i `timeout-minutes: 20`; SSH, `db-compat.sh`, `up -d --build` i `health-check.sh` |
+
+El job de deploy té `environment: production` i la URL del lloc és
+`secrets.PRODUCTION_URL` amb fallback `https://grup2howmuch.dam.inspedralbes.cat`. **L'aprovació
+manual s'ha de configurar a GitHub → Settings → Environments → production → Required reviewers**:
+el YAML declara l'entorn però no pot forçar revisors; si no n'hi ha cap configurat, el desplegament
+pot continuar sense aprovació. Si un `push` a `main` falla a CI, no hi ha desplegament.
+
+Les 38 proves existeixen a `game-service/tests/microservices.test.js` i s'han executat el 18/11
+contra el stack de desenvolupament local amb **38/38 OK**; el CI les tornarà a executar quan corri.
+Això no substitueix la validació de CI, producció ni Unity Play.
+
+## 2. Requisits previs del servidor
+
+- Directori de desplegament amb el repositori en `main` i **net** (`git status` buit).
+- `.env` propi (no versionat) amb `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`,
+  `DB_PASSWORD`, `NODE_ENV=production`.
+- Variables opcionals del servei de joc: `WS_ALLOWED_ORIGINS` (llista d'orígens permesos al
+  handshake `/ws`, separats per comes; per defecte s'accepten origen absent i mateix *hostname*; el
+  loopback només s'accepta automàticament si `NODE_ENV !== 'production'`) i `VOTE_TIMEOUT_MS`
+  (timeout de votació en ms; per defecte 60000). El temporitzador és en memòria: si el procés es
+  reinicia, es perd.
+- Base de dades inicialitzada alguna vegada:
+  `docker exec -i xampp_container2 /opt/lampp/bin/mysql -u root < database/init.sql`.
+- Docker i Docker Compose disponibles per a l'usuari SSH.
+
+## 3. Migracions
+
+- Viuen a `database/migrations/` i s'ordenen pel nom: `YYYY-MM-DD_descripcio.sql`.
+- **No s'apliquen automàticament**, amb una excepció: `scripts/db-compat.sh` executa, en ordre i amb
+  fail-fast, `2026-11-17_rejoin_token.sql`, `2026-11-17_bigint_preguntas.sql` i
+  `2026-11-19_pregunta_imagen.sql` a cada desplegament. La resta es llancen a mà contra el contenidor
+  de MySQL.
+- **Han de ser idempotents** igualment: consulten `information_schema` abans de fer DDL i es poden
+  executar una vegada i una altra sense efecte.
+- Aplicar-les:
+
+  ```bash
+  docker exec -i xampp_container2 /opt/lampp/bin/mysql -u root < database/migrations/FITXER.sql
+  ```
+
+- `database/init.sql` només s'executa en un volum nou. Un contenidor XAMPP ja creat
+  **no** el torna a llegir encara que estigui muntat a `/docker-entrypoint-initdb.d`.
+
+### 3.1 Migracions presents
+
+| Fitxer | Què fa | Quan s'aplica |
+|---|---|---|
+| `2026-11-17_rejoin_token.sql` | Afegeix `PARTICIPANTS.rejoin_token`, omple les files antigues amb `UUID()`, la deixa `NOT NULL` i crea l'índex únic | **Automàticament** a cada desplegament, via `scripts/db-compat.sh`. Idempotent i sense efecte si ja hi és |
+| `2026-11-17_bigint_preguntas.sql` | Passa `PREGUNTA.resposta_correcta`, `minimo` i `maximo` a `BIGINT` | **Automàticament** a cada desplegament, via `db-compat.sh`, després de la del token. Idempotent i sense efecte si ja hi és |
+| `2026-11-19_pregunta_imagen.sql` | Afegeix `PREGUNTA.imagen_url`, `imagen_keyword` i `imagen_alt`, i omple els metadats de les 15 preguntes inicials | **Automàticament** a cada desplegament, via `db-compat.sh`, en tercer lloc. Idempotent i sense efecte si ja hi és; la imatge final la resol Unsplash de forma opcional |
+| `2026-11-15_compat_rejoin_token_nullable.sql` | Fa nullable `PARTICIPANTS.rejoin_token`; no elimina res | Històric. Ja **no** s'aplica automàticament; el substitueix la migració del 17/11 |
+| `2026-11-15_rollback_rejoin_token.sql` | Elimina `PARTICIPANTS.rejoin_token` i el seu índex únic i torna `RESPUESTA.id_participant` a `RESTRICT` | Manual i opcional, **incompatible** amb el codi actual: el deixaria sense poder desar el token |
+
+Per a un volum antic, `db-compat.sh` aplica la migració de `BIGINT` just després de la del token i la
+d'imatges al final; no cal executar-les a mà. Si cal llançar alguna de les tres manualment
+(diagnòstic, per exemple):
+
+```bash
+docker exec -i xampp_container2 /opt/lampp/bin/mysql -u root \
+  < database/migrations/2026-11-17_bigint_preguntas.sql
+```
+
+Gràcies al `db-compat.sh`, l'ordre entre desplegar i migrar el token, el `BIGINT` i les imatges ja no
+importa. Si
+el job falla a `db-compat.sh`, el stack **no** es reconstrueix: arregla el MySQL i torna a llançar el
+desplegament, o aplica el fitxer a mà:
+
+```bash
+docker exec -i xampp_container2 /opt/lampp/bin/mysql -u root \
+  < database/migrations/2026-11-17_rejoin_token.sql
+```
+
+Si vols l'esquema exactament igual que `init.sql`, no cal fer res més: `init.sql` ja inclou la
+columna `NOT NULL` amb índex únic. No llancis el rollback del 15/11 mentre el codi actual estigui
+desplegat.
+
+## 4. Recrear la base de dades (entorn de prova)
+
+Aquest entorn és de demostració i les dades no són importants. Si el esquema ha derivat
+o una migració falla, és més ràpid recrear-lo que depurar-lo:
+
+```bash
+cd "$DEPLOY_PATH"
+docker compose exec -T xampp /opt/lampp/bin/mysql -u root -e "DROP DATABASE IF EXISTS HowMuch;"
+docker compose exec -T xampp /opt/lampp/bin/mysql -u root < database/init.sql
+docker compose up -d
+```
+
+Conseqüències: es perden partides, participants i respostes. Les sales actives viuen a la
+memòria de `game-service`, així que els jugadors connectats no cauen, però les partides en
+curs queden sense files a la BD. No fer-ho amb gent jugant.
+
+## 5. Rollback
+
+| Escenari | Acció |
+|---|---|
+| El deploy falla durant el `build` o el `up` | `docker compose up -d` al servidor arrenca amb les imatges anteriors si encara existeixen; si no, cal tornar a construir des del commit anterior |
+| El deploy falla a `db-compat.sh` | El stack **no** s'ha reconstruït i el codi vell continua servint. Arreglar MySQL (`docker start xampp_container2`, comprovar que root no demana contrasenya) i tornar a llançar el workflow |
+| Cal tornar a una versió anterior del codi | `git revert` (o `git reset` sobre `main`) i deixar que el workflow desplegui. Revisa si la reversió toca `database/init.sql`; les tres migracions vigents no es desfan soles |
+| Host desconnectat i sala bloquejada | El codi actual transfereix el rol al primer jugador connectat al cap de 60 s (`TEMPS_GRACIA`). Si l'host original torna abans, conserva el rol. No cal cap acció manual |
+| Vols l'esquema igual que `init.sql` | No executis cap rollback: `init.sql` ja inclou el token, els `BIGINT` i les columnes d'imatge. En un volum antic aplica les tres migracions vigents (§3.1); el rollback del 15/11 és incompatible amb el codi actual |
+
+Regla: **les migracions no s'esborren mai**; es corregeixen amb una de nova.
+
+## 6. Verificació després del deploy
+
+El workflow ja executarà `sh scripts/health-check.sh` al servidor (§1); les ordres següents són la
+comprovació manual equivalent i ampliada:
+
+```bash
+sh scripts/health-check.sh                       # /api/health, /health, /manager/health i /ws (101)
+
+curl -fsS http://127.0.0.1:8080/api/health      # { ok: true, rooms: N }
+curl -fsS http://127.0.0.1:8080/manager/health
+# El WebSocket ha de respondre 101
+curl -isS -o /dev/null -w '%{http_code}\n' \
+  -H 'Connection: Upgrade' -H 'Upgrade: websocket' \
+  -H 'Sec-WebSocket-Version: 13' -H 'Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==' \
+  http://127.0.0.1:8080/ws
+```
+
+En producció, Caddy termina TLS (`Caddyfile`, `reverse_proxy frontend:80`) i Nginx, dins del
+contenidor `frontend`, és qui publica `/api`, `/ws` i `/manager`. El `health-check.sh` no envia cap
+capçalera `Origin`, cosa que el `verifyClient` del servidor accepta (clients natius i tests).
+
+`/api/health` no toca la BD: que respongui `ok` no garanteix que l'esquema o el `.env` siguin
+correctes. Per comprovar-ho, crea una sala o mira els logs de `game-service`.
+
+Comprovacions manuals:
+
+1. Crear una sala des del navegador i veure el codi.
+2. Entrar-hi des d'una segona finestra o des del client Unity (`Unity/My project/`, amb
+   `NetworkConfig.asset` en `Local` i validat prèviament a Unity Hub).
+3. Jugar una ronda completa i comprovar que la classificació coincideix a les dues pantalles.
+4. Recarregar (F5) una finestra enmig de la ronda: ha de tornar a la mateixa partida, amb la
+   pregunta i, si ja havia respost, el botó desactivat. Tancar la pestanya i tornar a obrir-la ha
+   de portar a l'inici sense sessió.
+5. Fer F5 a la finestra de l'host amb un altre jugador connectat: l'host ha de recuperar el rol
+   immediatament. Si no torna en 60 s, el rol passa al primer jugador connectat i apareix un
+   `ROOM_STATE` nou amb el `role` actualitzat.
+6. Sortir del lobby i confirmar que el `DELETE` del participant funciona. A la pantalla final no
+   s'esborra: `ResultsView` només neteja l'estat local.
+
+## 7. Stack de demostració en paral·lel (opcional)
+
+Per provar una versió abans de fusionar-la a `main` sense tocar el stack viu, es pot
+muntar un segon stack en un directori germà. No s'ha de versionar.
+
+`docker-compose.demo.yml` (al directori de demo, no al repositori):
+
+```yaml
+services:
+  xampp:
+    image: tomsik68/xampp:8
+    container_name: xampp_demo
+    volumes: ["howmuch_demo_mysql:/opt/lampp/var/mysql"]
+    networks: [demo_network]
+  service-manager:
+    build: ./service-manager
+    container_name: sm_demo
+    environment: { PORT: 4000 }
+    networks: [demo_network]
+  game-service:
+    build: ./game-service
+    container_name: gs_demo
+    env_file: [.env]
+    environment:
+      SERVICE_MANAGER_URL: http://service-manager:4000
+      SERVICE_NAME: game-demo
+    depends_on: [xampp, service-manager]
+    networks: [demo_network]
+  frontend:
+    build: { context: ./frontend, args: { VITE_API_BASE_URL: /api } }
+    container_name: fe_demo
+    ports: ["127.0.0.1:8082:80"]   # només local: s'hi accedeix per túnel SSH
+    depends_on: [game-service, service-manager]
+    networks: [demo_network]
+volumes:
+  howmuch_demo_mysql: { name: howmuch_demo_mysql }
+networks:
+  demo_network: { driver: bridge }
+```
+
+Detalls que eviten desastres:
+
+- Noms de contenidor i volum **distints** de producció.
+- **No** publica 3306, 4000 ni 8081; només `127.0.0.1:8082`, que no és accesible des de fora.
+- `COMPOSE_FILE=docker-compose.demo.yml` dins del `.env` del directori, perquè un
+  `docker compose up` executat per error no arrenqui el `docker-compose.yml` de producció.
+- El `.env` apunta a `DB_HOST=xampp_demo` o al nom del servei.
+
+Accés des del teu equip:
+
+```bash
+ssh -L 8082:127.0.0.1:8082 usuari@host
+# http://localhost:8082
+```
+
+Suite d'integració contra el stack de demo:
+
+```bash
+API_BASE_TEST=http://localhost:8082 \
+WS_URL_TEST=ws://localhost:8082/ws \
+MANAGER_VIA_NGINX=http://localhost:8082/manager \
+npm test
+```
+
+Aturada i neteja:
+
+```bash
+docker compose -f docker-compose.demo.yml down
+# El volum es conserva; per esborrar-lo: docker volume rm howmuch_demo_mysql
+```
+
+## 8. Problemes habituals
+
+| Símptoma | Causa | Solució |
+|---|---|---|
+| `git pull origin main` falla | Canvis locals al servidor | `git status` al directori i reconciliar a mà; després tornar a llançar el workflow |
+| `Unity/` apareix al directori de desplegament | sparse-checkout no configurat o desactivat a mà | El workflow el reaplica a cada deploy; per forçar-ho: `git -C "$DEPLOY_PATH" sparse-checkout set --no-cone '/*' '!/Unity/'` |
+| `Unknown column 'rejoin_token'` | Codi actual amb un esquema anterior al 17/11 | El desplegament ho arregla sol amb `scripts/db-compat.sh`; si el job ha fallat, llançar `sh scripts/db-compat.sh` al servidor o el fitxer de §3.1 a mà |
+| `Field 'rejoin_token' doesn't have a default value` | Codi vell (post-revert) sobre un volum amb la columna `NOT NULL` | Desplegar el codi actual, que sempre genera el token, o aplicar la migració del 17/11 |
+| `Cannot delete or update a parent row` en sortir del lobby | La FK `RESPUESTA.id_participant` és `RESTRICT` i el jugador ja ha respost | Comportament esperat: cal decidir si es torna a `ON DELETE CASCADE` o si el frontend deixa d'esborrar el participant |
+| `/api/health` 502 | `game-service` no arrenca | `docker compose logs --tail=100 game-service` |
+| `/api/health` respon `ok` però no es pot crear sala | `.env`, xampp aturat o esquema absent (l'endpoint no mira la BD) | `docker compose ps xampp`, revisar `DB_*` a `.env` i `docker compose logs game-service` |
+| WebSocket no connecta darrere del proxy | Falten capçaleres `Upgrade`/`Connection` | Revisar `frontend/nginx.conf` |
+| Handshake `/ws` respon 403 | `verifyClient` rebutja l'`Origin`: no és el mateix *hostname* ni està a `WS_ALLOWED_ORIGINS`; en producció el loopback ja no s'accepta automàticament | Afegir l'origen a `WS_ALLOWED_ORIGINS` (separat per comes) i reiniciar `game-service`; els clients sense `Origin` s'accepten |
+| `health-check.sh` falla però els contenidors estan up | Servei no preparat, proxy mal configurat o `/ws` no respon 101 | Revisar `docker compose ps`, `docker compose logs --tail=100 <servici>` i les capçaleres de `frontend/nginx.conf`; el job de deploy ha fallat i cal corregir-ho abans de tornar-ho a llançar |
+| La ronda no es tanca amb jugadors que no responen | `VOTE_TIMEOUT_MS` massa alt o sala sense sockets (el timer s'atura) | Comprovar el valor de la variable; si la sala està buida, en reconnectar es reprèn només el temps restant del termini. `CLOSE_ROUND` permet tancar-la manualment sent host |
+| Nginx apunta a una IP vella de `game-service` | Nginx resol el DNS en arrencar | `docker compose restart frontend` |

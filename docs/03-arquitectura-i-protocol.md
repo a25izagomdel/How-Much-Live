@@ -1,0 +1,274 @@
+# Arquitectura i protocol de comunicació
+
+## 1. Diagrama del sistema
+
+```text
++-------------------+        +-------------------+        +--------------------+
+|  Unity + UITK     |        |  Vue + Vuetify    |        |  Navegador (dev)   |
+|  (escriptori)     |        |  Electron (previst)|       |                    |
++---------+---------+        +---------+---------+        +---------+----------+
+          |  HTTPS/WS                  |  HTTPS/WS                  |
+          +----------------------------+----------------------------+
+                                       v
+                        +------------------------------+
+                        |   Caddy 2 (Caddyfile)        |
+                        |  TLS: reverse_proxy          |
+                        |  frontend:80                 |
+                        +--------------+---------------+
+                                       v
+                        +------------------------------+
+                        |  Nginx (a frontend:80)       |
+                        |  /api/* /ws /manager/* /     |
+                        +--------------+---------------+
+                                       |
+                +----------------------+----------------------+
+                v                                             v
+     +---------------------+                      +---------------------+
+     |   game-service      |  registra + heartbeat|  service-manager    |
+     |  Express + ws :3000 |<-------------------->|  Express :4000      |
+     |  sales en memòria   |                      |  registre + salut   |
+     +----------+----------+                      +----------+----------+
+                |                                            |
+                | mysql2 (pool únic)                         | HTTP health
+                v                                            v
+     +--------------------------------------------------------------+
+     |                    MariaDB (contenidor xampp)                |
+     |  CATEGORIA · PREGUNTA · PARTIDA · PARTICIPANTS · RONDA ·      |
+     |  RESPUESTA                                                    |
+     +--------------------------------------------------------------+
+```
+
+Components:
+
+- **frontend/**: SPA Vue 3 + Vite + Vuetify + Pinia. Tot el contacte amb el servidor
+  (fetch + WebSocket) és a `src/stores/game.js`. L'Electron previst l'embolcalla sense canvis.
+- **game-service/**: API REST + servidor WS natiu (`ws`). CommonJS. Capes
+  `routes → controllers → services → repositories → MySQL`.
+- **service-manager/**: registre en memòria de serveis amb comprovació de salut periòdica.
+- **database/**: esquema i dades inicials. `init.sql` és la font de veritat.
+- **Caddy 2**: termina TLS segons `Caddyfile` i fa `reverse_proxy frontend:80`; no enruta `/api`,
+  `/ws` ni `/manager` directament.
+- **Nginx (dins del contenidor `frontend`)**: serveix el build estàtic i proxya `/api`, `/ws`
+  (amb `Upgrade`/`Connection`) i `/manager` als serveis interns. És l'únic proxy d'aplicació.
+
+## 2. Protocol WebSocket
+
+Endpoint: `/ws` (`path` del `WebSocketServer`; altres rutes es rebutgen amb 403). El handshake
+accepta clients sense capçalera `Origin` (nadius i tests), el mateix *hostname* de la petició i els
+orígens addicionals separats per comes de `WS_ALLOWED_ORIGINS`; la resta rep 403 (`verifyClient`).
+Els orígens loopback (`localhost`, `127.0.0.1`, `::1`) només s'accepten automàticament quan
+`NODE_ENV !== 'production'`; en producció cal que siguin el mateix host o estar a `WS_ALLOWED_ORIGINS`.
+Cada missatge és un JSON
+`{ "type": string, "payload": object }`. Els noms de camps són en català quan formen part del
+contracte de dades (`codi_partida`, `punts`, `valor_estimat`).
+
+### 2.1 Client → servidor
+
+| Tipus | Payload | Qui pot | Notes |
+|---|---|---|---|
+| `JOIN_ROOM` | `codi_partida`, `nom`, `id_participant?`, `token?` | Tothom | Amb `id_participant` **cal** el `token` privat per reprendre aquell participant; sense, alta pel nom, només si la partida és `esperant`. Si el nom ja existeix sense token → `NAME_IN_USE` |
+| `ready` / `READY` | `ready: boolean` | Jugadors | Marca *listo* al lobby |
+| `START_ROUND` | — | Amfitrió | Inicia la partida si és `esperant` |
+| `SUBMIT_ANSWER` | `valor_estimat: number` | Jugadors | Enter dins de `[minimo, maximo]`; una sola vegada per ronda |
+| `NEW_GAME` | `codi_partida` (sala nova) | Amfitrió | Redirigeix tots els jugadors de la sala anterior |
+| `CLOSE_ROUND` | — | Amfitrió | Tanca la ronda oberta abans que tothom respongui; si no és host → `NOT_HOST`, si no hi ha ronda activa → `ROUND_NOT_ACTIVE` |
+
+### 2.2 Servidor → client
+
+| Tipus | Payload | Destinatari |
+|---|---|---|
+| `joined` | `playerId`, `id_participant`, `nom`, `codi_partida`, `role`, `punts`, `listo`, `token`, `estat`, `ronda`, `num_rondas`, `pregunta?`, `jaHaRespost`, `resultats?`, `classificacioFinal?`, `deadline_vot?`, `durada_vot_ms?`, `deadline_resultats?`, `durada_resultats_ms?`, `ara_servidor_ms?` | Només al participant que entra. El `token` només s'envia al propi participant; els camps de temps són `null` quan no hi ha comptador actiu |
+| `ROOM_STATE` | `codi_partida`, `count`, `answered`, `jugadors[{playerId, id_participant, nom, role, listo, punts, haRespost}]` | Tota la sala |
+| `ROUND_STARTED` | `nombre_ronda`, `num_rondas`, `question{id_pregunta, enunciat, minimo, maximo, unitat, imagen_url?, imagen_alt?}`, `deadline_vot`, `durada_vot_ms`, `ara_servidor_ms` | Tota la sala |
+| `ANSWER_RECEIVED` | `accepted: true` | Només a qui respon |
+| `VOTE_PROGRESS` | `answered`, `total`, `deadline_vot`, `durada_vot_ms`, `ara_servidor_ms` | Tota la sala (sense valors de resposta) |
+| `ROUND_RESULTS` | `id_ronda`, `nombre_ronda`, `enunciat`, `resposta_correcta`, `unitat`, `results[{playerId, id_participant, nom, valor_estimat, distancia, punts, posicio, total}]`, `classificacio[{posicio, playerId, id_participant, nom, punts}]`, `deadline_resultats`, `durada_resultats_ms`, `ara_servidor_ms` | Tota la sala |
+| `GAME_FINISH` | `classificacio[...]` | Tota la sala |
+| `NEW_GAME` | `codi_partida`, `id_participant_host`, `token` | Tota la sala, un missatge per jugador; `id_participant_host` i `token` només amb valor per a l'amfitrió |
+| `ERROR` | `code`, `message` | Només a qui ha provocat l'error |
+
+Els camps `imagen_url` i `imagen_alt` són additius a `question` (i al `pregunta` del snapshot
+`joined`): el servidor els resol amb `UnsplashService` de forma best-effort i el client web mostra
+la foto si hi és. Unity ignora els camps nous. No canvia cap nom de missatge ni de camp existent.
+
+`ROUND_RESULTS` inclou `distancia` per a cada resposta (`null` si el jugador no ha respost) per
+poder mostrar-la i dibuixar el gràfic (vegeu `00-auditoria-i-pla.md` §3.2, punt 4). Abans d'emetre'l es
+reenvia un `ROOM_STATE` amb els punts acumulats ja actualitzats per si algun client perd el missatge
+de resultats.
+
+Els camps de temps són additius i només informatius: `deadline_vot` i `deadline_resultats` són
+epoch-ms absoluts, `durada_*_ms` és la durada configurada i `ara_servidor_ms` és l'hora del
+servidor en emetre el missatge. El client calcula el temps restant com a
+`(deadline − ara_servidor_ms) − (rellotge_monòton_local − rellotge_local_en_rebre)`, ho limita a
+`[0, durada]` i pinta una barra; **no** tanca rondes ni envia missatges per temps. En `joined` els
+camps són `null` si no hi ha ronda oberta/resultats a la pantalla. Si falla la BD en tancar i es
+reprograma el termini, el servidor reenvia `VOTE_PROGRESS` amb el deadline nou.
+
+### 2.3 Codis d'error
+
+| Codi | Significat |
+|---|---|
+| `ERROR_JSON` / `MESSAGE_TYPE_ERROR` | Missatge mal format o tipus desconegut |
+| `ROOM_NOT_FOUND` / `GAME_FINISHED` | La sala no existeix o ja ha acabat |
+| `ROOM_ALREADY_JOIN` | El socket ja és dins una sala |
+| `NAME_REQUIRED` / `NAME_IN_USE` | Cal nom / el nom ja és a la sala i no s'ha presentat el token |
+| `TOKEN_REQUIRED` / `INVALID_TOKEN` | Reconexió amb `id_participant` sense token o amb token incorrecte |
+| `PARTICIPANT_MISMATCH` | L'`id_participant` no pertany a aquesta sala |
+| `PARTICIPANT_NOT_FOUND` / `JOIN_ERROR` | El participant ja no existeix / error en alta |
+| `GAME_STARTED` / `GAME_INIT` | La partida ja ha començat |
+| `MUST_ROOM` / `NOT_IN_ROOM` / `NOT_HOST` | Cal ser en una sala / ser l'amfitrió |
+| `ROUND_NOT_ACTIVE` / `ALREADY_ANSWERED` | No hi ha ronda oberta / ja s'ha respost |
+| `TYPE_NUM` / `MIN_MAX` / `ANSWER_ERROR` | Valor no numèric / fora de rang / error en desar |
+| `EMPTY_QUESTION` / `NEW_ROOM_NOT_FOUND` | Categoria sense preguntes / sala nova inexistent |
+| `SERVER_ERROR` | Error inesperat al servidor |
+
+### 2.4 Reconnexió
+
+Cada participant rep un `token` privat (UUID generat pel servidor) en crear-se: a la resposta de
+`POST /api/rooms` per a l'amfitrió i al `joined` per a la resta. El token el genera sempre el
+servidor (no el pot triar el client) i no surt als `GET` ni a l'alta REST de participants. Per
+reprendre una partida, el client envia
+`JOIN_ROOM` amb `id_participant` **i** `token`:
+
+- Si el token no hi és o no coincideix: `TOKEN_REQUIRED` / `INVALID_TOKEN`.
+- El `joined` porta una *snapshot* de l'estat (`estat`, `ronda`, `num_rondas`, `pregunta`,
+  `jaHaRespost`, `resultats`, `classificacioFinal`) perquè el frontend torni a la pantalla correcta
+  després d'un F5.
+- Si la ronda oberta ja tenia la seva resposta, es recupera de la BD: el comptador i el tancament
+  automàtic segueixen sent correctes.
+- Quan l'últim socket marxa, la sala no s'esborra de seguida: es dona un marge de 60 s
+  (`TEMPS_GRACIA` a `websockets.js`) per reconnectar-se. Si el procés reinicia, les sales vives es
+  perden igualment.
+- Si qui marxa és l'amfitrió i queden jugadors, el rol es transfereix al primer connectat **al cap
+  de 60 s**, no abans: així un F5 no li arrabassa el rol a l'host original, que el conserva si torna
+  dins del marge. El canvi arriba a tothom en un `ROOM_STATE` nou amb el `role` actualitzat. Si la
+  sala havia quedat buida i entra un jugador nou dins del marge, també rep el rol passats els 60 s.
+- El frontend desa la sessió a `sessionStorage` (`howmuch:session`): sobreviu a F5 i a navegar per
+  l'app, però no a tancar la pestanya. `router.beforeEach` restaura la sessió i redirigeix a la
+  vista que correspongui.
+- El `token` **no** el retorna `POST /api/participants` ni cap `GET` de participants: només s'obté
+  en crear la sala (`POST /api/rooms`) o al `joined` del propi socket. `PATCH`/`DELETE` de
+  participant exigeixen la capçalera `x-rejoin-token` (absent → 403, incorrecte → 404).
+
+### 2.5 Tancament de ronda i consistència
+
+Hi ha tres vies per tancar una ronda, i totes criden `finalitzarRonda(sala)`:
+
+1. **Tothom ha respost**: `sala.respostes.size === sala.jugadors.size` en rebre una resposta.
+2. **Manual**: `CLOSE_ROUND` de l'amfitrió amb la ronda activa (`sala.estat === 'en curs'`, sense
+   `rondaTancada` ni `tancantRonda`).
+3. **Timeout**: `programarTancamentVot()` amb `VOTE_TIMEOUT_MS` (60 000 ms per defecte,
+   configurable). El termini absolut (`deadlineVot`) es desa a la sala: en obrir ronda s'inicia
+   un termini nou, i si la sala queda buida s'atura el `setTimeout` sense allargar el termini; en
+   reconnectar es reprèn el temps restant. Els resultats avancen a la ronda següent al cap de 8 s
+   (`TEMPS_RESULTATS`).
+
+El guard local `tancantRonda` evita tancaments duplicats quan coincideixen la darrera resposta, el
+timeout i `CLOSE_ROUND`. `RondaService.tancar()` fa la feina en una transacció amb ordre de bloqueig
+`RONDA → PARTIDA → RESPUESTA` (`findByIdAmbBloqueig()` és `SELECT … FOR UPDATE`), valida la
+transició `oberta → tancada`, recalcula posició i punts i retorna les files actualitzades per
+emetre `ROUND_RESULTS` des d'elles. Si la BD falla, la ronda continua oberta localment, es torna a
+programar el timeout, s'envia un `VOTE_PROGRESS` amb el deadline nou i un `ERROR` amb
+`SERVER_ERROR`. El temporitzador és en memòria: no hi ha columnes `RONDA.temps_limit` ni
+`RESPUESTA.created_at`. Els deadlines s'envien als clients només per pintar les barres de temps
+restants; el servidor continua sent l'autoritat del tancament.
+
+Els errors d'endpoint no `AppError` (per exemple, fallades SQL) responen amb un missatge opac
+`Error intern del servidor` tant a REST (`utils/http-error.js`) com a WS (`missatgePublic()`); només
+els errors de domini (`status < 500`) exposen el seu missatge. No es registren missatges WS complets.
+
+## 3. Màquina d'estats
+
+### 3.1 Partida (`PARTIDA.estat`)
+
+```text
+        crearPartida                START_ROUND
+  --[*]------------> esperant ------------------> en curs
+                        ^                            |
+                        |                            | última ronda / tots surten
+                        | NEW_GAME (sala nova)       v
+                        +----------------------- acabada
+```
+
+| Estat | Es pot unir algú nou? | Es poden respondre preguntes? | Es pot iniciar ronda? |
+|---|---|---|---|
+| `esperant` | Sí | No | Sí (només l'amfitrió) |
+| `en curs` | Només reprenent un `id_participant` existent amb el seu `token` | Sí, si la ronda és `oberta` | No |
+| `acabada` | Només amb `id_participant` + `token` mentre la sala encara és a memòria (per veure la classificació); cap alta nova | No | No (cal crear sala nova) |
+
+### 3.2 Ronda (`RONDA.estat`)
+
+```text
+  en espera --(obre ronda)--> oberta --(tothom / CLOSE_ROUND / timeout)--> tancada
+```
+
+En tancar la ronda, el servidor calcula posició i punts de totes les respostes dins d'una
+transacció (`RONDA → PARTIDA → RESPUESTA`) i després emet `ROUND_RESULTS` amb les files retornades
+per `RondaService.tancar()`. Vuit segons més tard obre la ronda següent (`TEMPS_RESULTATS` a
+`websockets.js`). Si la sala es buida durant aquests segons, el comptador de resultats s'atura i es
+reprèn quan algú es reconnecta; el temporitzador de votació també s'atura, però conserva el
+termini original i en reconnectar només reprèn el temps restant. Vegeu §2.5.
+
+## 4. API REST
+
+Base dins del contenidor: `http://game-service:3000/api`. Des de fora de Compose, el frontend
+necessita el proxy de Vite o Nginx.
+
+| Mètode | Ruta | Funció |
+|---|---|---|
+| `GET` | `/api/health` | Salut del servei i nombre de sales en memòria (`{ ok, rooms }`); **no** comprova la BD |
+| `GET` | `/api/categoria` | Categories (`id_categoria`, `nom_categoria`) |
+| `GET` | `/api/preguntes` | Preguntes estàtiques sense resposta (JSON de `src/data/questions.json`) |
+| `POST` | `/api/rooms` | Crea sala + partida + rondes + amfitrió; retorna codi, `id_participant` i el `token` privat de l'amfitrió |
+| `GET` | `/api/rooms/:codi` | Estat bàsic de la sala (`estat`, `count`, `hostId`) |
+| `GET/POST` | `/api/partidas` | Llistat / creació de partides |
+| `GET/DELETE` | `/api/partidas/:id` | Consulta / esborrat |
+| `PATCH` | `/api/partidas/:id/estat` | Canvi d'estat |
+| `GET/POST` | `/api/rondes` | Llistat / creació de rondes |
+| `GET/DELETE` | `/api/rondes/:id` | Consulta / esborrat |
+| `PATCH` | `/api/rondes/:id/estat` | Obrir o tancar (recalcula posició i punts) |
+| `POST` | `/api/rondes/:id/calcular` | Recalcula puntuacions |
+| `GET/POST` | `/api/participants` | Llistat / alta. El `POST` bloqueja `PARTIDA`, exigeix `estat === 'esperant'` (409 si no) i **no retorna token**; els `GET` tampoc l'exposen |
+| `GET/PATCH/DELETE` | `/api/participants/:id` | Consulta / edició / baixa. `PATCH` i `DELETE` exigeixen la capçalera `x-rejoin-token`: sense ella 403, si no coincideix 404 |
+| `GET/POST` | `/api/respostes` | Llistat / alta de respostes |
+| `GET/PATCH/DELETE` | `/api/respostes/:id` | Consulta / edició / esborrat |
+| `GET` | `/api/images/search?q=` | Cerca d'imatge a Unsplash (best-effort; sense clau a la resposta). Públic i sense límit de peticions |
+
+Qualsevol error no previst (500) respon amb `{"error":"Error intern del servidor"}`, sense detalls
+de SQL ni interns. `scripts/health-check.sh` comprova `/api/health`, `/health`, `/manager/health` i
+el handshake de `/ws` després de cada desplegament.
+
+Gestor (via Nginx a `/manager/...` o directe al port 4000):
+
+| Mètode | Ruta | Funció |
+|---|---|---|
+| `POST` | `/services/register` | Registra o refresca un servei |
+| `GET` | `/services` | Llista serveis amb `status` i `lastSeen` |
+| `GET` | `/services/:name` | Consulta un servei |
+| `DELETE` | `/services/:name` | Elimina un servei |
+| `GET` | `/health` | Salut del propi gestor |
+
+Pendent (bloc C): `POST /services/:name/start`, `POST /services/:name/stop`,
+`GET /services/:name/logs` i autenticació per password.
+
+## 5. Decisions d'arquitectura
+
+- **Una sola font de veritat en memòria per sala.** El `Map rooms` és autoritatiu per a
+  connexions, qui ha respost i estat de ronda; la BD desa el que ha de durar (preguntes,
+  partides, respostes i punts). Reiniciar `game-service` perd les sales vives.
+- **El servidor no envia mai `resposta_correcta` abans de tancar la ronda.** Ni el REST ni el
+  WS l'exposen durant la votació.
+- **Token privat de reconnexió.** `JOIN_ROOM` amb un `id_participant` exigeix també el `token` que
+  només ha rebut aquell participant; sense token o amb un d'incorrecte, la reconnexió es rebutja
+  (`TOKEN_REQUIRED` / `INVALID_TOKEN`). El token el genera sempre el servidor (`randomUUID()`) i
+  s'emmagatzema a `PARTICIPANTS.rejoin_token`. Els logs registren només `type`, `codi_partida` i
+  `id_participant`, mai el token ni el missatge sencer.
+- **Sala buida amb període de gràcia.** Quan marxen tots els sockets, la sala roman 60 s a memòria
+  (`TEMPS_GRACIA`) per absorbir un F5 o un canvi de xarxa. Si ningú torna, s'esborra i la partida es
+  marca `acabada` a la BD. El timeout de votació i el de resultats se suspenen mentre la sala és
+  buida i es reprimen en reconnectar; el de votació conserva el termini original.
+- **Ordre de bloqueig fix.** Les transaccions que responen i tanquen ronda bloquegen `RONDA` abans
+  de `PARTIDA` i `RESPUESTA` per evitar interblocatges i respostes tardanes sense punts.
+- **Dues capes de proxy, rols distints.** Caddy termina TLS i fa `reverse_proxy frontend:80`; Nginx,
+  dins del contenidor `frontend`, serveix l'SPA i proxya `/api`, `/ws` i `/manager`. El gestor no
+  enruta tràfic de joc; només registra i supervisa.

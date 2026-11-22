@@ -1,0 +1,195 @@
+# Disseny UX/UI
+
+## 1. Flux d'usuari
+
+```text
+                    +------------------+
+                    |   Inici (Home)   |
+                    | nom + codi sala  |
+                    +---------+--------+
+                              |
+             +----------------+-----------------+
+             |                                  |
+      [Crear sala]                        [Unir-se]
+             |                                  |
+             v                                  v
+   POST /api/rooms  ---- codi + id_participant ---->  JOIN_ROOM
+             |                                  |
+             +----------------+-----------------+
+                              v
+                    +------------------+
+                    |      Lobby       |  participants en directe
+                    |  (esperant)      |  listo / iniciar (host)
+                    +---------+--------+
+                              | START_ROUND (host)
+                              v
+                    +------------------+
+                    |    Pregunta      |  estimació numèrica
+                    |   (en curs)      |  VOTE_PROGRESS
+                    +---------+--------+
+                              | tots responen | CLOSE_ROUND | timeout
+                              v
+                    +------------------+
+                    |    Resultats     |  correcta, estimacions,
+                    |   (8 s)          |  diferència, punts, rànquing
+                    +---------+--------+
+                              |
+                  +-----------+-----------+
+                  |                       |
+           queden rondes            última ronda
+                  |                       |
+                  +--> Pregunta            v
+                                  +------------------+
+                                  |  Classificació   |
+                                  |     final        |
+                                  +---------+--------+
+                                            | NEW_GAME (host)
+                                            v
+                                         Lobby nou
+```
+
+Accions de l'amfitrió: iniciar partida/ronda, tancar ronda manualment i crear una partida nova
+des dels resultats.
+
+## 2. Pantalles Vue/Vuetify
+
+Components actuals a `frontend/src/views/` i `frontend/src/components/Leaderboard.vue`.
+
+| Pantalla | Contingut | Components Vuetify previstos | Estat |
+|---|---|---|---|
+| `HomeView` | Nom, codi de sala, crear/unir-se, tria de categoria i nombre de rondes | `v-text-field`, `v-btn`, `v-select`, `v-dialog` | Funciona; migrar els blocs de crear/unir a `v-dialog` |
+| `LobbyView` | Codi de sala gran, llista de participants amb estat *listo*, botó d'inici | `v-card`, `v-list`/`v-chip`, `v-btn`, `v-progress-circular` | Funciona; el CSS és propi |
+| `QuestionView` | Enunciat, barra de temps per respondre, unitat, camp numèric, botó d'enviar, progrés de votació | `v-text-field` (type number), `v-btn`, `v-progress-linear` | Funciona; falta bloqueig visual post-enviament i animació d'entrada |
+| `ResultsView` | Resposta correcta, barra de temps fins a la propera pregunta, taula d'estimacions amb diferència, gràfic, punts, rànquing | `v-table`, `v-card`, barres amb `v-progress-linear`, `v-btn` | Funciona; **falta la diferència i el gràfic** |
+| `TimerBar` | Barra fina reutilitzable amb segons restants; rep el deadline del servidor | CSS propi amb variables de paleta i `role="progressbar"` | Implementada a `frontend/src/components/TimerBar.vue` |
+| `Leaderboard` | Rànquing reutilitzable (posició, nom, punts) | `v-list`, `v-avatar` | Funciona |
+
+Millores obligatòries de la interfície:
+
+1. Mostrar `distancia` per participant als resultats i una barra comparativa respecte de la
+   resposta correcta (el servidor ha d'enviar el camp, vegeu `00-auditoria-i-pla.md` §3.4).
+2. Substituir `alert()` per `v-snackbar` o missatges en línia.
+3. Transicions entre vistes (`<Transition>` al `App.vue` o `router-view` amb `v-fade-transition`).
+4. Bloquejar el camp de resposta després d'enviar i mostrar confirmació.
+
+## 3. Estructura de l'store de Pinia
+
+`frontend/src/stores/game.js` és l'únic punt que obre el WebSocket; cap component hi accedeix
+directament. Estat actual:
+
+```js
+// sessió i connexió
+playerId, id_participant, nom, role
+estat_connexio            // socket obert
+error                     // darrer error del servidor
+
+// partida i sala
+partida                    // { codi_partida, estat, role, ... }
+jugadores, persones        // llista del lobby
+configuracio               // tema i nombre de rondes
+
+// ronda
+preguntaActual             // { enunciat, minimo, maximo, unitat }
+respuestaJugador
+progresoRespuestas         // { answered, total }
+temporitzadorVot           // { deadline, durada, araServidor, rebutLocal }
+temporitzadorResultats     // { deadline, durada, araServidor, rebutLocal }
+resultadosRonda            // { resposta_correcta, results[], classificacio[] }
+
+// final
+partidaFinalizada, clasificacion, clasificacionFinal
+```
+
+Accions: `crearSala`, `carregarPreguntes`, `unirseSala`, `cambiarListo`, `iniciarPartida`,
+`enviarRespuesta`, `guardarRespuesta`, `notificarNuevaPartida`, `salirSala`,
+`restaurarSession`, `reset`.
+
+Regles:
+
+- Les accions que necessiten el servidor (`crearSala`, `unirseSala`) fan HTTP; la resta viatgen
+  pel WebSocket.
+- La sessió es desa a `sessionStorage` (`codi_partida`, `nom`, `id_participant`, `rejoin_token`).
+  `router.beforeEach` crida `restaurarSession()`: un F5 enmig de partida reconstrueix la sessió i
+  porta el jugador a la vista que li correspon (lobby, pregunta o resultats).
+- La reconnexió envia `id_participant` **i** `rejoin_token`; sense token o amb un d'incorrecte el
+  servidor respon `TOKEN_REQUIRED` / `INVALID_TOKEN`. El token només surt al `POST /api/rooms` i al
+  `joined` del propi participant, mai als `GET`.
+
+## 4. Unity + UI Toolkit
+
+**Versió de treball: Unity 6.3 LTS (`6000.3.28f1`)** — es pot comprovar a
+`Unity/My project/ProjectSettings/ProjectVersion.txt`. El projecte viu a `Unity/My project/`
+(cal obrir aquesta carpeta des de Unity Hub). L'escena és l'exemple de l'editor (URP 2D +
+Input System).
+
+**Client implementat (UXML/USS + C#)**: les quatre pantalles del client web estan replicades amb
+UI Toolkit a `Assets/UI/` i connectades als scripts C# de `Assets/Scripts/` (`NetworkConfig`,
+`HttpClient`, `WebSocketClient` amb `NativeWebSocket`, `GameApiService`, `GameSocketService`,
+`GameManager`, `GameState`, `ScreenManager` i els controladors per pantalla). L'escena
+`Assets/Scenes/SampleScene.unity` ja inclou el GameObject `GameApp` amb el `UIDocument` i tots
+els referents enllaçats. Detall i taula de connexions a `Unity/My project/Assets/UI/README.md`.
+
+**Disseny de mòbil vertical**: el client no és una versió reduïda d'una interfície d'escriptori.
+`Assets/UI/New Panel Settings.asset` fa servir *Scale With Screen Size* amb resolució de
+referència `1080 x 1920` i `Match 0.5`, i `ProjectSettings/ProjectSettings.asset` fixa
+l'orientació a Portrait (sense autorrotació a landscape). Les quatre pantalles s'han
+recomposat en una sola columna alineada a dalt, amb botons i camps d'alçada mínima `48 px`,
+files apilades (accions del lobby, capçalera de la pregunta, slider, resultats) i `ScrollView`
+només on cal (formulari d'accés, llistes del lobby i resultats, enunciat de la pregunta);
+el slider i `RESPONDRE` resten fora de l'scroll. `ScreenManager` aplica `Screen.safeArea`
+a l'arrel, a la capçalera del xip de connexió i al peu del toast, i enllaça els fulls USS
+a l'arrel perquè aquests elements C# rebin els estils globals. Paleta, tipografia i
+contracte REST/WS segueixen sent els del client Vue. Pendent de validar en Play a
+Unity Hub `6000.3.28f1` (inclòs teclat virtual, notch i les dues proporcions de pantalla).
+
+Estructura implementada:
+
+```text
+Unity/My project/Assets/
+├── UI/                         ✅ UXML + USS + NetworkConfig.asset
+│   ├── Screens/                AccessScreen, LobbyScreen, QuestionScreen, ResultsScreen (.uxml)
+│   ├── Components/             PlayerCard, PlayerCardHost, LeaderboardRow, ResultRow (.uxml)
+│   ├── Styles/                 main.uss, theme.uss, components.uss, screens.uss, status.uss
+│   ├── Textures/               bg-gradient.png (radial #18283a → #0d1622)
+│   ├── NetworkConfig.asset     Local / Remot (HTTP i WS)
+│   └── README.md               guia d'ús, arquitectura i taula UXML → backend
+├── Scripts/                    ✅ 17 fitxers en 6 carpetes (pendent de provar en Play a Unity Hub)
+│   ├── Network/                NetworkConfig.cs, HttpClient.cs (inclou ApiException),
+│   │                           ApiJson.cs, WebSocketClient.cs
+│   ├── Models/                 GameModels.cs (tots els DTO, inclòs el token de `joined`)
+│   ├── Services/               GameApiService.cs, GameSocketService.cs (inclou SocketJoinException)
+│   ├── Managers/               GameManager.cs, GameState.cs
+│   ├── Controllers/            ScreenController.cs, AccessController.cs, LobbyController.cs,
+│   │                           QuestionController.cs, ResultsController.cs
+│   └── UI/                     ScreenManager.cs, UiExtensions.cs (inclou UiTemplates), AsyncUtil.cs
+└── Scenes/                     ✅ SampleScene.unity amb GameApp (UIDocument + GameManager + WebSocketClient)
+```
+
+Pantalles i elements:
+
+| Pantalla | UXML | Contingut |
+|---|---|---|
+| Accés | `Screens/AccessScreen.uxml` | `TextField` username, panells `menu`/`create`/`join`, `DropdownField` categoria i rondes, `Label` d'error |
+| Lobby | `Screens/LobbyScreen.uxml` | Xip del codi, llista de `PlayerCard`/`PlayerCardHost` amb `Toggle` LISTO, botons INICIAR i SALIR |
+| Pregunta | `Screens/QuestionScreen.uxml` | Enunciat, barra de temps per respondre, marcador «SENSE IMATGE» (el protocol no envia imatge), `SliderInt` de resposta, botó RESPONDRE, `ProgressBar` de votació opcional |
+| Resultats | `Screens/ResultsScreen.uxml` | Resposta correcta, barra de temps fins a la propera pregunta, files `ResultRow`, classificació `LeaderboardRow`, botó TORNAR A SALA |
+| Classificació | `Components/LeaderboardRow.uxml` | Fila reutilitzable (nom, punts, posició); al web viu dins de `ResultsView` |
+
+Cada pantalla és una rèplica del Vue corresponent (`HomeView`, `LobbyView`, `QuestionView`,
+`ResultsView` + `Leaderboard.vue`). USS no suporta gradients, `box-shadow`, `gap` ni
+`border-style: dashed`, així que el fons radial és un PNG i la costura de les targetes es
+dibuixa amb un fill de 1 px (vegeu la taula de diferències a `Assets/UI/README.md`).
+
+Comunicació implementada:
+
+- `HttpClient` + `GameApiService` fan servir `UnityWebRequest` per `GET /api/health`, `GET /api/categoria`,
+  `POST /api/rooms` (retorna `id_participant` i `token`), `GET /api/rooms/:codi` i `DELETE /api/participants/:id`;
+  parsegen JSON amb `Newtonsoft.Json` (`ApiJson`) i tradueixen errors a `ApiException`.
+- `WebSocketClient` encapsula `NativeWebSocket` (`DispatchMessageQueue()` a `Update()`), i `GameSocketService`
+  emet esdeveniments tipats (`Joined`, `RoomState`, `RoundStarted`, `AnswerReceived`, `VoteProgress`,
+  `RoundResults`, `GameFinished`, `NewGame`, `ServerError`, `ConnectionChanged`, `Disconnected`).
+- `GameManager` centralitza `GameState`, la navegació de `ScreenManager` i fins a 3 reintents controlats de reconnexió amb `id_participant` **i** el token privat rebut a `joined` (el mateix contracte que el frontend Vue).
+- El slider és `SliderInt`: si una pregunta `BIGINT` supera l'abast de `int`, el client Unity retalla el rang a la UI (els DTO ja fan servir `long`).
+
+Animacions previstes: transició d'opacitat i desplaçament entre pantalles, comptador animat de
+punts i barres que creixen en mostrar els resultats.

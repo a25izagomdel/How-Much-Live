@@ -1,0 +1,109 @@
+/* ============================================================================
+ * status.uss — elements transversals de la capa C#
+ * ----------------------------------------------------------------------------
+ * Són elements que no existeixen a l'UXML original (no es modifica el disseny):
+ *   · .safe-header / .safe-footer  contenidors dins de Screen.safeArea
+ *   · .connection-chip  xip de l'estat de la connexió (a la capçalera)
+ *   · .toast            avís temporal (al peu)
+ * ScreenManager afegeix aquest full a l'arrel del UIDocument perquè aquests
+ * elements viuen fora dels UXML i, per tant, no heredaven els estils globals.
+ * ==========================================================================*/
+
+/* Capçalera i peu de la zona segura. ScreenManager calcula top/left/right/bottom
+ * a partir de Screen.safeArea convertit a unitats del panell. */
+.safe-header {
+    position: absolute;
+    flex-direction: row;
+    align-items: center;
+    justify-content: flex-end;
+    min-height: 34px;
+}
+
+.safe-footer {
+    position: absolute;
+    flex-direction: column;
+    align-items: center;
+    justify-content: flex-end;
+}
+
+/* Xip de connexió. No rep clicks (picking-mode Ignore des de C#). */
+.connection-chip {
+    flex-direction: row;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    max-width: 90%;
+    min-height: 34px;
+    padding: 5px 12px;
+    background-color: var(--c-panel);
+    border-width: 1.5px;
+    border-color: var(--c-gold-dark);
+    border-radius: var(--radius-pill);
+}
+
+.connection-chip__label {
+    font-size: var(--fs-small);
+    color: var(--c-cream);
+    -unity-font-style: bold;
+    letter-spacing: 1px;
+    white-space: normal;
+    -unity-text-align: middle-center;
+}
+
+.connection-chip--connected {
+    border-color: #6fbf73;
+}
+
+.connection-chip--connected .connection-chip__label {
+    color: #9fe0a6;
+}
+
+.connection-chip--reconnecting {
+    border-color: var(--c-gold);
+}
+
+.connection-chip--reconnecting .connection-chip__label {
+    color: var(--c-gold);
+}
+
+.connection-chip--offline {
+    border-color: #b5533c;
+}
+
+.connection-chip--offline .connection-chip__label {
+    color: #ffb4a2;
+}
+
+/* Avís temporal dins del peu segur, sense posició absoluta pròpia. */
+.toast {
+    width: 100%;
+    max-width: 420px;
+    min-height: var(--touch-min);
+    align-items: center;
+    justify-content: center;
+    padding: 10px 16px;
+    margin-bottom: 8px;
+    background-color: var(--c-panel);
+    border-width: 1.5px;
+    border-color: var(--c-gold);
+    border-radius: var(--radius-card);
+}
+
+.toast__text {
+    font-size: var(--fs-body);
+    color: var(--c-cream);
+    white-space: normal;
+    -unity-text-align: middle-center;
+}
+
+.toast--error {
+    border-color: #b5533c;
+}
+
+.toast--error .toast__text {
+    color: #ffb4a2;
+}
+
+.toast--info {
+    border-color: var(--c-gold);
+}
