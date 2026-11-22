@@ -289,6 +289,31 @@ namespace HowMuch.Managers
             }
         }
 
+        /// <summary>
+        /// Tanca la ronda oberta abans que tothom hagi respost. Només l'amfitrió
+        /// pot enviar `CLOSE_ROUND`; el servidor torna `NOT_HOST` / `ROUND_NOT_ACTIVE`
+        /// si la validació falla i el `ERROR` es mostra a la pantalla.
+        /// </summary>
+        public async Task TancarRondaAsync()
+        {
+            if (!State.EsHost)
+            {
+                MostrarError("Només l'amfitrió pot tancar la ronda.");
+                return;
+            }
+
+            if (!ComprovarConnexio()) return;
+
+            try
+            {
+                await _socket.EnviarTancarRondaAsync();
+            }
+            catch (Exception e)
+            {
+                MostrarError($"No s'ha pogut tancar la ronda: {e.Message}");
+            }
+        }
+
         /// <summary>Envia la resposta de la ronda actual. Retorna cert si ha sortit.</summary>
         public async Task<bool> EnviarRespostaAsync(int valorEstimat)
         {
@@ -624,12 +649,13 @@ namespace HowMuch.Managers
             }
 
             int? idParticipant = State.IdParticipant;
+            string token = State.Token;
 
             if (eliminarParticipant && idParticipant.HasValue)
             {
                 try
                 {
-                    await _api.DeleteParticipantAsync(idParticipant.Value, CancellationToken.None);
+                    await _api.DeleteParticipantAsync(idParticipant.Value, token, CancellationToken.None);
                 }
                 catch (ApiException e) when (e.StatusCode == 409 || e.StatusCode == 404)
                 {
@@ -682,9 +708,11 @@ namespace HowMuch.Managers
 
         private GameScreen PantallaSegonsEstat()
         {
-            if (State.PartidaFinalitzada) return GameScreen.Results;
+            // El snapshot de `joined` ja inclou estat/ronda/pregunta/resultats,
+            // així que una reconnexió pot aterrar directament a preguntes o resultats.
+            if (State.EstatPartida == "acabada" || State.PartidaFinalitzada) return GameScreen.Results;
             if (State.ResultatsRonda != null) return GameScreen.Results;
-            if (State.PreguntaActual != null) return GameScreen.Question;
+            if (State.PreguntaActual != null && State.EstatPartida != "esperant") return GameScreen.Question;
             return GameScreen.Lobby;
         }
 

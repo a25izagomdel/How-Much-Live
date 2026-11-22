@@ -3,38 +3,42 @@
 ## 1. Model entitat-relació
 
 ```text
-+-----------+          +-----------+
-| CATEGORIA |1        N| PREGUNTA  |
-|-----------|----------|-----------|
-| id        |          | id        |
-| nom       |          | enunciat  |
-+-----+-----+          | resposta  |
-      |1               | unitat    |
-      |                | minimo    |
-      |N               | maximo    |
-+-----+-----------+    +-----+-----+
-| PARTIDA         |          |1
-|-----------------|          |
-| id              |          |N
-| codi (UNIQUE)   |    +-----+-----+
-| estat           |1  N| RONDA     |
-| data_inici      |----|-----------|
-| num_rondes      |    | id        |
-| num_participants|    | nombre    |
-+-----+-----------+    | estat     |
-      |1               +-----+-----+
-      |                      |1
-      |N                     |
-+-----+-----------+          |N
-| PARTICIPANTS    |1        N|
-|-----------------|----------+
-| id              |    +-----------+
-| nom             |    | RESPUESTA |
-|                 |----|-----------|
-+-----------------+  1 | valor     |
-                        | posicio   |
-                        | punts     |
-                        +-----------+
++---------------+        +---------------------------+
+| CATEGORIA     |1      N| PREGUNTA                  |
+|---------------|--------|---------------------------|
+| id_categoria  |        | id_pregunta               |
+| nom_categoria |        | enunciat                  |
++-------+-------+        | resposta_correcta BIGINT  |
+        |1               | unitat                    |
+        |                | minimo / maximo BIGINT    |
+        |N               | id_categoria              |
++-------+--------+       | imagen_url/keyword/alt    |
+| PARTIDA        |       +-------------+-------------+
+|----------------|                    |1
+| id_partida     |                    |
+| codi_partida UQ|                    |N
+| estat          |1  N +--------------+------+
+| data_inici     |----| RONDA                |
+| id_categoria   |    |----------------------|
+| num_rondas     |    | id_ronda             |
+| num_participants   | nombre_ronda         |
++-------+--------+    | estat                |
+        |1            | codi_partida         |
+        |             | id_pregunta          |
+        |N            +-----------+----------+
++-------+--------+                |1
+| PARTICIPANTS   |1             N|
+|----------------|--------------+
+| id_participant |     +---------------------------+
+| nom            |     | RESPUESTA                 |
+| codi_partida   |-----|---------------------------|
+| rejoin_token UQ|  1  | id_resposta               |
++---------------+      | id_participant            |
+                       | id_ronda                  |
+                       | valor_estimat BIGINT      |
+                       | posicio                   |
+                       | punts                     |
+                       +---------------------------+
 ```
 
 Cardinalitats:
@@ -48,12 +52,12 @@ Cardinalitats:
 
 | Taula | Columnes | Claus i restriccions |
 |---|---|---|
-| `CATEGORIA` | `id_categoria`, `nom_categoria` | PK `id_categoria`; `nom` NOT NULL |
+| `CATEGORIA` | `id_categoria`, `nom_categoria` | PK `id_categoria`; `nom_categoria` NOT NULL |
 | `PARTIDA` | `id_partida`, `estat`, `codi_partida`, `data_inici`, `id_categoria`, `num_rondas`, `num_participants` | PK; `codi_partida` UNIQUE; FK `id_categoria`; `estat` ENUM(`esperant`,`en curs`,`acabada`) |
 | `PARTICIPANTS` | `id_participant`, `nom`, `codi_partida`, `rejoin_token` | PK; `UNIQUE (codi_partida, nom)`; `rejoin_token` UNIQUE i NOT NULL (generat pel servidor); FK `codi_partida` |
-| `PREGUNTA` | `id_pregunta`, `enunciat`, `resposta_correcta`, `unitat`, `minimo`, `maximo`, `id_categoria` | PK; FK `id_categoria`; `resposta_correcta` `BIGINT NOT NULL`; `minimo`/`maximo` `BIGINT NULL` |
+| `PREGUNTA` | `id_pregunta`, `enunciat`, `resposta_correcta`, `unitat`, `minimo`, `maximo`, `id_categoria`, `imagen_url`, `imagen_keyword`, `imagen_alt` | PK; FK `id_categoria`; `resposta_correcta` `BIGINT NOT NULL`; `minimo`/`maximo` `BIGINT NULL`; columnes d'imatge `NULL` |
 | `RONDA` | `id_ronda`, `nombre_ronda`, `estat`, `codi_partida`, `id_pregunta` | PK; FK `codi_partida`; FK `id_pregunta`; `estat` ENUM(`en espera`,`oberta`,`tancada`) |
-| `RESPUESTA` | `id_resposta`, `id_participant`, `id_ronda`, `valor_estimat`, `posicio`, `punts` | PK; `UNIQUE (id_participant, id_ronda)`; FK participant `RESTRICT`; FK ronda |
+| `RESPUESTA` | `id_resposta`, `id_participant`, `id_ronda`, `valor_estimat`, `posicio`, `punts` | PK; `UNIQUE (id_participant, id_ronda)`; `valor_estimat` `BIGINT`; FK participant `RESTRICT`; FK ronda |
 
 Pendent (RAD-1): afegir `CHECK` (`num_rondas > 0`, `num_participants > 0`,
 `minimo <= maximo`, `posicio >= 0`, `punts >= 0`, `nombre_ronda > 0`) i separar l'esquema
@@ -66,8 +70,27 @@ cascade) amb `database/migrations/2026-11-17_rejoin_token.sql`: columna `VARCHAR
 `init.sql` ja la inclou. El rollback del 15/11 ja no és compatible amb aquest codi.
 
 El 17/11 també es van passar `resposta_correcta`, `minimo` i `maximo` de `INT` a `BIGINT`. Els
-volums nous ho prenen de `init.sql`; els antics han d'aplicar manualment la migració idempotent
-`database/migrations/2026-11-17_bigint_preguntas.sql` (no l'aplica `db-compat.sh`).
+volums nous ho prenen de `init.sql`; els antics reben automàticament la migració idempotent
+`database/migrations/2026-11-17_bigint_preguntas.sql` via `db-compat.sh`, després de la del token.
+
+El 19/11 s'hi van afegir tres columnes opcionals a `PREGUNTA` per a la imatge de cada pregunta:
+`imagen_url VARCHAR(500)`, `imagen_keyword VARCHAR(150)` i `imagen_alt VARCHAR(255)`. Les noves
+instal·lacions les prenen de `init.sql`; els volums antics reben
+`database/migrations/2026-11-19_pregunta_imagen.sql`, tercera migració de `db-compat.sh`. És
+idempotent i no esborra res: només afegeix columnes i completa els metadats de les 15 preguntes
+inicials. Si no s'aplica, `ronda.repository.js` detecta l'error de columna absent i consulta sense
+aquests camps, però no hi haurà foto. `UnsplashService` és best-effort: amb `UNSPLASH_ACCESS_KEY`
+absent o sense xarxa, la partida continua.
+
+El 22/11 s'han afegit dues migracions més, també idempotents i aplicades per `db-compat.sh` **després**
+de la d'imatges: `database/migrations/2026-11-22_pregunta_duplicados_unique.sql` (restricció única
+del títol de pregunta per categoria, per evitar duplicats en importar) i
+`database/migrations/2026-11-22_respuesta_valor_bigint.sql` (`RESPUESTA.valor_estimat` a `BIGINT`,
+per conservar estimacions grans amb la mateixa precisió que `PREGUNTA`). `init.sql` ja conté les
+cinc restriccions/columnes; un volum antic arriba al mateix esquema quan es desplega. Els dos
+fitxers del 15/11 són històrics i no s'han d'aplicar amb aquest codi. Les cinc s'han aplicat i
+verificat en local el 22/11 sobre `xampp_mysql` (índex únic present i `valor_estimat` `BIGINT`),
+i `/api/health/db` confirma la connexió amb `SELECT 1`.
 
 ## 3. Què es desa i què viu en memòria
 
@@ -80,11 +103,11 @@ calculi o (c) una transacció l'ha de bloquejar i comprovar.
 | Partida (codi, estat, categoria, núm. rondes) | BD | El codi ha de ser únic i l'estat ha de sobreviure al procés |
 | Participants (nom i token) | BD | `UNIQUE (codi_partida, nom)` evita noms repetits; `rejoin_token` (únic, generat pel servidor) permet reprendre el participant sense suplantació |
 | Rondes (número, pregunta, estat) | BD | Cal bloquejar-les amb `FOR UPDATE` en respondre i tancar |
-| Respostes (valor, posició, punts) | BD | Avui la classificació es reconstrueix en memòria des d'aquestes files; l'objectiu RAD-3 és calcular-la amb SQL |
+| Respostes (valor, posició, punts) | BD | Amb aquestes files es calcula la classificació SQL sota demanda (`GET /api/partidas/:id/classificacio`); la partida en directe manté un rànquing en memòria |
 | Connexions obertes | Memòria | Ningú no les consulta a la BD; canvien a cada segon |
 | Qui ha respost en directe | Memòria (`sala.respostes`) | És estat de UI en temps real; la resposta ja és a la BD |
-| Estat de la ronda en curs | Memòria (`rondaTancada`, timer) | És control de flux, no dada de negoci |
-| Classificació acumulada i final | **No es desa** | S'ha de calcular amb `JOIN`/`SUM`/`GROUP BY` sobre `RESPUESTA` (RAD-3, pendent); avui ho fa `classificacio()` a `websockets.js` mentre la sala és viva |
+| Estat de la ronda en curs | Memòria (`rondaTancada`, `tancantRonda`, `timerVot`) | És control de flux, no dada de negoci; el timeout es reprograma si falla la BD i s'atura amb la sala buida |
+| Classificació acumulada i final | **No es desa en una taula** | Es calcula amb `JOIN`/`SUM`/`GROUP BY` sobre `RESPUESTA` quan se sol·licita (RAD-3 resolt); mentre la sala és viva, `classificacio()` a `websockets.js` manté el rànquing en memòria per al joc en directe |
 | `posicio` i `punts` de la ronda en curs | BD en tancar | Un cop calculats formen part del resultat i s'exporten |
 
 ## 4. Operacions de persistència
@@ -92,26 +115,36 @@ calculi o (c) una transacció l'ha de bloquejar i comprovar.
 | Operació | Tecnologia | Notes |
 |---|---|---|
 | Crear categoria / llistar / editar / esborrar | **Sequelize** (RAD-2) | Bloquejar esborrat si té preguntes |
-| CRUD de preguntes i consultes amb `include` de categoria | **Sequelize** (RAD-2) | Models sobre taules existents, sense `sync()` |
+| CRUD de preguntes i consultes amb `include` de categoria | **Sequelize** (RAD-2) | Models sobre taules existents, sense `sync()`; les escriptures exigeixen `x-admin-token` |
+| GET públic del banc de preguntes | **mysql2** / JSON estàtic | `/api/preguntes` i `/api/preguntas` sense `resposta_correcta`; cap token requerit |
 | Crear partida + rondes + amfitrió | **mysql2**, transacció | Atomicitat: si falla una part, rollback |
-| Unir-se a una partida | **mysql2**, transacció + `FOR UPDATE` | Bloqueja `PARTIDA` i comprova límit i estat |
+| Unir-se a una partida (WS) | **mysql2**, transacció + `FOR UPDATE` | Bloqueja `PARTIDA` i comprova límit i estat |
+| Alta de participant (REST) | **mysql2**, transacció + `FOR UPDATE` | Bloqueja `PARTIDA` i exigeix `estat === 'esperant'` (409 si no); no retorna el token |
 | Obrir ronda (pregunta no repetida) | **mysql2** | Selecció de preguntes no usades a la partida |
-| Desar resposta | **mysql2**, transacció + `FOR UPDATE` sobre `RONDA` | **Pendent** del bloqueig; `UNIQUE` evita duplicats |
-| Tancar ronda (posició + punts) | **mysql2**, transacció | Recalcula totes les respostes i marca `tancada` |
-| Classificació acumulada/final | **mysql2**, `JOIN` + `SUM` + `GROUP BY` | **Pendent** d'endpoint REST |
-| Importar preguntes JSON | **fs.promises** + **Sequelize** (RAD-5) | **Pendent** |
-| Exportar partida a CSV | **csv-stringify** (RAD-5) | **Pendent** |
+| Desar resposta | **mysql2**, transacció + `FOR UPDATE` sobre `RONDA` | Ordre `RONDA → PARTIDA → RESPUESTA`; `UNIQUE` evita duplicats i es recalculen els punts |
+| Tancar ronda (posició + punts) | **mysql2**, transacció + `FOR UPDATE` sobre `RONDA` | Ordre `RONDA → PARTIDA → RESPUESTA`; valida `oberta → tancada`, recalcula punts i retorna les files |
+| Modificació/baixa de participant | **mysql2** | Exigeix la capçalera `x-rejoin-token` (403 sense capçalera, 404 si no coincideix) |
+| Classificació acumulada/final | **mysql2**, `JOIN` + `SUM` + `GROUP BY` | `GET /api/partidas/:id/classificacio` |
+| Importar preguntes JSON/CSV | **fs.promises** + `csv-parse` + **Sequelize** (RAD-5) | Transacció única, duplicats i informe per fila |
+| Exportar preguntes/partida a JSON/CSV | **csv-stringify** (RAD-5) | Vegeu §§6–7 |
 
-## 5. Transaccions obligatòries (RAD-4)
+## 5. Transaccions obligatòries (RAD-4) — implementades
 
-1. **Tancar ronda (atomicitat).** Calcular i desar posició i punts de totes les respostes i
-   marcar la ronda com a `tancada`. Si falla a mig camí, rollback per no deixar respostes sense
-   puntuar.
-2. **Unir-se a una partida (concurrència).** `SELECT … FOR UPDATE` sobre `PARTIDA`, comprovar
-   estat i límit, inserir el participant. Implementat.
-3. **Respondre (concurrència).** `SELECT … FOR UPDATE` sobre `RONDA`, comprovar `oberta` i
-   inserir la resposta. La comprovació existeix però **sense bloqueig**; és el forat principal
-   de RAD-4.
+Les tres operacions obligatòries són transaccionals i comparteixen un ordre de bloqueig compatible:
+**`RONDA` → `PARTIDA` → `RESPUESTA`**. `RondaRepository.findByIdAmbBloqueig()` fa `SELECT … FOR UPDATE`
+i `PartidaRepository.findByCodiPartidaAmbBloqueig()` fa el mateix sobre `PARTIDA`.
+
+1. **Tancar ronda (atomicitat).** `RondaService.tancar()` bloqueja, valida la transició
+   `oberta → tancada` (409 si ja està tancada o no està oberta), recalcula posició i punts de totes
+   les respostes, retorna les files actualitzades i commita. Si falla a mig camí, rollback. A més,
+   `finalitzarRonda()` usa `sala.tancantRonda` per evitar tancaments duplicats i, si la BD falla,
+   deixa la ronda oberta localment i reprograma el timeout amb un `ERROR` opac al client.
+2. **Unir-se a una partida (concurrència).** `SELECT … FOR UPDATE` sobre `PARTIDA`, comprovar estat i
+   límit i inserir el participant. Tant `onJoin` (WS) com `POST /api/participants` (REST) exigeixen
+   `estat === 'esperant'`; el segon respon 409 si la partida ja ha començat i no exposa el token.
+3. **Respondre (concurrència).** `SELECT … FOR UPDATE` sobre `RONDA`, comprovar que és `oberta` i
+   inserir la resposta; després recalcula punts dins de la mateixa transacció. Així una resposta
+   tardana ja no pot quedar desada sense puntuar mentre una altra transacció tanca la ronda.
 
 ## 6. Format d'importació de preguntes (JSON)
 
@@ -149,7 +182,7 @@ Regles de `validarPregunta(pregunta) → { valid, errors }`:
 - `resposta_correcta`: enter.
 - `minimo` i `maximo`: enters i `minimo <= maximo`.
 - `resposta_correcta` dins de `[minimo, maximo]`.
-- `id_categoria`: enter existent a `CATEGORIA`.
+- `id_categoria`: enter positiu; **l'existència a `CATEGORIA` la comprova `pregunta.service.js`**, no `validarPregunta()`.
 - `unitat`: string opcional.
 
 La importació ha de desar les vàlides i retornar un resum:
@@ -163,9 +196,25 @@ La importació ha de desar les vàlides i retornar un resum:
 }
 ```
 
+Totes les preguntes vàlides s'escriuen en **una única transacció**; un error de BD fa rollback
+complet. Es rebutgen duplicats (`enunciat` + `id_categoria`) dins del fitxer i contra el banc. Els
+valors BIGINT s'accepten com a número enter segur o com a cadena decimal, i es validen amb `BigInt`
+(abans de 2^53 no es perd precisió). El fitxer temporal s'esborra sempre.
+
+Endpoints (àlies amb `preguntes` i `preguntas`):
+
+| Mètode | Ruta | Resultat |
+|---|---|---|
+| `POST` | `/api/preguntas/importar` | Importa JSON (camp `fitxer`) |
+| `POST` | `/api/preguntas/importar-csv` | Importa CSV (camp `fitxer`) amb capçaleres `enunciat,resposta_correcta,unitat,minimo,maximo,id_categoria` (més `imagen_*`, opcionals). També accepta àlies anglesos |
+| `GET` | `/api/preguntas/exportar` | JSON documentat més amunt |
+| `GET` | `/api/preguntas/exportar-csv` | CSV del banc amb `id_pregunta,enunciat,resposta_correcta,unitat,minimo,maximo,id_categoria,nom_categoria,imagen_url,imagen_keyword,imagen_alt` |
+
+L'informe d'importació també inclou `total`, `categoriesCreades` i `categoriesDescartades`.
+
 ## 7. Format d'exportació de partida (CSV)
 
-`GET /api/partidas/:id/export` → `text/csv`, una fila per resposta:
+`GET /api/partidas/:id/export` (àlies: `/exportar-csv`) → `text/csv`, una fila per resposta:
 
 ```csv
 codi_partida,nom_participant,ronda,pregunta,resposta_correcta,valor_estimat,distancia,posicio,punts,total
@@ -176,4 +225,11 @@ A7K2,Erik,1,Quants quilòmetres mesura l'equador?,40075,25000,15075,3,1,1
 
 Columnes: dades de la partida, del participant, de la ronda i de la resposta, més la distància
 (`ABS(valor_estimat - resposta_correcta)`) i el total acumulat. Només s'exporten partides en
-estat `acabada`.
+estat `acabada` (400 si encara no ho estan). El detall s'obté amb una sola consulta SQL que
+uneix `PARTIDA`, `RONDA`, `PREGUNTA`, `RESPUESTA` i `PARTICIPANTS`.
+
+`GET /api/partidas/:id/export-json` → descarrega el mateix contingut estructurat:
+`{ partida, classificacio, respostes }`, amb `respostes` una llista dels camps del CSV.
+
+`GET /api/partidas/:id/classificacio` → `{ codi_partida, classificacio: [{ id_participant,
+participant, punts_totals }] }`, ordenada per punts i nom amb `SUM`/`GROUP BY`.

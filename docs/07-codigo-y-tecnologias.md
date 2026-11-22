@@ -1,7 +1,9 @@
 # HOW MUCH?! LIVE — Código y tecnologías del proyecto
 
 Documento de lectura técnica: **qué código hay, dónde está y con qué tecnologías está hecho**.
-Describe el estado real del repositorio a 17 de noviembre de 2026, no el estado deseado.
+Describe el estado real del repositorio a 22 de noviembre de 2026, tras integrar `develop` en
+`integration/cambios-varios` (podio y gráfico final, imágenes por pregunta y capa visual `app-bubble`),
+no el estado deseado.
 
 > **State of truth:** [`00-auditoria-i-pla.md`](00-auditoria-i-pla.md) — matriz de cumplimiento, bugs
 > conocidos y prioridades. Cuando este documento y la auditoría discrepen, manda la auditoría.
@@ -40,34 +42,34 @@ absoluta al valor correcto, muestra el progreso de votación en directo y una cl
 ronda y final.
 
 ```text
-                     ┌──────────────────────────┐
-   Navegador  ──────▶│  frontend/ (Vue 3 SPA)   │
-                     │  Vuetify + Pinia + Vite  │
-                     └────────────┬─────────────┘
-                                  │  /api/* (HTTP) + /ws (WebSocket)
-   Unity Hub  ──────▶ ┌───────────┴─────────────┐
-   (6000.3.28f1)      │  Unity 6.3 + UI Toolkit │
-                      │  UnityWebRequest + WS   │
-                      └────────────┬────────────┘
-                                   │
-                 ┌─────────────────▼──────────────────┐
-                 │  Nginx (dentro del contenedor      │
-                 │  frontend) → proxy inverso único   │
-                 └──────┬──────────────────┬──────────┘
-                        │                  │
-        ┌───────────────▼──────┐   ┌───────▼────────────────┐
-        │ game-service/        │   │ service-manager/       │
-        │ Express 5 + ws       │   │ Express 5 (registro)   │
-        │ rooms Map (memoria)  │   │ registry Map + health  │
-        └──────────┬───────────┘   └───────▲────────────────┘
-                   │ mysql2 (SQL crudo)     │ POST /services/register
-                   │                        │ + heartbeat 15 s
-        ┌──────────▼───────────┐            │
-        │ MySQL / XAMPP 8      │            │
-        │ HowMuch (6 tablas)   │            │
-        └──────────────────────┘            │
-                                            │
-        Caddy 2 (reverse proxy HTTPS) ──────┘  → grup2howmuch.dam.inspedralbes.cat
+   Navegador (Vue 3 SPA)  ──┐
+   Electron (pendiente)    ──┼── HTTPS + WSS
+   Unity 6000.3.28f1       ──┘        │
+                                      ▼
+             ┌───────────────────────────────────────────┐
+             │ Caddy 2 (Caddyfile): termina TLS y hace   │
+             │ reverse_proxy frontend:80                 │
+             └─────────────────────┬─────────────────────┘
+                                   ▼
+             ┌───────────────────────────────────────────┐
+             │ Nginx (dentro del contenedor frontend):   │
+             │ sirve el SPA y proxya /api, /ws, /manager │
+             └──────┬──────────────────────────┬─────────┘
+                    │                          │
+     ┌──────────────▼───────┐      ┌───────────▼──────────────┐
+     │ game-service/        │      │ service-manager/         │
+     │ Express 5 + ws /ws   │      │ Express 5 (registro)     │
+     │ rooms Map (memoria)  │<---->│ registry Map + health    │
+     │ CLOSE_ROUND + timeout│      └───────────▲──────────────┘
+     └──────────┬───────────┘                  │ POST /services/register
+                │ mysql2 (FOR UPDATE)          │ + heartbeat ~15 s
+     ┌──────────▼───────────┐                  │
+     │ MySQL / XAMPP 8      │                  │
+     │ HowMuch (6 tablas)   │                  │
+     └──────────────────────┘                  │
+                                               │
+   CI: ci.yml ──workflow_run (push a main, success)──▶ deploy.yml
+   → environment production (Required reviewers) → health-check.sh
 ```
 
 ### Decisiones de diseño que conviene conocer antes de leer el código
@@ -86,7 +88,12 @@ ronda y final.
 4. **Dos clientes, un mismo protocolo.** Vue y Unity consumen exactamente los mismos endpoints y
    mensajes. Unity no tiene servidor propio.
 5. **El gestor no es un proxy.** `service-manager` solo mantiene un registro en memoria y comprueba
-   `/health`. Nginx es el único proxy inverso del tráfico de juego.
+   `/health`. Caddy termina TLS y hace `reverse_proxy frontend:80`; Nginx, dentro del contenedor
+   `frontend`, es el único proxy de aplicación (`/api`, `/ws`, `/manager`).
+6. **Cierre de ronda transaccional.** Las tres vías de cierre (todos han respondido, `CLOSE_ROUND`
+   del host y timeout de `VOTE_TIMEOUT_MS`) pasan por `RondaService.tancar()`, con bloqueo
+   `RONDA → PARTIDA → RESPUESTA`. El temporizador de voto vive en memoria y se reprograma si falla
+   la BD.
 
 ---
 
@@ -104,8 +111,11 @@ ronda y final.
 | `@vitejs/plugin-vue` | `^6.0.8` | Compilación de `.vue` |
 | `vite-plugin-vue-devtools` | `^8.2.1` | Depuración en desarrollo |
 | `ws` | `^8.22.1` | Dependencia declarada; el store usa el `WebSocket` nativo del navegador |
+| `chart.js` | `^4.6.1` | Gráfico de barras de la clasificación final (`FinalPointsChart.vue`) |
+| `vue-chartjs` | `^5.3.4` | Puente Vue para `chart.js` |
 
-Requisito declarado: Node `^22.18.0 || >=24.12.0`.
+Requisito declarado: Node `^22.18.0 || >=24.12.0`. El CI usa **Node 24.12** para alinearse con las
+imágenes `node:24-alpine` de los Dockerfiles.
 
 ### Servicio de juego (`game-service/`)
 
@@ -133,7 +143,7 @@ CommonJS. Usa `fetch` y `AbortSignal.timeout` nativos de Node (sin dependencias 
 | MySQL 8 vía imagen `tomsik68/xampp:8` | Base de datos `HowMuch`, 6 tablas, usuario `node_user` |
 | SQL crudo con `mysql2` | Capa de acceso real (repositorios) |
 | Transacciones `BEGIN / COMMIT / ROLLBACK` | Operaciones atómicas (crear partida, unirse, responder, cerrar ronda) |
-| Sequelize | **Pendiente (RAD-2)**: no hay ni una línea en el repositorio |
+| Sequelize 6.37.8 | RAD-2: modelos `Categoria`/`Pregunta`, asociación 1-N, CRUD y transacciones en `game-service/`; sin `sync()` |
 
 ### Cliente Unity (`Unity/My project/`)
 
@@ -155,8 +165,8 @@ CommonJS. Usa `fetch` y `AbortSignal.timeout` nativos de Node (sin dependencias 
 | Node `24-alpine` | Imagen de build de los servicios Node |
 | Nginx `alpine` | Sirve el build estático y hace de proxy `/api`, `/ws`, `/manager` |
 | Caddy `2-alpine` | Reverse proxy HTTPS delante del frontend |
-| GitHub Actions | Un único workflow: `.github/workflows/deploy.yml` (SSH + deploy) |
-| Pruebas de integración | 33 pruebas en `game-service/tests/microservices.test.js`, `npm test` |
+| GitHub Actions | Dos workflows: `ci.yml` (comprobaciones + pruebas) y `deploy.yml` (`workflow_run` de CI + SSH) |
+| Pruebas de integración | 38 pruebas en `game-service/tests/microservices.test.js`, `npm test`; `ci.yml` las ejecuta con MySQL 8 efímero en cada push/PR a `main`/`develop` (38/38 OK en la verificación local del stack de desarrollo) |
 
 > El `package.json` de la raíz solo contiene una dependencia `zod` suelta; **cada subproyecto
 > tiene su propio `npm install`**. No hay linter, formatter ni typecheck.
@@ -174,8 +184,10 @@ tr1-dam-equip2/
 │   │   ├── router/index.js      4 rutas + beforeEach de sesión
 │   │   ├── stores/game.js       Toda la lógica de cliente y el socket
 │   │   ├── views/               Home, Lobby, Question, Results
-│   │   ├── components/          Leaderboard (+ restos del starter de Vue)
+│   │   ├── components/          Leaderboard, TimerBar, FinalPointsChart
+│   │   │                       (+ restos del starter de Vue)
 │   │   └── assets/              estilo.css, base.css, logo
+│   ├── public/characters/       PNG decorativos de la capa visual
 │   ├── nginx.conf               Proxy inverso dentro del contenedor
 │   ├── Dockerfile / Dockerfile.dev
 │   └── vite.config.js           Proxy a game-service:3000 y manager:4000
@@ -183,24 +195,25 @@ tr1-dam-equip2/
 │   ├── src/
 │   │   ├── server.js            Entrypoint (Express + http + ws + rooms)
 │   │   ├── routes.js            Router raíz /api + crearSala()
-│   │   ├── routes/              Subrouters de partidas/rondas/participants/respostes
+│   │   ├── routes/              Subrouters de partidas/rondas/participants/respostes/images
 │   │   ├── controllers/         Manejo HTTP, zod y enviarError
 │   │   ├── dtos/                Esquemas zod y DTOs de respuesta
-│   │   ├── services/            Reglas de negocio y transacciones
+│   │   ├── services/            Reglas de negocio, transacciones y UnsplashService
 │   │   ├── repositories/        SQL crudo contra MySQL
 │   │   ├── utils/               pool, puntuación, errores
 │   │   ├── config/database.js   Config desde variables de entorno
 │   │   ├── data/questions.json  Preguntas estáticas de /api/preguntes
 │   │   ├── websockets.js        Motor de salas, rondas y reconexión
 │   │   └── register.js          Alta y heartbeat en service-manager
-│   ├── tests/microservices.test.js   33 pruebas de integración
+│   ├── tests/microservices.test.js   38 pruebas de integración
 │   └── Dockerfile / Dockerfile.dev
 ├── service-manager/             Registro de microservicios
 │   └── src/{index.js,routes,controllers,registry,health}
 ├── database/
-│   ├── init.sql                 Esquema + categorías + 15 preguntas (fuente de verdad)
-│   ├── migrations/              4 scripts SQL (2 vigentes, 2 históricos)
-│   └── preguntas.sql            70 preguntas opcionales (no se aplican en deploy)
+│   ├── init.sql                 Esquema + categorías + 15 preguntas con imagen
+│   │                            (imagen_url/keyword/alt; fuente de verdad)
+│   ├── migrations/              5 scripts SQL (3 vigentes, 2 históricos)
+│   └── preguntas.sql            467 preguntas opcionales (no se aplican en deploy)
 ├── Unity/My project/
 │   ├── Assets/UI/               Screens/, Components/, Styles/, Textures/, NetworkConfig.asset
 │   ├── Assets/Scripts/          Network/, Models/, Services/, Managers/, Controllers/, UI/
@@ -209,8 +222,12 @@ tr1-dam-equip2/
 │   └── ProjectSettings/         ProjectVersion.txt (6000.3.28f1)
 ├── docs/                        Entregables y auditoría (esta carpeta)
 ├── doc/                         Documentación operativa anterior y wireframes
-├── scripts/db-compat.sh         Migración automática del token en deploy
-├── .github/workflows/deploy.yml Único CI (deploy por SSH)
+├── scripts/
+│   ├── db-compat.sh             Migraciones automáticas en deploy (5: token, 2× BIGINT, imágenes, UNIQUE)
+│   └── health-check.sh          Verificación post-deploy (/api, /manager, /ws)
+├── .github/workflows/
+│   ├── ci.yml                   node --check, build y 38 pruebas con MySQL efímero
+│   └── deploy.yml               workflow_run de CI + SSH + environment production
 ├── docker-compose.yml / docker-compose.dev.yml
 ├── Caddyfile                    reverse_proxy frontend:80
 ├── README.md / EXPLICACION_PROYECTO.md
@@ -280,8 +297,17 @@ socket (que se mantiene fuera de la reactividad, en una variable local).
 
 - `HomeView.vue` — formularios de creación/unirse; ofrece «Tornar a la partida» si hay sesión.
 - `LobbyView.vue` — lista de jugadores con estado *listo*; solo el host ve activo el inicio.
-- `QuestionView.vue` — slider entre `minimo` y `maximo`, envío único por ronda y barra de progreso.
-- `ResultsView.vue` + `Leaderboard.vue` — resultados por ronda y clasificación final.
+- `QuestionView.vue` — slider entre `minimo` y `maximo`, envío único por ronda, `TimerBar` con el
+  deadline del servidor, `v-alert` de errores, botón de cierre del host y foto de la pregunta
+  (`imagen_url` de Unsplash, con `imatge` como alternativa local).
+- `ResultsView.vue` — resultados por ronda con barras de `distancia`, `puntsRonda`, `TimerBar` de la
+  siguiente pregunta y, al terminar, corona/podio animado con puntos contados.
+- `Leaderboard.vue` — tabla de clasificación por ronda y final.
+- `TimerBar.vue` — barra de tiempo derivada de los deadlines absolutos enviados por el servidor.
+- `FinalPointsChart.vue` — gráfico `chart.js` de la clasificación final; usa
+  `game.clasificacionFinal` y resalta al jugador local mediante `playerId`. Convive con el
+  `Leaderboard` final, que conserva los `puntsRonda`.
+- `estilo.css` incluye la capa visual `app-bubble` (burbuja, personajes decorativos y podio).
 - `src/components/` aún conserva componentes sin usar del starter de Vue (`TheWelcome.vue`,
   `WelcomeItem.vue`, iconos).
 
@@ -328,8 +354,9 @@ estructura: `jugadors`, `respostes`, `estat`, `ronda`, `preguntes`, `config`, `h
 zod, delega en `PartidaService.create()` y carga las preguntas ya asignadas a las rondas desde MySQL.
 
 > Ojo: `/api/preguntes` lee `src/data/questions.json`, pero las rondas reales eligen filas de la
-> tabla `PREGUNTA`. Para cambiar las preguntas jugables hay que tocar `database/init.sql` (o el
-> futuro importador RAD-5), no ese JSON.
+> tabla `PREGUNTA`. Para cambiar las preguntas jugables hay que tocar `database/init.sql` o usar el
+> importador RAD-5 (protegido con `x-admin-token`), no ese JSON. Los GET públicos no devuelven
+> `resposta_correcta`.
 
 ### 5.3 Arquitectura en capas
 
@@ -353,8 +380,13 @@ Endpoints REST de los subrouters:
 |---|---|
 | `/api/partidas` | `GET /`, `GET /:id`, `POST /`, `PATCH /:id/estat`, `DELETE /:id` |
 | `/api/rondes` | CRUD de rondas |
-| `/api/participants` | Alta, consulta y baja (con `FOR UPDATE` sobre `PARTIDA` en el alta) |
-| `/api/respostes` | Consulta por ronda/participante y creación transaccional |
+| `/api/participants` | Alta (bloquea `PARTIDA`, exige `esperant`, **sin token** en la respuesta), consulta y baja; `PATCH`/`DELETE` requieren `x-rejoin-token` |
+| `/api/respostes` | Consulta por ronda/participante y creación transaccional (`FOR UPDATE` sobre `RONDA`) |
+| `/api/images/search?q=` | Búsqueda de imágenes en Unsplash (sin clave en la respuesta; sin autenticación ni *rate limit*) |
+
+`RondaService.tancar()` cierra la ronda en una transacción con el orden de bloqueo
+`RONDA → PARTIDA → RESPUESTA`, valida `oberta → tancada`, recalcula puntos y devuelve las filas
+actualizadas. Los errores 500 se devuelven con el mensaje genérico `Error intern del servidor`.
 
 Quedan restos sin uso (`utils/db.js`, `utils/errors.js`, `src/diagnostic.js`) del acceso a datos anterior.
 
@@ -371,6 +403,7 @@ persiste cada paso.
 | `ready` / `READY` | Marcar preparado | `ready: boolean` |
 | `START_ROUND` | El host inicia ronda | — |
 | `SUBMIT_ANSWER` | Enviar estimación | `valor_estimat` |
+| `CLOSE_ROUND` | El host cierra la ronda abierta | — (`NOT_HOST` / `ROUND_NOT_ACTIVE` si no procede) |
 | `NEW_GAME` | El host crea otra partida | Configuración de la sala nueva |
 
 **Mensajes del servidor al cliente**
@@ -378,11 +411,11 @@ persiste cada paso.
 | Mensaje | Contenido |
 |---|---|
 | `joined` | Identidad, `role`, `token` y snapshot de reconexión |
-| `ROOM_STATE` | Jugadores, `answered`, roles y estado de la sala |
-| `ROUND_STARTED` | Pregunta, `minimo`, `maximo`, `unitat`, número de ronda |
+| `ROOM_STATE` | Jugadores (con `haRespost`), `answered`, roles y estado de la sala |
+| `ROUND_STARTED` | Pregunta, `minimo`, `maximo`, `unitat`, `imagen_url`/`imagen_alt` (aditivos), número de ronda y deadline de votación |
 | `ANSWER_RECEIVED` | Confirmación al jugador |
-| `VOTE_PROGRESS` | `answered` / `total` en directo |
-| `ROUND_RESULTS` | Respuesta correcta, posiciones y puntos |
+| `VOTE_PROGRESS` | `answered` / `total` en directo y deadline de votación |
+| `ROUND_RESULTS` | Respuesta correcta, posiciones, puntos y deadline de la siguiente pregunta |
 | `GAME_FINISH` | Clasificación final |
 | `NEW_GAME` | Código y token de la sala nueva |
 | `ERROR` | Código (`ROOM_NOT_FOUND`, `TOKEN_REQUIRED`, `NAME_IN_USE`, …) y mensaje |
@@ -392,15 +425,21 @@ persiste cada paso.
 - Unirse por nombre solo se permite mientras `estat === 'esperant'`; un nombre repetido devuelve
   `NAME_IN_USE` en lugar de reutilizar la fila. La reconexión exige token y comprueba que el
   participante pertenezca a esa sala.
-- La ronda se cierra cuando `respostes.size === jugadors.size`. Los resultados avanzan solos al cabo
-  de `TEMPS_RESULTATS` (8 s). El temporizador se pausa si la sala queda vacía y se reanuda al volver
-  alguien.
+- La ronda se cierra de tres formas: cuando `respostes.size === jugadors.size`, con `CLOSE_ROUND`
+  del host y por timeout (`VOTE_TIMEOUT_MS`, 60 s por defecto). Las tres llaman a
+  `finalitzarRonda()`, que usa `sala.tancantRonda` como guard y delega en
+  `RondaService.tancar()`. Si la BD falla, deja la ronda abierta, reprograma el timeout y envía un
+  `ERROR` con mensaje genérico. Los resultados avanzan solos al cabo de `TEMPS_RESULTATS` (8 s).
+  Ambos temporizadores se pausan si la sala queda vacía y se reanudan al volver alguien; viven en
+  memoria (no hay columnas `RONDA.temps_limit` ni `RESPUESTA.created_at`).
+- El servidor escucha WebSocket solo en `/ws` y `verifyClient` comprueba el `Origin`: se aceptan
+  peticiones sin `Origin` (nativas y tests), el mismo *hostname* y la lista `WS_ALLOWED_ORIGINS`; el
+  resto recibe 403. Los orígenes loopback (`localhost`, `127.0.0.1`, `::1`) solo se aceptan
+  automáticamente cuando `NODE_ENV !== 'production'`.
 - Al marcharse el último socket, la sala sobrevive `TEMPS_GRACIA` (60 s). Si el host original vuelve
   con su token, se cancela el temporáneo y conserva el rol; si no, `transferirHost()` lo pasa al
   primer jugador conectado y emite un `ROOM_STATE` con el `role` actualizado. Durante la ventana no
   se pueden abrir rondas.
-- **No** hay `CLOSE_ROUND` manual ni timeout de votación: una ronda puede quedarse colgada si un
-  jugador conectado no responde (bug 1 de la auditoría).
 
 **Puntuación (`utils/puntuacio.js`)**
 
@@ -455,7 +494,7 @@ docker exec -i xampp_container2 /opt/lampp/bin/mysql -u root < database/init.sql
 | `CATEGORIA` | `id_categoria`, `nom_categoria` | — |
 | `PARTIDA` | `estat` enum, `codi_partida` **UNIQUE**, `id_categoria`, `num_rondas` | → `CATEGORIA` |
 | `PARTICIPANTS` | `nom`, `codi_partida`, `rejoin_token` **UNIQUE** | → `PARTIDA(codi_partida)`; único `(codi_partida, nom)` |
-| `PREGUNTA` | `enunciat`, `resposta_correcta BIGINT`, `minimo/maximo BIGINT`, `unitat` | → `CATEGORIA` |
+| `PREGUNTA` | `enunciat`, `resposta_correcta BIGINT`, `minimo/maximo BIGINT`, `unitat`, `imagen_url`, `imagen_keyword`, `imagen_alt` | → `CATEGORIA` |
 | `RONDA` | `nombre_ronda`, `estat` enum, `codi_partida`, `id_pregunta` | → `PARTIDA`, → `PREGUNTA` |
 | `RESPUESTA` | `valor_estimat`, `posicio`, `punts` | → `PARTICIPANTS`, → `RONDA`; único `(id_participant, id_ronda)` |
 
@@ -470,15 +509,22 @@ respondido (por eso el frontend solo hace el `DELETE` al salir del lobby).
 | Script | Estado |
 |---|---|
 | `2026-11-17_rejoin_token.sql` | **Vigente e idempotente.** Añade `rejoin_token`, rellena con `UUID()`, `NOT NULL` e índice único. Lo aplica `scripts/db-compat.sh` en cada deploy |
-| `2026-11-17_bigint_preguntas.sql` | **Vigente e idempotente.** Amplía a `BIGINT` los campos de `PREGUNTA`. Manual: `db-compat.sh` no lo aplica |
+| `2026-11-17_bigint_preguntas.sql` | **Vigente e idempotente.** Amplía a `BIGINT` los campos de `PREGUNTA`. Lo aplica `scripts/db-compat.sh` en cada deploy, después del token |
+| `2026-11-19_pregunta_imagen.sql` | **Vigente e idempotente.** Añade `imagen_url`, `imagen_keyword` e `imagen_alt` y rellena metadatos de las 15 preguntas iniciales. Lo aplica `scripts/db-compat.sh` en tercer lugar |
+| `2026-11-22_pregunta_duplicados_unique.sql` | **Vigente e idempotente.** Reasigna las `RONDA` de duplicados exactos y añade `UNIQUE (enunciat(190), id_categoria)`. Lo aplica `db-compat.sh` en cuarto lugar; aborta si hay colisiones de prefijo |
+| `2026-11-22_respuesta_valor_bigint.sql` | **Vigente e idempotente.** Amplía `RESPUESTA.valor_estimat` a `BIGINT`. Lo aplica `db-compat.sh` en quinto y último lugar |
 | `2026-11-15_compat_rejoin_token_nullable.sql` | Histórico; no aplicar con el código actual |
 | `2026-11-15_rollback_rejoin_token.sql` | Histórico; **no aplicar**, dejaría al código sin columna donde guardar el token |
 
 Todas las migraciones, incluso las automáticas, tienen que ser idempotentes porque `init.sql` solo
 se lee con un volumen nuevo: un contenedor en marcha nunca vuelve a ejecutarlo.
 
-Otros ficheros: `preguntas.sql` es un extra opcional de 70 preguntas (IDs 16–85, `INSERT IGNORE`,
-sin categoría General) que el deploy no aplica; `datos_prueba.sql` y `script_BBDD.sql` están obsoletos.
+Otros ficheros: `preguntas.sql` es un extra opcional de preguntas (IDs 16–499, `INSERT IGNORE`,
+sin categoría General) que el deploy no aplica. Todas las respuestas y rangos son enteros y
+respetan el tipo `BIGINT` de `init.sql`: el script ya no altera el esquema de `PREGUNTA`. Los
+valores fraccionarios originales se redondearon al entero más cercano y las dos preguntas
+sub-unidad (IDs 269 y 284) se expresan ahora en mil·litres. `datos_prueba.sql` y
+`script_BBDD.sql` están obsoletos.
 
 ---
 
@@ -491,7 +537,7 @@ sin categoría General) que el deploy no aplica; `datos_prueba.sql` y `script_BB
 ```text
 Screens/      AccessScreen, LobbyScreen, QuestionScreen, ResultsScreen
 Components/   PlayerCard, PlayerCardHost, LeaderboardRow, ResultRow
-Styles/       main.uss, theme.uss, components.uss, screens.uss
+Styles/       main.uss, theme.uss, components.uss, screens.uss, status.uss
 Textures/     bg-gradient.png
 NetworkConfig.asset   URLs centralizadas (Local / Remot)
 ```
@@ -499,6 +545,17 @@ NetworkConfig.asset   URLs centralizadas (Local / Remot)
 USS no soporta todo el CSS del frontend: el degradado radial es un PNG, no hay `box-shadow`,
 `gap`, `border-style: dashed` ni `calc()`, y los emojis se sustituyeron por una inicial y una
 insignia `HOST`. La tabla completa de equivalentes está en `Assets/UI/README.md`.
+
+El cliente está diseñado específicamente para **móvil en orientación vertical**, no como una
+interfaz de escritorio reducida: `New Panel Settings.asset` usa *Scale With Screen Size* con
+referencia `1080 x 1920` y `Match 0.5`, y `ProjectSettings.asset` fija Portrait sin
+autorrotación a landscape. Las cuatro pantallas se recomponen en una sola columna alineada
+arriba, con objetivos táctiles de `48 px`, filas apiladas y `ScrollView` selectivo (formulario
+de acceso, listas del lobby y resultados, enunciado de la pregunta); el slider y `RESPONDRE`
+quedan fuera del scroll. `ScreenManager` aplica `Screen.safeArea` a la raíz, al chip de conexión
+y al toast, y enlaza las hojas USS a la raíz del `UIDocument` para que esos overlays creados en
+C# reciban los estilos. La identidad visual (paleta, tipografía, tarjetas) y el protocolo siguen
+siendo los del cliente Vue. Sin validar en Play todavía (ver nota al final de la sección).
 
 ### 8.2 Código C# por capas
 
@@ -517,9 +574,18 @@ UI/           ScreenManager, UiExtensions, AsyncUtil
   los callbacks lleguen al hilo principal y puedan tocar la UI. Evita sockets duplicados y **nunca
   imprime payloads completos** (el `JOIN_ROOM` contiene el token).
 - `GameState` es la única fuente de verdad de la sesión; guarda el token recibido en `joined` y lo
-  reenvía en los reintentos de reconexión (1 s, 2 s, 4 s).
+  reenvía en los reintentos de reconexión (1 s, 2 s, 4 s). El snapshot de `joined` restaura
+  `estat`, `ronda`, `num_rondas`, `pregunta`, `jaHaRespost`, `resultats` y `classificacioFinal`;
+  `ROOM_STATE` aporta `answered` y `jugadores[].haRespost`. Los errores de token son definitivos y
+  devuelven a la pantalla de acceso.
 - `GameManager` orquesta API/WS y la navegación por eventos; `ScreenManager` gestiona el `UIDocument`
-  único, el chip de conexión y los avisos.
+  único, el chip de conexión y los avisos. El cliente envía `CLOSE_ROUND` (solo host) y respeta el
+  timeout del servidor; el cierre de la ronda no depende de un temporizador local.
+- `ROUND_STARTED`, `VOTE_PROGRESS`, `ROUND_RESULTS` y el snapshot `joined` llevan `deadline_*`,
+  `durada_*_ms` y `ara_servidor_ms`. `GameState` guarda el instante local monótono de recepción y
+  los controladores actualizan las barras con `schedule.Execute(...).Every(250)`; Vue usa
+  `TimerBar.vue` con el mismo cálculo. Son indicadores: ningún cliente cierra una ronda por tiempo.
+- Las bajas usan `DELETE /api/participants/:id` con la cabecera `x-rejoin-token`.
 
 ### 8.3 Configuración y ejecución
 
@@ -532,8 +598,10 @@ Endpoints usados: `GET /api/health`, `GET /api/categoria`, `POST /api/rooms`,
 `DELETE /api/participants/:id`. Mensajes WS: los mismos que el frontend (sección 10).
 
 > El cliente está implementado pero **pendiente de validar en Play** con Unity Hub
-> `6000.3.28f1`. Los DTO usan `long` para los campos `BIGINT`, pero `SliderInt` solo admite `int`,
-> así que `QuestionController` recorta el rango para la interfaz.
+> `6000.3.28f1`, incluida la composición portrait (dos proporciones de pantalla), la
+> `safeArea` real, el teclado virtual y el scroll. Los DTO usan `long` para los campos
+> `BIGINT`, pero `SliderInt` solo admite `int`, así que `QuestionController` recorta el
+> rango para la interfaz.
 
 ---
 
@@ -575,17 +643,37 @@ Los Dockerfiles usan `npm install` (no `npm ci`) para que funcionen clones sin l
 
 ### 9.4 CI y deploy
 
-`.github/workflows/deploy.yml` es el único workflow. Con un `push` a `main` entra por SSH y ejecuta:
+Hay **dos** workflows:
+
+- `.github/workflows/ci.yml` (`name: CI`): se dispara con `push` y `pull_request` a `main`/`develop`.
+  El job `build` pasa `node --check` a todos los `.js` de `game-service/src`, `game-service/tests` y
+  `service-manager/src`, y ejecuta `npm run build` en `frontend`. El job `integration` arranca MySQL 8
+  efímero con `database/init.sql`, `service-manager` y `game-service`, y ejecuta `npm test` (38
+  pruebas de integración). No contiene pasos de deploy ni secretos de producción.
+- `.github/workflows/deploy.yml`: **ya no escucha `push` directo**. Usa `workflow_run` del workflow
+  `CI` y solo continúa si `conclusion == success`, `event == push` y `head_branch == main`. Declara
+  `environment: production` (URL: `secrets.PRODUCTION_URL` o, si falta,
+  `https://grup2howmuch.dam.inspedralbes.cat`), `concurrency: production-deploy` sin cancelación en
+  curso y `timeout-minutes: 20`. **La aprobación manual no la impone el YAML**: hay que configurar
+  *Required reviewers* en GitHub → Settings → Environments → production.
+
+La orden remota es:
 
 ```bash
-cd "$DEPLOY_PATH" && git pull origin main && sh scripts/db-compat.sh && docker-compose up -d --build
+cd "$DEPLOY_PATH" && git sparse-checkout set --no-cone '/*' '!/Unity/' \
+  && git fetch origin main && git checkout "$HEAD_SHA" \
+  && sh scripts/db-compat.sh \
+  && docker-compose up -d --build && sh scripts/health-check.sh
 ```
 
-`scripts/db-compat.sh` comprueba que existe el contenedor, espera a que MySQL responda (20 intentos)
-y aplica únicamente `2026-11-17_rejoin_token.sql`. Si falla, aborta el deploy con un error.
-
-> El workflow **no ejecuta las 33 pruebas ni comprueba `/health` tras el despliegue**. Es la
-> prioridad número 1 de la auditoría: hoy una regresión puede llegar a producción sin avisar.
+`scripts/db-compat.sh` aplica, en orden y con fail-fast, cinco migraciones idempotentes: las tres
+del 17/11 (token, `BIGINT` de `PREGUNTA` e imágenes) y las dos del 22/11 (`UNIQUE` de pregunta por
+categoría y `BIGINT` de `RESPUESTA`); las dos migraciones históricas del 15/11 siguen sin aplicarse.
+`scripts/health-check.sh` verifica con reintentos `/api/health` (`adminConfigured`), `/api/health/db`
+(`SELECT 1`), `/health`, `/manager/health` y el handshake `/ws` (HTTP 101) con un `Origin` permitido;
+si falla, el deploy falla visiblemente. Las 38 pruebas de integración se ejecutaron en el stack de
+desarrollo local con **38/38 OK** el 18/11 y de nuevo el **22/11** tras la tanda fase 1+2; el CI las
+ejecuta con MySQL 8 efímero. No se ha validado el despliegue en producción.
 
 ### 9.5 Entornos y direcciones
 
@@ -595,7 +683,7 @@ y aplica únicamente `2026-11-17_rejoin_token.sql`. Si falla, aborta el deploy c
 | Compose dev | `http://localhost:5173/api` | `ws://localhost:5173/ws` |
 | Compose producción local | `http://localhost:8080/api` | `ws://localhost:8080/ws` |
 | `game-service` directo | `http://localhost:3000/api` | `ws://localhost:3000/ws` |
-| Servidor desplegado | `https://grup2howmuch.dam.inspedralbes.cat/api` | `wss://.../ws` |
+| Servidor desplegado | URL de `secrets.PRODUCTION_URL` (fallback: `https://grup2howmuch.dam.inspedralbes.cat`) + `/api` | `wss://<mismo host>/ws` |
 
 ---
 
@@ -608,23 +696,29 @@ Máquina de estados: partida `esperant → en curs → acabada`; ronda `en esper
    ← {codi_partida, id_participant, token, partida}
    BD: PARTIDA + RONDA(s) + PARTICIPANTS(host). Memoria: rooms.set(codi, sala).
 
-2. Todos: WS /ws → JOIN_ROOM {codi_partida, nom}
+2. Todos: WS /ws → JOIN_ROOM {codi_partida, nom} (+ id_participant y token al reconectar)
    ← joined {id_participant, token, role, snapshot...} + ROOM_STATE
    BD: nuevos PARTICIPANTS. El socket queda asociado a ws.jugador y ws.sala.
+   El alta REST alternativa no devuelve token; PATCH/DELETE exigen x-rejoin-token.
 
 3. Jugadores: ready {ready:true}  →  ROOM_STATE con `answered`/lista de listos.
 
 4. Host: START_ROUND
-   ← ROUND_STARTED {pregunta, minimo, maximo, unitat, ronda}
-   BD: ronda pasa a `oberta`.
+   BD: ronda pasa a `oberta`. Si no hay `imagen_url`, se intenta resolver con Unsplash
+   (best-effort, máximo 4 s); el deadline se fija **después** de esa espera.
+   ← ROUND_STARTED {pregunta (con imagen_url/imagen_alt), minimo, maximo, unitat, ronda,
+                     deadline_vot, durada_vot_ms, ara_servidor_ms}
 
-5. Jugadores: SUBMIT_ANSWER {valor_estimat}
-   → ANSWER_RECEIVED + VOTE_PROGRESS {answered, total}
-   BD: RESPUESTA + posición/puntos (transacción).
+5. Jugadores: SUBMIT_ANSWER {valor_estimat}  (o host: CLOSE_ROUND)
+   → ANSWER_RECEIVED + VOTE_PROGRESS {answered, total, deadline_vot, durada_vot_ms, ara_servidor_ms}
+   BD: RESPUESTA + posición/puntos (transacción con RONDA → PARTIDA → RESPUESTA).
 
-6. Servidor: cuando answered === connected, cierra la ronda
-   ← ROUND_RESULTS {resposta_correcta, results[]}
-   Tras 8 s (si la sala no está vacía) abre la ronda siguiente.
+6. Servidor: cierra la ronda por answered === connected, por CLOSE_ROUND o por timeout
+   (VOTE_TIMEOUT_MS, 60 s por defecto; guard local tancantRonda).
+   RondaService.tancar() valida oberta → tancada, recalcula puntos y devuelve las filas
+   ← ROUND_RESULTS {resposta_correcta, results[], deadline_resultats, durada_resultats_ms, ara_servidor_ms}
+   Tras 8 s (si la sala no está vacía) abre la ronda siguiente. El timeout se detiene con la sala
+   vacía y se reanuda al reconectar; vive en memoria.
 
 7. Última ronda → GAME_FINISH {classificacioFinal}.
    El host puede enviar NEW_GAME y toda la sala salta a la sala nueva.
@@ -649,7 +743,7 @@ npm run build                                  # → frontend/dist
 cd game-service && npm install
 DB_HOST=127.0.0.1 DB_PORT=3306 DB_NAME=HowMuch \
 DB_USER=node_user DB_PASSWORD=node_pass PORT=3000 npm start
-npm test                                       # 33 pruebas (requiere stack + MySQL)
+npm test                                       # 38 pruebas de integración (requiere stack + MySQL)
 
 # Gestor de microservicios
 cd service-manager && npm install && npm start # http://localhost:4000
@@ -660,8 +754,9 @@ docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d --build   #
 docker compose ps
 docker compose down                            # NUNCA con -v si quieres conservar los datos
 
-# Inicialización / migraciones manuales
+# Inicialización (solo volumen nuevo) y 5 migraciones vigentes (ya las aplica db-compat.sh)
 docker exec -i xampp_container2 /opt/lampp/bin/mysql -u root < database/init.sql
+docker exec -i xampp_container2 /opt/lampp/bin/mysql -u root < database/migrations/2026-11-17_rejoin_token.sql
 docker exec -i xampp_container2 /opt/lampp/bin/mysql -u root < database/migrations/2026-11-17_bigint_preguntas.sql
 ```
 
@@ -681,20 +776,29 @@ No dar por hechas estas filas. Detalle y plan en
 
 | Requisito | Estado real | Impacto |
 |---|---|---|
-| Gate de CI en `deploy.yml` | ❌ | No se ejecutan tests ni `/health`; Prioridad 1 |
+| CI con pruebas y gate de deploy (B05) | ✅ | `ci.yml` ejecutará las 38 pruebas; `deploy.yml` exige CI exitoso en `main` y `health-check.sh` posterior. Aprobación manual vía *Required reviewers* (configuración de GitHub, no del YAML) |
+| `FOR UPDATE` al responder y orden de bloqueo (B01) | ✅ | `RONDA → PARTIDA → RESPUESTA`; `tancar()` valida la transición y devuelve las filas puntuadas |
+| REST/WS seguros (B02) | ✅ | Alta REST con `esperant` y sin token, `x-rejoin-token` en PATCH/DELETE, errores 500 opacos, `/ws` con verificación de `Origin` |
+| `CLOSE_ROUND` y timeout de voto (B04) | ✅ | Tres vías de cierre con guard `tancantRonda`; `VOTE_TIMEOUT_MS` (60 s por defecto), temporizador en memoria y compensación si falla la BD |
 | Electron (`electron/`) | ❌ | Falta el empaquetado de escritorio del frontend |
-| Sequelize (RAD-2) | ❌ | Cero modelos, CRUD, validaciones o asociaciones |
-| Importación JSON / exportación CSV (RAD-5) | ❌ | No hay `fs.promises` ni `validarPregunta()` |
+| Sequelize (RAD-2) | 🟡 | Modelos `Categoria`/`Pregunta` sin `sync()`, CRUD, DTOs zod, asociación 1-N y borrado transaccional con `FOR UPDATE`. 12 unitarias OK (12/12); 4 REST en CI y local (16/16) |
+| Importación/exportación JSON y CSV (RAD-5) | 🟡 | `validarPregunta()`, `fs.promises`, `csv-parse`/`csv-stringify`, una transacción por importación, duplicados y errores por fila. Endpoint de partida CSV/JSON y del banco |
 | Gestor M9 completo | ❌ | Solo registro + health; faltan password, start/stop, logs y alertas |
-| `CLOSE_ROUND` y timeout de voto | ❌ | Una ronda puede colgarse indefinidamente |
-| Clasificación SQL (RAD-3) | ❌ | Se calcula en memoria; no se puede consultar una partida acabada |
+| Clasificación SQL (RAD-3) | 🟡 | `GET /api/partidas/:id/classificacio` con `JOIN`/`SUM`/`GROUP BY`; el WS sigue usando la clasificación en memoria para la partida en directo |
 | Restricciones `CHECK` (RAD-1) | ❌ | Faltan validaciones a nivel de esquema |
-| `FOR UPDATE` al responder (RAD-4) | ❌ | Una respuesta tardía puede guardarse sin puntos |
-| Validar `estat === 'esperant'` en alta REST | ❌ | Solo lo impide el WebSocket |
-| Distancia y gráfico en resultados | ❌ | `ROUND_RESULTS` no envía `distancia` |
-| Validación de Unity en Play | 🟡 | Código y escena listos; requiere Unity Hub `6000.3.28f1` |
+| Distancia, gráfico y podio en resultados | ✅ | `ROUND_RESULTS` envía `distancia`; `ResultsView.vue` pinta barras, `puntsRonda`, podio y `FinalPointsChart` |
+| Imágenes por pregunta (Unsplash) | 🟡 | Columnas `imagen_*`, `UnsplashService` best-effort y foto en `QuestionView`; sin `UNSPLASH_ACCESS_KEY` la ronda sigue sin foto. `/api/images/search` queda público |
+| `BIGINT` / `SliderInt` en Unity | 🟡 | DTO con `long`, slider limitado a `int`; el controlador recorta el rango |
+| Validación de Unity en Play | 🟡 | Código, escena y snapshot implementados; requiere Unity Hub `6000.3.28f1` |
 
-Orden recomendado: **CI + health → ronda colgada/RAD-4 → RAD-2 → RAD-5 y Electron → gestor M9**.
+✅ significa «implementado en el código», no «verificado en este entorno». Las 12 pruebas
+unitarias de `game-service/tests/dades.test.js` se ejecutaron en local (**12/12 OK**); la suite de
+38 pruebas de integración se ejecutó contra una instancia local del servicio (**38/38 OK** el
+22/11 con la tanda fase 1+2; antes, 37/38 en una pasada por el health-check del manager en Docker
+contra el host). Las 4 REST de RAD-2/3/5 (`DADES_INTEGRATION=1`) dieron **16/16** en total (12
+unitarias + 4 REST) tras aplicar las cinco migraciones al volumen local. El token de administración
+(`x-admin-token`) protege todas las escrituras y los GET públicos no filtran `resposta_correcta`.
+Orden pendiente: **Electron → gestor M9 → CHECK/validación en Play**.
 
 ---
 
@@ -707,14 +811,23 @@ Orden recomendado: **CI + health → ronda colgada/RAD-4 → RAD-2 → RAD-5 y E
   HTTP. Los controladores son clases estáticas.
 - **Nunca registrar mensajes WebSocket completos.** `JOIN_ROOM` lleva `id_participant` y el token
   privado; solo se registran `type`, `codi_partida` e `id_participant`.
-- `.env` nunca se versiona; `.env_example` coincide con `init.sql`.
-- Migraciones manuales e idempotentes; la única automática es `db-compat.sh` (token). No aplicar la
-  migración de *rollback* del 15/11.
-- Un `POST /api/rooms` solo devuelve el token una vez; las consultas de participantes no lo exponen.
+- `.env` nunca se versiona; `.env_example` coincide con `init.sql` e incluye `UNSPLASH_ACCESS_KEY`.
+  La clave es privada del servidor: `UnsplashService` la usa con `fetch` y timeout de 4 s; sin clave
+  o sin red la imagen se omite y la ronda continúa. Nunca loguear la clave ni los headers.
+- Migraciones idempotentes; `db-compat.sh` aplica en deploy las cinco vigentes (token y `BIGINT`
+  del 17/11, imágenes del 19/11, `UNIQUE` de pregunta y `BIGINT` de respuesta del 22/11). No aplicar
+  la migración de *rollback* del 15/11.
+- Un `POST /api/rooms` solo devuelve el token una vez; ni las consultas de participantes ni
+  `POST /api/participants` lo exponen. `PATCH`/`DELETE` requieren `x-rejoin-token`.
+- Verificar siempre en servidor el estado de la partida, el rol del host y el permiso del token: la
+  UI no es una garantía. Los errores 500 no filtran mensajes internos.
 - No usar `docker compose down -v` salvo que se quiera borrar el volumen `xampp_mysql`.
-- Verificación disponible aquí: `npm run build` (frontend), `node --check <archivo>` o
-  `node -e "require('./src/routes.js')"` (servicios), `npm test` (33 pruebas con el stack en marcha).
-  Unity y Electron no se pueden construir ni probar en este entorno.
+- Verificación disponible aquí: `npm run build` (frontend, ejecutado en el contenedor),
+  `node --check <archivo>` o `node -e "require('./src/routes.js')"` (servicios), `npm test`
+  (38 pruebas con el stack en marcha; **38/38 OK** el 18/11 y el 22/11 en desarrollo local),
+  `npm run test:dades` (12 unitarias, **12/12**) y con `DADES_INTEGRATION=1` (**16/16**, 4 REST).
+  El CI ejecuta todas con MySQL 8 efímero. Unity y Electron no se pueden construir ni probar en
+  este entorno.
 
 ---
 

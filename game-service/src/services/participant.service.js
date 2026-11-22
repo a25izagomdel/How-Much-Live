@@ -49,6 +49,11 @@ class ParticipantService {
                 throw new AppError(404, "Partida no trobada");
             }
 
+            // Només es pot donar d'alta un participant abans de començar.
+            if (partida.estat !== "esperant") {
+                throw new AppError(409, "La partida ja ha començat");
+            }
+
             const total = await this.repository.countByPartida(
                 data.codi_partida,
                 conn
@@ -82,7 +87,26 @@ class ParticipantService {
         }
     }
 
-    async update(id, nom) {
+    // Les modificacions i baixes requereixen el token privat del participant.
+    // Sense capçalera → 403; token incorrecte → 404 (així no es revela si el
+    // participant existeix).
+    async verificarToken(id, token) {
+        if (!token) {
+            throw new AppError(403, "Cal el token de reconnexió");
+        }
+
+        const participant = await this.repository.findById(id);
+
+        if (!participant || participant.rejoin_token !== token) {
+            throw new AppError(404, "Participant no trobat");
+        }
+
+        return participant;
+    }
+
+    async update(id, nom, token = null) {
+        await this.verificarToken(id, token);
+
         const participant = await this.getById(id);
 
         const existing = await this.repository.findByPartidaINom(
@@ -97,7 +121,8 @@ class ParticipantService {
         return this.repository.update(id, nom);
     }
 
-    async delete(id) {
+    async delete(id, token = null) {
+        await this.verificarToken(id, token);
         await this.getById(id);
 
         return this.repository.delete(id);

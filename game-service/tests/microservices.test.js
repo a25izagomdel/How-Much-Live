@@ -5,8 +5,16 @@ const API = process.env.API_BASE_TEST || 'http://localhost:8080';
 const MANAGER = 'http://127.0.0.1:4000';
 const MANAGER_VIA_NGINX = process.env.MANAGER_VIA_NGINX || 'http://localhost:8080/manager';
 const WS_URL = process.env.WS_URL_TEST || 'ws://localhost:8080/ws';
+const { verificarOrigen } = require('../src/websockets');
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+const verificar = (origin, host) => new Promise((resolve) => {
+  verificarOrigen(
+    { origin, req: { headers: { host } } },
+    (ok, status) => resolve({ ok, status })
+  );
+});
 
 const results = [];
 
@@ -21,8 +29,8 @@ async function test(name, fn) {
   }
 }
 
-async function http(method, url, body) {
-  const options = { method, headers: {} };
+async function http(method, url, body, extraHeaders = {}) {
+  const options = { method, headers: { ...extraHeaders } };
   if (body !== undefined) {
     options.headers['Content-Type'] = 'application/json';
     options.body = JSON.stringify(body);
@@ -37,6 +45,20 @@ async function http(method, url, body) {
     json = null;
   }
   return { status: response.status, headers: response.headers, body: json, text };
+}
+
+// Campos aditivos de los contadores: deadline absoluto, duración y hora del
+// servidor. Se comprueba su coherencia sin esperar a que venza el plazo.
+function assertTimer(payload, deadlineKey, duradaKey) {
+  assert.equal(typeof payload[deadlineKey], 'number', `${deadlineKey} debe ser numérico`);
+  assert.ok(payload[deadlineKey] > 0, `${deadlineKey} debe ser un epoch-ms`);
+  assert.equal(typeof payload[duradaKey], 'number', `${duradaKey} debe ser numérico`);
+  assert.ok(payload[duradaKey] > 0, `${duradaKey} debe ser positiva`);
+  assert.equal(typeof payload.ara_servidor_ms, 'number', 'ara_servidor_ms debe ser numérico');
+  assert.ok(
+    payload[deadlineKey] - payload.ara_servidor_ms <= payload[duradaKey] + 1000,
+    'el deadline no debe superar la duración configurada'
+  );
 }
 
 async function crearSala(nom, numRondas = 1) {
@@ -268,6 +290,13 @@ async function main() {
     assert.equal(res.status, 200);
     assert.equal(res.body.ok, true);
     assert.equal(typeof res.body.rooms, 'number');
+    assert.equal(typeof res.body.adminConfigured, 'boolean');
+    // El valor depèn de l'entorn del contenidor del servidor, no del procés
+    // de test: només en podem comprovar el tipus de manera independent.
+
+    const db = await http('GET', `${API}/api/health/db`);
+    assert.equal(db.status, 200);
+    assert.equal(db.body.ok, true);
   });
 
   await test('GET /api/preguntes → array sin respuesta', async () => {
@@ -382,6 +411,8 @@ async function main() {
       assert.equal(inicioHost.payload.nombre_ronda, 1);
       assert.equal(inicioHost.payload.question.id_pregunta, inicioPlayer.payload.question.id_pregunta);
       assert.ok(inicioHost.payload.question.enunciat);
+      assertTimer(inicioHost.payload, 'deadline_vot', 'durada_vot_ms');
+      assertTimer(inicioPlayer.payload, 'deadline_vot', 'durada_vot_ms');
 
       const { minimo, maximo } = inicioHost.payload.question;
 
@@ -412,13 +443,24 @@ async function main() {
         (m) => m.payload.answered === 2 && m.payload.total === 2
       );
       assert.ok(progreso);
+      assertTimer(progreso.payload, 'deadline_vot', 'durada_vot_ms');
 
       const resultadosHost = await host.waitFor('ROUND_RESULTS');
       const resultadosPlayer = await player.waitFor('ROUND_RESULTS');
       assert.equal(resultadosHost.payload.results.length, 2);
       assert.equal(resultadosHost.payload.id_ronda, resultadosPlayer.payload.id_ronda);
       assert.ok('resposta_correcta' in resultadosHost.payload);
+      assert.ok(
+        resultadosHost.payload.results.every(
+          (r) => r.distancia === null || typeof r.distancia === 'number'
+        )
+      );
+      assert.deepEqual(
+        resultadosHost.payload.results.map((r) => r.distancia),
+        resultadosPlayer.payload.results.map((r) => r.distancia)
+      );
       assert.equal(resultadosHost.payload.classificacio.length, 2);
+      assertTimer(resultadosHost.payload, 'deadline_resultats', 'durada_resultats_ms');
 
       // con num_rondas = 1, tras 8 s llega GAME_FINISH
       const finHost = await host.waitFor('GAME_FINISH', () => true, 12000);
@@ -658,6 +700,9 @@ async function main() {
       assert.equal(rejoin.payload.jaHaRespost, true);
       assert.equal(rejoin.payload.ronda, 1);
       assert.equal(rejoin.payload.punts, 0);
+      assertTimer(rejoin.payload, 'deadline_vot', 'durada_vot_ms');
+      // El rejoin no debe reiniciar el plazo: se reanuda el deadline original.
+      assert.equal(rejoin.payload.deadline_vot, inicio.payload.deadline_vot);
 
       // El host responde y la ronda se cierra con la respuesta recuperada.
       host.send({ type: 'SUBMIT_ANSWER', valor_estimat: minimo });
@@ -716,6 +761,7 @@ async function main() {
           rejoin.payload.resultats.id_ronda,
           resultados.payload.id_ronda
         );
+        assertTimer(rejoin.payload, 'deadline_resultats', 'durada_resultats_ms');
       } finally {
         reconnect.close();
       }
@@ -810,6 +856,194 @@ async function main() {
       host.close();
       player.close();
     }
+  });
+
+  console.log('\n=== AMPLIACIÓN B01/B02/B04 ===\n');
+
+  await test('POST /api/participants no devuelve token', async () => {
+    const sala = await crearSala('rest-no-token', 1);
+
+    const res = await http('POST', `${API}/api/participants`, {
+      nom: 'jugador-rest',
+      codi_partida: sala.codi_partida
+    });
+
+    assert.equal(res.status, 201);
+    assert.equal(res.body.token, undefined);
+    assert.equal(res.body.rejoin_token, undefined);
+    assert.equal(res.body.nom, 'jugador-rest');
+  });
+
+  await test('POST /api/participants con partida iniciada → 409', async () => {
+    const sala = await crearSala('rest-started', 1);
+    const host = new Client('rest-started-host');
+
+    try {
+      await host.connect();
+      await joinRoom(host, sala, 'rest-started-host', sala.id_participant, sala.token);
+      host.send({ type: 'START_ROUND' });
+      await host.waitFor('ROUND_STARTED');
+
+      const res = await http('POST', `${API}/api/participants`, {
+        nom: 'tardio',
+        codi_partida: sala.codi_partida
+      });
+      assert.equal(res.status, 409);
+    } finally {
+      host.close();
+    }
+  });
+
+  await test('PATCH/DELETE de participante exigen x-rejoin-token', async () => {
+    const salaA = await crearSala('token-protect-a', 1);
+    const salaB = await crearSala('token-protect-b', 1);
+    const url = `${API}/api/participants/${salaA.id_participant}`;
+
+    const patchSin = await http('PATCH', url, { nom: 'cambio' });
+    assert.equal(patchSin.status, 403);
+
+    const deleteSin = await http('DELETE', url);
+    assert.equal(deleteSin.status, 403);
+
+    const patchAjeno = await http('PATCH', url, { nom: 'cambio' }, {
+      'x-rejoin-token': salaB.token
+    });
+    assert.equal(patchAjeno.status, 404);
+
+    const deleteAjeno = await http('DELETE', url, undefined, {
+      'x-rejoin-token': salaB.token
+    });
+    assert.equal(deleteAjeno.status, 404);
+  });
+
+  await test('CLOSE_ROUND: solo el host puede cerrar y emite ROUND_RESULTS', async () => {
+    const sala = await crearSala('close-round', 2);
+    const host = new Client('close-host');
+    const player = new Client('close-player');
+
+    try {
+      await host.connect();
+      await player.connect();
+
+      await joinRoom(host, sala, 'close-host', sala.id_participant, sala.token);
+      await joinRoom(player, sala, 'close-player');
+
+      player.send({ type: 'START_ROUND' });
+      await player.waitFor('ERROR', (m) => m.payload.code === 'NOT_HOST');
+
+      player.send({ type: 'CLOSE_ROUND' });
+      await player.waitFor('ERROR', (m) => m.payload.code === 'NOT_HOST');
+
+      host.send({ type: 'START_ROUND' });
+      await host.waitFor('ROUND_STARTED');
+      await player.waitFor('ROUND_STARTED');
+
+      // Nadie responde: es el propio host quien cierra la ronda manualmente.
+      host.send({ type: 'CLOSE_ROUND' });
+
+      const resultadosHost = await host.waitFor('ROUND_RESULTS');
+      const resultadosPlayer = await player.waitFor('ROUND_RESULTS');
+      assert.equal(resultadosHost.payload.results.length, 2);
+      assert.equal(resultadosHost.payload.id_ronda, resultadosPlayer.payload.id_ronda);
+    } finally {
+      host.close();
+      player.close();
+    }
+  });
+
+  await test('WS: ruta distinta i Origen no permès → rechazo', async () => {
+    const hostServidor = new URL(WS_URL).host;
+    const nodeEnvAnterior = process.env.NODE_ENV;
+    const originsAnterior = process.env.WS_ALLOWED_ORIGINS;
+    delete process.env.WS_ALLOWED_ORIGINS;
+
+    try {
+      // Clients natius i tests: sense Origin.
+      assert.deepEqual(await verificar(undefined, hostServidor), { ok: true, status: undefined });
+      // Vue: mateix hostname que la petició.
+      assert.deepEqual(
+        await verificar(`http://${hostServidor}`, hostServidor),
+        { ok: true, status: undefined }
+      );
+      // Origen aliè sempre es rebutja.
+      assert.deepEqual(
+        await verificar('https://evil.example', hostServidor),
+        { ok: false, status: 403 }
+      );
+
+      const loopback = [
+        'http://localhost:5173',
+        'http://127.0.0.1:5173',
+        'http://[::1]:5173'
+      ];
+      const hostProduccio = 'grup2howmuch.dam.inspedralbes.cat';
+
+      process.env.NODE_ENV = 'development';
+      for (const origin of loopback) {
+        assert.deepEqual(await verificar(origin, hostProduccio), { ok: true, status: undefined });
+      }
+
+      process.env.NODE_ENV = 'production';
+      for (const origin of loopback) {
+        assert.deepEqual(await verificar(origin, hostProduccio), { ok: false, status: 403 });
+      }
+
+      // L'allowlist explícita continua podent obrir un origen en producció.
+      process.env.WS_ALLOWED_ORIGINS = 'http://localhost:5173';
+      assert.deepEqual(
+        await verificar('http://localhost:5173', hostProduccio),
+        { ok: true, status: undefined }
+      );
+    } finally {
+      if (nodeEnvAnterior === undefined) delete process.env.NODE_ENV;
+      else process.env.NODE_ENV = nodeEnvAnterior;
+      if (originsAnterior === undefined) delete process.env.WS_ALLOWED_ORIGINS;
+      else process.env.WS_ALLOWED_ORIGINS = originsAnterior;
+    }
+
+    const base = WS_URL.replace(/\/ws\/?$/, '');
+
+    await new Promise((resolve, reject) => {
+      const ws = new WebSocket(`${base}/ruta-inexistent`);
+      let resuelto = false;
+      let temporizador = null;
+
+      const ok = () => {
+        if (!resuelto) {
+          resuelto = true;
+          clearTimeout(temporizador);
+          resolve();
+        }
+      };
+      const fallo = (err) => {
+        if (!resuelto) {
+          resuelto = true;
+          clearTimeout(temporizador);
+          reject(err);
+        }
+      };
+
+      ws.on('open', () => {
+        ws.close();
+        fallo(new Error('la conexión a otra ruta fue aceptada'));
+      });
+      ws.on('unexpected-response', (req, response) => {
+        response.resume();
+        ws.terminate();
+        // Cualquier respuesta que no sea 101 (incluido el HTML de un proxy)
+        // significa que el upgrade a WS fue rechazado.
+        ok();
+      });
+      // Algunos proxies cierran el socket sin enviar respuesta HTTP.
+      ws.on('error', () => ok());
+      // El servidor de desarrollo de Vite deja la conexión abierta sin
+      // responder en rutas desconocidas: sin 101 no hubo upgrade, así que
+      // también cuenta como rechazo. Sin este límite la suite se cuelga.
+      temporizador = setTimeout(() => {
+        ws.terminate();
+        ok();
+      }, 3000);
+    });
   });
 
   console.log('\n=== RESULTADOS ===\n');

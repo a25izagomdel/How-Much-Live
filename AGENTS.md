@@ -9,25 +9,32 @@ the file you edit.
 
 ## Read the tree, not the README
 
-- The microservices refactor is already applied on `develop`: `backend/` was replaced by
-  `game-service/`, and `service-manager/` adds the service registry.
-- The functional and infrastructure work committed on 13 November was **reverted** on 15 November
-  (`86cce07`): `develop` is back to the code and schema of `71d0bb2` (Merge PR #3), plus the
-  documentation in `docs/`. Host transfer, the DB check in `/health`, automatic migrations and the
-  enlarged test suite are gone. **Reconnection with a private token was reimplemented on
-  17 November** (working tree): `PARTICIPANTS.rejoin_token`, `sessionStorage`, `router.beforeEach`,
-  snapshot on `joined` and a 60 s room grace period. State of truth: `docs/00-auditoria-i-pla.md`.
+- Source of truth for scope and state: `docs/00-auditoria-i-pla.md` (dated 22 November 2026).
+  The checked-out branch is `develop` at `e27a054`; `main` (`cdc3ca5`) is 36 commits behind it.
+  The 13 November work was reverted on 15 November (`86cce07`) and then reimplemented on
+  17 November: reconnection with a private token (`PARTICIPANTS.rejoin_token`), `sessionStorage`,
+  `router.beforeEach`, the snapshot on `joined` and the 60 s room grace period are **committed on
+  `develop`**, not pending in a working tree. The 22 November phase 1+2 adds question-image
+  metadata, BIGINT-safe answers, SQL classification, an admin token for every question write and
+  hardening of the REST/WS/health surface.
+- The microservices refactor is applied: `backend/` was replaced by `game-service/`, and
+  `service-manager/` adds the service registry.
 - `docs/` holds the project deliverables (vision, UX/UI, architecture and protocol, data access,
   backlog) plus the audit and roadmap in `docs/00-auditoria-i-pla.md`. `doc/` holds older
   operational docs (Docker guide, service-manager notes, Penpot wireframes, DB screenshots).
-- `.github/workflows/deploy.yml` is the only CI: on push to `main` it SSHes to the server and runs
-  `git sparse-checkout set --no-cone '/*' '!/Unity/' && git pull origin main && sh scripts/db-compat.sh && docker-compose up -d --build`.
-  The `sparse-checkout` step keeps the `Unity/` desktop client out of the production working tree
-  (it is versioned, but never deployed; it runs before the pull so it also works on a fresh clone).
-  `db-compat.sh` is the single exception to "migrations are manual": it applies the idempotent
-  `database/migrations/2026-11-17_rejoin_token.sql` (column, `UUID()` backfill, `NOT NULL`, unique
-  index), so the current code can always insert participants. It applies nothing else and runs no
-  tests.
+- `.github/workflows/ci.yml` runs `node --check`, the frontend build, the 38 integration tests,
+  the 12 data-layer unit tests and 4 REST data tests (`DADES_INTEGRATION=1`, 16/16 in total) with an ephemeral
+  MySQL 8 for pushes/PRs to `main`/`develop`; where a stack is available it also smoke-checks the
+  nginx proxy. `.github/workflows/deploy.yml` is triggered by `workflow_run` after a successful CI
+  push to `main`, requires manual `production` approval and checks out the **exact**
+  `workflow_run.head_sha` on the server instead of a moving `main`. It keeps `Unity/` out of the
+  production working tree with `sparse-checkout`, runs `scripts/db-compat.sh`, rebuilds the stack and
+  ends with `scripts/health-check.sh`. `db-compat.sh` is the single exception to "migrations are
+  manual": it applies **five** idempotent migrations in order and fail-fast —
+  `2026-11-17_rejoin_token.sql`, `2026-11-17_bigint_preguntas.sql`,
+  `2026-11-19_pregunta_imagen.sql`, `2026-11-22_pregunta_duplicados_unique.sql` and
+  `2026-11-22_respuesta_valor_bigint.sql`. Old volumes reach the same schema as `init.sql`, which
+  already contains all five changes. It applies nothing else and runs no tests.
 
 | Path | Role / entrypoint |
 |---|---|
@@ -35,7 +42,7 @@ the file you edit.
 | `game-service/` | Realtime game API + WS server. Entrypoint `src/server.js`, HTTP routes in `src/routes.js`, game flow in `src/websockets.js`. CommonJS. |
 | `service-manager/` | In-memory service registry + health checks. Entrypoint `src/index.js`, HTTP on port 4000. CommonJS. **Registry only**: no auth, no start/stop, no logs, no error alerts. |
 | `database/` | MySQL schema, seed data and migrations. `init.sql` is the source of truth. |
-| `scripts/` | `db-compat.sh`, run by the deploy workflow: applies the idempotent `PARTICIPANTS.rejoin_token` migration before rebuilding the stack. |
+| `scripts/` | `db-compat.sh` (five idempotent migrations, run by the deploy workflow) and `health-check.sh` (post-deploy checks, including `/api/health/db` and an allowed `Origin` in the WS handshake). |
 | `docs/` | Kick-off deliverables and project audit/roadmap. |
 | `doc/` | Pre-existing operational docs, Penpot wireframes and DB diagrams. |
 | `Unity/My project/` | Unity 6.3 LTS (**`6000.3.28f1`**, see `ProjectSettings/ProjectVersion.txt`) + UI Toolkit client (`Assets/UI/` 4 screens, 4 components, 5 USS files) + full C# client (`Assets/Scripts/` with `UnityWebRequest`, `NativeWebSocket`, `GameManager`, `GameState`, screen controllers) + `GameApp` wired in `Assets/Scenes/SampleScene.unity` and `Assets/UI/NetworkConfig.asset`. Needs manual Play verification inside Unity Hub `6000.3.28f1`. Setup and UXML/protocol mapping in `Assets/UI/README.md`. `Library/`, `Temp/`, `Logs/`, `UserSettings/` and generated `.slnx`/`.csproj` are gitignored (`.gitignore`, Unity block). |
@@ -55,6 +62,7 @@ npm run build   # production output in frontend/dist
 # Game service (no dotenv: export env vars)
 cd game-service && npm install
 DB_HOST=127.0.0.1 DB_PORT=3306 DB_NAME=HowMuch DB_USER=node_user DB_PASSWORD=node_pass PORT=3000 npm start
+# ADMIN_TOKEN=<secret> enables question admin writes; without it only the development fallback applies
 # npm run dev == node --watch src/server.js
 
 # Service registry
@@ -62,7 +70,8 @@ cd service-manager && npm start   # PORT defaults to 4000
 
 # Integration tests (need MySQL + the running stack)
 cd game-service
-npm test    # 33 tests; defaults to API_BASE_TEST=http://localhost:8080
+npm test          # 38 integration tests; defaults to API_BASE_TEST=http://localhost:8080
+npm run test:dades # 12 data-layer unit tests (no DB); DADES_INTEGRATION=1 adds 4 REST cases (16/16 total)
 # If :8080 is not serving, use the Vite proxy:
 API_BASE_TEST=http://localhost:5173 WS_URL_TEST=ws://localhost:5173/ws \
 MANAGER_VIA_NGINX=http://localhost:5173/manager npm test
@@ -88,25 +97,30 @@ docker exec -i xampp_container2 /opt/lampp/bin/mysql -u root < database/init.sql
 ```
 
 - `database/init.sql` creates DB `HowMuch`, users `node_user` / `node_pass`, six tables (no `CHECK`
-  constraints), categories, and 15 seed questions.
+  constraints), categories, and 15 seed questions. All five deploy migrations are already folded
+  into it: rejoin token, `BIGINT` questions, image metadata, unique question titles and `BIGINT`
+  answers (`PREGUNTA.resposta_correcta`, `minimo`, `maximo` **and** `RESPUESTA.valor_estimat`).
 - `.env_example` matches `init.sql` (`HowMuch` / `node_user` / `node_pass`, `NODE_ENV=production`).
   Never commit `.env`.
-- `database/init.sql` only runs on a fresh volume; a running `xampp_mysql` never re-reads it. The
-  current schema requires `PARTICIPANTS.rejoin_token VARCHAR(64) NOT NULL` with a unique index: a
-  volume created before 17 November needs `database/migrations/2026-11-17_rejoin_token.sql`
-  **once**, run by hand (or let `scripts/db-compat.sh` apply it). It is idempotent. Do **not** apply
-  `2026-11-15_rollback_rejoin_token.sql` while this code is deployed. `PREGUNTA.resposta_correcta`,
-  `minimo` and `maximo` are `BIGINT` in `init.sql`; a volume created before 17 November also needs
-  `database/migrations/2026-11-17_bigint_preguntas.sql` once, by hand (`db-compat.sh` does not apply
-  it). That migration is idempotent too.
+- `database/init.sql` only runs on a fresh volume; a running `xampp_mysql` never re-reads it. They
+  are fixed automatically on every deploy by `scripts/db-compat.sh`, which applies these five
+  idempotent migrations in order and fail-fast: `2026-11-17_rejoin_token.sql` (column, `UUID()`
+  backfill, `NOT NULL`, unique index), `2026-11-17_bigint_preguntas.sql` (`PREGUNTA` answers to
+  `BIGINT`), `2026-11-19_pregunta_imagen.sql` (`imagen_*` metadata),
+  `2026-11-22_pregunta_duplicados_unique.sql` (unique question title per category) and
+  `2026-11-22_respuesta_valor_bigint.sql` (`RESPUESTA.valor_estimat` to `BIGINT`). Do **not** apply
+  `2026-11-15_rollback_rejoin_token.sql` while this code is deployed. All five can also be run by
+  hand if needed.
 - `DB_HOST=xampp_container` inside Compose; `DB_HOST=127.0.0.1` when running `game-service` on the
   host (MySQL is published on `127.0.0.1:3306`).
 - Ignore `database/datos_prueba.sql` (stale columns `num_ronda_total`, `num_ronda`) and
   `database/script_BBDD.sql` (older duplicate schema). Only `init.sql` is runnable; `migrations/`
   holds manual, historical scripts.
-- `database/preguntas.sql` (main-only commit `e149c1d`) is an **optional** seed of 70 extra
-  questions (IDs 16–85, no General category). It uses `INSERT IGNORE` and is not applied by the
-  deploy; run it by hand only if you want those questions.
+- `database/preguntas.sql` is an **optional** seed of extra questions (IDs 16–499, no General
+  category). It uses `INSERT IGNORE`, is not applied by the deploy, and no longer alters the schema:
+  every answer and range is an integer compatible with the `BIGINT` columns from `init.sql`.
+  Fractional values were rounded to the nearest integer; the two sub-unit questions (IDs 269 and
+  284) are now expressed in millilitres.
 - Category `8` ("General") is a wildcard: any question is valid. Game states are Catalan enums:
   partida `esperant|en curs|acabada`, ronda `en espera|oberta|tancada`.
 - Rebuild images after changing `package.json`; dev mode only bind-mounts `frontend/` and
@@ -135,21 +149,29 @@ docker exec -i xampp_container2 /opt/lampp/bin/mysql -u root < database/init.sql
 - Each room selects questions without repetition: `partida.service.js` fetches the category's
   question IDs, shuffles them, and fails with HTTP 400 if the category has fewer questions than
   requested rounds.
-- A round closes only when every currently-connected player has answered; results automatically
-  advance after 8 seconds (`TEMPS_RESULTATS` in `src/websockets.js`). There is no host
-  `CLOSE_ROUND` and no voting timeout yet. The results timer is paused while the room is empty and
-  restarted when someone reconnects.
+- A round closes when every currently-connected player has answered, when the host sends
+  `CLOSE_ROUND`, or when `VOTE_TIMEOUT_MS` (60 s by default, in-memory timer) expires; all three
+  go through `RondaService.tancar()`. Results advance after 8 seconds (`TEMPS_RESULTATS` in
+  `src/websockets.js`). Both timers pause while the room is empty and resume on reconnect.
 - On rejoin, `joined` carries a snapshot (`estat`, `ronda`, `num_rondas`, `pregunta`, `jaHaRespost`,
   `resultats`, `classificacioFinal`). Points and the open-round answer are rebuilt from the DB
   (`sumPuntsByParticipant` / `findByParticipantIRonda`), excluding the still-open round so points are
   not counted twice.
 - Scoring (`game-service/src/utils/puntuacio.js`): rank by absolute distance from
   `resposta_correcta`; 3/2/1 points for 1st/2nd/3rd; exact answer +2; ties share position and points.
+- Public question GETs (`/api/preguntes`, `/api/preguntas`) never expose `resposta_correcta`.
+  Every question write (CRUD and JSON/CSV import/export) requires the `x-admin-token` header; its
+  value comes from `ADMIN_TOKEN`. In development only, `dev-admin-token` is accepted when the env
+  var is unset; in production without `ADMIN_TOKEN` all admin operations fail closed.
+  `GET /api/health` reports `adminConfigured`; `GET /api/health/db` runs `SELECT 1`.
 - `/api/preguntes` serves static `game-service/src/data/questions.json` (answer stripped), but
   actual rounds select random rows from the MySQL `PREGUNTA` table. To change playable questions,
-  update `database/init.sql` (or the RAD-5 importer once it exists), not that JSON.
-- WebSocket protocol: client sends `JOIN_ROOM` (with `id_participant` + `token` when rejoining),
-  `ready`/`READY`, `START_ROUND`, `SUBMIT_ANSWER`, `NEW_GAME`; server sends `joined`, `ROOM_STATE`
+  update `database/init.sql` or use the admin-protected JSON/CSV import (RAD-5), not that JSON.
+- WebSocket protocol: **client → server messages are flat** (`{ type, codi_partida, ... }`); only
+  **server → client** uses the `{ type, payload }` envelope. Client sends `JOIN_ROOM` (with
+  `id_participant` + `token` when rejoining), `ready`/`READY`, `START_ROUND`, `SUBMIT_ANSWER`,
+  `CLOSE_ROUND`, `NEW_GAME`; a wrong WS path gets HTTP 400 and a disallowed `Origin` gets 403.
+  Server sends `joined`, `ROOM_STATE`
   (with `answered`), `ROUND_STARTED`, `ANSWER_RECEIVED`, `VOTE_PROGRESS`, `ROUND_RESULTS`,
   `GAME_FINISH`, `NEW_GAME`, `ERROR`. Payload fields are Catalan (`codi_partida`, `punts`,
   `valor_estimat`). Full tables in `docs/03-arquitectura-i-protocol.md`. The Unity client follows the
@@ -178,35 +200,40 @@ Do not claim any of the ❌ rows exists. Source of truth: `docs/00-auditoria-i-p
 | DI — Vue + Vuetify + Pinia | 🟡 Works; mixed hand-written CSS/HTML, no transitions, `alert()` for errors |
 | DI — Electron | ❌ No `electron/` dir, no dependency |
 | Unity + UI Toolkit | 🟡 UI Toolkit + C# HTTP/WS client (`NativeWebSocket`) + `SampleScene.unity` wired; pending manual Play verification in Unity Hub `6000.3.28f1` |
-| M9 — REST + native WS | 🟡 Works; missing host round-close and voting timeout |
+| M9 — REST + native WS | 🟡 Works; host `CLOSE_ROUND`, `VOTE_TIMEOUT_MS`, `FOR UPDATE` and token header implemented |
 | M9 — Microservices | 🟡 Only one business service (`game-service`) |
 | M9 — Manager tool (password, start/stop, logs, alerts) | ❌ Registry + health only |
 | RAD-1 — ER + `schema.sql` + `dades-inicials.sql` + `CHECK` | 🟡 Schema exists as `init.sql`; no `CHECK`, non-canonical filenames |
-| RAD-2 — Sequelize models/CRUD/validations/association | ❌ Zero Sequelize code |
-| RAD-3 — `mysql2` game + SQL ranking | 🟡 Pool and unique answer exist; ranking computed in memory, no `JOIN`/`SUM`/`GROUP BY` endpoint |
-| RAD-4 — Three transactional operations | 🟡 `FOR UPDATE` on join; **not** on answer (round is read without lock) |
-| RAD-5 — `fs.promises` JSON import + `validarPregunta()` + CSV export | ❌ Absent |
+| RAD-2 — Sequelize models/CRUD/validations/association | 🟡 Models/CRUD/DTOs/1-N association on `game-service`, no `sync()`; transactional category delete |
+| RAD-3 — `mysql2` game + SQL ranking | 🟡 Live ranking in memory; `GET /api/partidas/:id/classificacio` uses `JOIN`/`SUM`/`GROUP BY`, on demand (not persisted) |
+| RAD-4 — Three transactional operations | ✅ `FOR UPDATE` on join, answer and round close; lock order `RONDA → PARTIDA → RESPUESTA` |
+| RAD-5 — `fs.promises` JSON/CSV import + `validarPregunta()` + JSON/CSV export | 🟡 Implemented on `game-service` with transaction, unique constraint, BIGINT-safe values and per-row errors; admin token required |
 | RAD-6 — Data layer separated, typed errors | ✅ With dead leftovers (`utils/db.js`, `utils/errors.js`, `diagnostic.js`) |
-| Docker Compose + Nginx + deploy | 🟡 Local only; production URL pending, no tests in CI |
+| Docker Compose + Nginx + deploy | 🟡 CI runs 38 tests with a gate on deploy; production URL and Unity Play still need manual verification |
 | Kick-off docs (vision, UX, architecture, data, backlog) | ✅ Now in `docs/` |
 
 ## Known gaps and bugs
 
-1. **Round can stall forever.** Only `sala.respostes.size === sala.jugadors.size` closes it; no
-   `CLOSE_ROUND` for the host and no timeout.
-2. **Answer race (RAD-4).** `resposta.service.create` validates the round with `findById` (no
-   `FOR UPDATE`); a late answer can be stored while another transaction closes the round and end up
-   without points.
-3. **REST join bypasses the game state.** `POST /api/participants` locks `PARTIDA` but does not
-   check `estat === 'esperant'`; only `onJoin` blocks it.
-4. **Results lack distance and chart.** `ROUND_RESULTS` omits `distancia`; `ResultsView.vue` paints
-   a flat list.
-5. **No SQL ranking.** No `GET /api/partidas/:id/classificacio`; proved ranking lives only in
-   memory, so finished games cannot be queried without a live room.
+1. **~~Round can stall forever~~ → resolved.** It closes when everyone answers, via host
+   `CLOSE_ROUND`, or via the `VOTE_TIMEOUT_MS` timer; all three go through `finalitzarRonda()`.
+2. **~~Answer race (RAD-4)~~ → resolved.** Answering and closing lock `RONDA` with `FOR UPDATE`
+   and follow the `RONDA → PARTIDA → RESPUESTA` order.
+3. **~~REST join bypasses the game state~~ → resolved.** `POST /api/participants` checks
+   `estat === 'esperant'` under `FOR UPDATE` and no longer returns the token.
+4. **~~Results lack distance and chart~~ → resolved.** `ROUND_RESULTS` sends `distancia` and
+   `ResultsView.vue` paints distance bars plus `puntsRonda` in the leaderboard.
+5. **~~No SQL ranking~~ → resolved.** `GET /api/partidas/:id/classificacio` computes the
+   classification with `JOIN`/`SUM`/`GROUP BY` on demand; it is not persisted as a table, and the
+   live WS ranking still uses the in-memory `rooms` state.
 6. **No `CHECK` constraints** (`num_rondas > 0`, `minimo <= maximo`, `posicio >= 0`, …).
 7. **Manager is not the M9 tool** (no password, start/stop, logs, alerts).
-8. **The 33 tests do not run in CI.** They need MySQL and both services, and the deploy workflow
-   does not even hit `/health`; a regression can reach production unnoticed.
+8. **~~The tests do not run in CI~~ → resolved.** `ci.yml` runs 38 integration, 9 unit and 3 REST
+   data tests (plus an nginx proxy smoke where possible) with an ephemeral MySQL 8 and gates
+   `deploy.yml`, which checks out `workflow_run.head_sha` and ends with `scripts/health-check.sh`.
+   The health script now checks `/api/health` (`adminConfigured`), `/api/health/db` (`SELECT 1`),
+   `/manager/health` and sends an allowed `Origin` in the WS handshake. Production CI/secrets and
+   the Unity Play run still need manual verification; re-running the full suite after this phase
+   is pending registration.
 9. **Deferred host transfer has a 60 s window.** A disconnecting host keeps the role if it rejoins
    with its token inside `TEMPS_GRACIA`; only after that interval does the role move to the first
    connected player. Until then no new round can be started. The full 60 s handover is only verified
@@ -222,8 +249,12 @@ Do not claim any of the ❌ rows exists. Source of truth: `docs/00-auditoria-i-p
   HTTP statuses. Controllers are static classes.
 - **Never log full WebSocket messages.** `JOIN_ROOM` carries `id_participant` and the private
   `token`; log only `type`, `codi_partida`, and `id_participant` (see `websockets.js`).
-- Tests: `game-service/tests/microservices.test.js` (33 integration tests, `npm test`) is the only
-  suite; there is no linter, formatter, or typecheck config. Verify frontend changes with
+- Tests: `game-service/tests/microservices.test.js` (38 integration tests, `npm test`) and
+  `game-service/tests/dades.test.js` (12 data-layer unit tests, `npm run test:dades`, 12/12; 4 REST
+  cases gated by `DADES_INTEGRATION=1`, 16/16 in total). All of them run in `ci.yml`. Last full run
+  on 22/11 after the phase 1+2 changes: 38/38 integration and 16/16 data tests with the five
+  migrations applied locally. There is no linter,
+  formatter, or typecheck config. Verify frontend changes with
   `npm run build`, service modules with `node --check <file>` or
   `node -e "require('./src/routes.js')"`. Full game verification needs MySQL, both services, and
   two browser tabs (host/player). Unity and Electron cannot be built or tested here.
@@ -242,11 +273,13 @@ Do not claim any of the ❌ rows exists. Source of truth: `docs/00-auditoria-i-p
   leaving the lobby; `ResultsView` just calls `reset()` and does not delete the participant.
 - Dockerfiles use `npm install` (not `npm ci`), so fresh clones build without committed lockfiles.
 - Migrations are **manual** (`docker exec -i xampp_container2 ...`), with one exception:
-  `scripts/db-compat.sh` runs on every deploy and applies
-  `database/migrations/2026-11-17_rejoin_token.sql` (column, backfill, `NOT NULL`, unique index).
-  Anything added to `database/migrations/` must be idempotent anyway. `init.sql` only runs on a fresh
-  volume; a running XAMPP container never re-reads it. The deployment runbook (reset, rollback, demo
-  stack) is `docs/06-desplegament-i-operacions.md`.
+  `scripts/db-compat.sh` runs on every deploy and applies, in order and fail-fast, the five
+  idempotent migrations `2026-11-17_rejoin_token.sql`, `2026-11-17_bigint_preguntas.sql`,
+  `2026-11-19_pregunta_imagen.sql`, `2026-11-22_pregunta_duplicados_unique.sql` and
+  `2026-11-22_respuesta_valor_bigint.sql`. Anything added to `database/migrations/` must be
+  idempotent anyway. `init.sql` only runs on a fresh volume;
+  a running XAMPP container never re-reads it. The deployment runbook (reset, rollback, demo stack)
+  is `docs/06-desplegament-i-operacions.md`.
 - `service-manager/dockerfile` is lowercase; Compose names it explicitly via `dockerfile: dockerfile`.
 - Leftovers still tracked/present: empty `backend/`, `prueba/`, `game-service/src/utils/db.js`,
   `game-service/src/utils/errors.js`, `game-service/src/diagnostic.js`, and unused Vue starter

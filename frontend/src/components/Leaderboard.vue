@@ -29,11 +29,16 @@ const ordinal = ['1r', '2n', '3r']
           <v-icon v-else icon="mdi-account" />
         </v-avatar>
 
-        <div class="nombre">{{ j.nom }}</div>
+        <div class="nombre">
+          {{ j.nom }}
+          <span v-if="j.playerId === miId" class="yo">TÚ</span>
+        </div>
+
+        <div v-if="j.puntsRonda" class="punts-ronda">+{{ j.puntsRonda }}p</div>
         <div class="punts">{{ j.punts }}p</div>
       </v-card>
 
-      <span class="posicion">{{ ordinal[i] }}</span>
+      <span class="posicion" :class="`posicion--${i+1}`">{{ ordinal[i] ?? i + 1}}</span>
     </div>
 
     <p v-if="!jugadores.length" class="vacio">Encara no hi ha puntuacions</p>
@@ -111,4 +116,25 @@ const ordinal = ['1r', '2n', '3r']
   text-align: center;
   padding: var(--space-3);
 }
+
+.yo{
+  margin-left: var(--space-2);
+  padding: 1px 6px;
+  border-radius: var(--radius-pill);
+  background-color: var(--color-primary);
+  color: var(--color-bg);
+  font-size: var(--text-xs);
+  font-weight: 700;
+}
+
+.punts-ronda {
+  font-size: var(--text-xs);
+  font-weight: 700;
+  color: var(--color-success-border);
+  white-space: nowrap;
+}
+
+.posicion--1 { color: #c5a059; }
+.posicion--2 { color: #8d99ae; }
+.posicion--3 { color: #b4763f; }
 </style>

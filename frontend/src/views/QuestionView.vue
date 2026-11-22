@@ -1,7 +1,8 @@
 <script setup>
-import { ref, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { useGameStore } from '../stores/game'
+import TimerBar from '../components/TimerBar.vue'
 
 const router = useRouter()
 const game = useGameStore()
@@ -9,6 +10,9 @@ const game = useGameStore()
 // Valor que escriu l'usuari
 const respuesta = ref(0)
 const respuestaEnviada = ref(false)
+// Els errors del servidor (NOT_HOST, MIN_MAX, ...) arriben a `game.error`;
+// `errorSeq` ens diu quan n'hi ha un de nou encara que el text sigui igual.
+const errorVisible = ref(false)
 
 watch(
   () => game.preguntaActual,
@@ -17,25 +21,42 @@ watch(
       respuesta.value = pregunta.minimo
       // Si ja havia respost abans de recarregar, el botó queda desactivat.
       respuestaEnviada.value = Boolean(game.partida.jaHaRespost)
+      errorVisible.value = false
     }
   },
   { immediate: true }
 )
 
-// Si el servidor rebutja la resposta (fora de rang, etc.), permet reintentar.
 watch(
   () => game.errorSeq,
   () => {
-    respuestaEnviada.value = false
+    errorVisible.value = Boolean(game.error)
+    // Si el servidor rebutja la resposta (fora de rang, etc.), permet
+    // reintentar, però no reactiva el botó si aquesta ronda ja està resposta.
+    respuestaEnviada.value = Boolean(game.partida.jaHaRespost)
   }
+)
+
+// Només l'amfitrió veu el botó de tancament, i només el pot fer servir
+// mentre hi hagi connexió i una ronda oberta sense resultats.
+const potTancarRonda = computed(() =>
+  game.partida.role === 'host' &&
+  Boolean(game.partida.estat_connexio) &&
+  Boolean(game.preguntaActual) &&
+  !game.resultadosRonda &&
+  !game.partidaFinalizada
 )
 
 // Quan arriben els resultats de la ronda, passa a la pantalla de resultats.
 watch(
   () => game.resultadosRonda,
   (resultat) => {
-    if (resultat) router.push('/results')
-  }
+    if (resultat) {
+      errorVisible.value = false
+      if (router.currentRoute.value.name !== 'results') router.push('/results')
+    }
+  },
+  { immediate: true }
 )
 
 // Funció per respondre
@@ -56,8 +77,16 @@ const respondre = () => {
 
   game.guardarRespuesta(respuesta.value)
   respuestaEnviada.value = true
+  errorVisible.value = false
 
   console.log('Respuesta enviada:', game.respuestaJugador)
+}
+
+// L'acció viu a l'store (únic propietari del WebSocket); aquí només
+// amaguem un error anterior abans de reintentar el tancament.
+const tancarRonda = () => {
+  errorVisible.value = false
+  game.cerrarRonda()
 }
 </script>
 
@@ -65,102 +94,141 @@ const respondre = () => {
   <div class="pantalla-question">
     <!-- Codi de sala a dalt a l'esquerra -->
     <div class="caixa-codi">
-      {{ game.partida.codi_partida || 'XXXXX' }}
+      {{ game.partida.codi_partida || 'XXXX' }}
     </div>
 
-    <!-- Título y contador de rondas -->
-    <div class="contenidor-titol">
+    <div class="app-bubble app-bubble--question">
+      <div class="bubble-content">
+        <!-- Título y contador de rondas -->
+        <div class="bubble-header">
+          <div class="contenidor-titol">
 
-      <h1 class="titol">HOW MUCH LIVE</h1>
+            <h1 class="titol">HOW MUCH LIVE</h1>
 
-      <div v-if="game.partida.ronda > 0" class="contador-ronda">
-        RONDA {{ game.partida.ronda }} / {{ game.partida.num_rondas }}
-      </div>
+            <div v-if="game.partida.ronda > 0" class="contador-ronda">
+              RONDA {{ game.partida.ronda }} / {{ game.partida.num_rondas }}
+            </div>
 
-    </div>
-
-    <!-- Contenedor principal: panel de participantes a la izquierda + pregunta centrada -->
-    <div class="question-layout">
-      <!-- Panel lateral izquierdo de participantes -->
-      <aside class="participants-panel">
-        <h2 class="participants-panel__title">Participantes</h2>
-
-        <div v-if="game.jugadores.length" class="participants-table">
-          <div
-            v-for="p in game.jugadores"
-            :key="p.playerId"
-            class="participants-table__row"
-            :class="{ 'participants-table__row--answered': p.haRespost }"
-          >
-            <span class="participants-table__name">{{ p.nom }}</span>
-            <span
-              class="response-indicator"
-              :class="p.haRespost ? 'response-indicator--answered' : 'response-indicator--pending'"
-            ></span>
           </div>
         </div>
 
-        <p v-else class="participants-panel__empty">
-          No hi ha participants
-        </p>
-      </aside>
+        <div class="bubble-body">
+          <!-- Contenedor principal: panel de participantes a la izquierda + pregunta centrada -->
+          <div class="question-layout">
+            <!-- Panel lateral izquierdo de participantes -->
+            <aside class="participants-panel">
+              <h2 class="participants-panel__title">Participantes</h2>
 
-      <!-- Targeta central de la pregunta -->
-      <div
-        :key="game.partida.ronda"
-        class="targeta-pregunta question-card question-card--enter"
-      >
-        <!-- 1. A DALT: El text de la pregunta -->
-        <h2 class="text-pregunta">
-          {{ game.preguntaActual?.enunciat }}
-        </h2>
+              <div v-if="game.jugadores.length" class="participants-table">
+                <div
+                  v-for="p in game.jugadores"
+                  :key="p.playerId"
+                  class="participants-table__row"
+                  :class="{ 'participants-table__row--answered': p.haRespost }"
+                >
+                  <span class="participants-table__name">{{ p.nom }}</span>
+                  <span
+                    class="response-indicator"
+                    :class="p.haRespost ? 'response-indicator--answered' : 'response-indicator--pending'"
+                  ></span>
+                </div>
+              </div>
 
-        <!-- 2. AL MIG: Imatge relacionada -->
-        <div class="contenidor-imatge">
-          <img
-            v-if="game.preguntaActual?.imatge"
-            :src="game.preguntaActual.imatge"
-            alt="Imatge de la pregunta"
-            class="imatge-pregunta"
-          />
-        </div>
+              <p v-else class="participants-panel__empty">
+                No hi ha participants
+              </p>
+            </aside>
 
-        <!-- 3. Slider de respuesta -->
-        <div class="zona-resposta">
-          <!-- Respuesta actual arriba -->
-          <strong class="valor-respuesta">
-            {{ respuesta }} {{ game.preguntaActual?.unitat }}
-          </strong>
+            <!-- Targeta central de la pregunta -->
+            <div
+              :key="game.partida.ronda"
+              class="targeta-pregunta question-card question-card--enter"
+            >
+              <div class="question-content">
+                <!-- 1. A DALT: El text de la pregunta -->
+                <h2 class="text-pregunta question-card__text">
+                  {{ game.preguntaActual?.enunciat }}
+                </h2>
 
-          <!-- Mínimo, barra y máximo -->
-          <div class="contenidor-slider">
-            <span class="valor-minim">
-              {{ game.preguntaActual?.minimo }} {{ game.preguntaActual?.unitat }}
-            </span>
+                <!-- 2. AL MIG: Imatge relacionada (s'oculta si no hi ha fotografia) -->
+                <div
+                  v-if="game.preguntaActual?.imagen_url || game.preguntaActual?.imatge"
+                  class="contenidor-imatge question-image question-card__image"
+                >
+                  <img
+                    :src="game.preguntaActual.imagen_url || game.preguntaActual.imatge"
+                    :alt="game.preguntaActual.imagen_alt || game.preguntaActual.enunciat || 'Imatge de la pregunta'"
+                    class="imatge-pregunta question-image__img"
+                    @error="(e) => { if (e.target.parentElement) e.target.parentElement.style.display = 'none' }"
+                  />
+                </div>
+              </div>
 
-            <input
-              v-model.number="respuesta"
-              type="range"
-              :min="game.preguntaActual?.minimo ?? 0"
-              :max="game.preguntaActual?.maximo ?? 100"
-              step="1"
-              class="slider-resposta"
-              :disabled="respuestaEnviada"
-            />
+              <!-- Compte enrere i errors del servidor, sota l'enunciat -->
+              <TimerBar
+                class="temporitzador-pregunta"
+                etiqueta="Temps per respondre"
+                :temporitzador="game.partida.estat_connexio ? game.temporitzadorVot : null"
+              />
 
-            <span class="valor-maxim">
-              {{ game.preguntaActual?.maximo }} {{ game.preguntaActual?.unitat }}
-            </span>
+              <!-- Errors del servidor (NOT_HOST, MIN_MAX, ALREADY_ANSWERED, ...). -->
+              <v-alert
+                v-if="errorVisible && game.error"
+                type="error"
+                variant="tonal"
+                density="compact"
+                class="alerta-question"
+                role="alert"
+              >{{ game.error }}</v-alert>
+
+              <!-- 3. Slider de respuesta -->
+              <div class="zona-resposta">
+                <!-- Respuesta actual arriba -->
+                <strong class="valor-respuesta">
+                  {{ respuesta }} {{ game.preguntaActual?.unitat }}
+                </strong>
+
+                <!-- Mínimo, barra y máximo -->
+                <div class="contenidor-slider">
+                  <span class="valor-minim">
+                    {{ game.preguntaActual?.minimo }} {{ game.preguntaActual?.unitat }}
+                  </span>
+
+                  <input
+                    v-model.number="respuesta"
+                    type="range"
+                    :min="game.preguntaActual?.minimo ?? 0"
+                    :max="game.preguntaActual?.maximo ?? 100"
+                    step="1"
+                    class="slider-resposta"
+                    :disabled="respuestaEnviada"
+                  />
+
+                  <span class="valor-maxim">
+                    {{ game.preguntaActual?.maximo }} {{ game.preguntaActual?.unitat }}
+                  </span>
+                </div>
+
+                <button
+                  class="boto-respondre"
+                  :class="{ 'boto-respondre--sent': respuestaEnviada }"
+                  :disabled="respuestaEnviada"
+                  @click="respondre"
+                >
+                  {{ respuestaEnviada ? 'Respuesta enviada' : 'Respondre' }}
+                </button>
+
+                <button
+                  v-if="game.partida.role === 'host'"
+                  class="boto-tancar-ronda"
+                  :disabled="!potTancarRonda"
+                  @click="tancarRonda"
+                >
+                  Tancar ronda
+                </button>
+              </div>
+            </div>
           </div>
-
-          <button
-            class="boto-respondre"
-            :class="{ 'boto-respondre--sent': respuestaEnviada }"
-            :disabled="respuestaEnviada"
-            @click="respondre"
-          >
-            {{ respuestaEnviada ? 'Respuesta enviada' : 'Respondre' }}
-          </button>
         </div>
       </div>
     </div>
@@ -171,26 +239,26 @@ const respondre = () => {
 /* Distribución general: panel de participantes + tarjeta principal */
 .question-layout {
   width: 100%;
-  max-width: 960px;
+  max-width: 760px;
   display: flex;
   align-items: flex-start;
   justify-content: center;
-  gap: var(--space-5);
+  gap: var(--space-4);
 }
 
 /* Panel lateral izquierdo */
 .participants-panel {
-  width: 265px;
+  width: 215px;
   flex-shrink: 0;
   background-color: var(--color-surface);
   color: var(--color-text-dark);
   border: 1.5px solid var(--color-border);
   border-radius: var(--radius-md);
-  padding: var(--space-4);
+  padding: var(--space-3);
   box-shadow: var(--shadow-md);
   display: flex;
   flex-direction: column;
-  gap: var(--space-3);
+  gap: var(--space-2);
 }
 
 .participants-panel__title {
@@ -289,6 +357,41 @@ const respondre = () => {
   border-color: var(--color-success-border);
   color: var(--color-surface);
   opacity: 0.9;
+}
+
+/* Comptador de votació, just sota l'enunciat */
+.temporitzador-pregunta {
+  max-width: 440px;
+}
+
+/* Error en línia del servidor (sense alert()) */
+.alerta-question {
+  margin-bottom: var(--space-4);
+}
+
+/* Tancament manual de ronda, només per a l'amfitrió */
+.boto-tancar-ronda {
+  margin-top: var(--space-3);
+  padding: 10px 16px;
+  font-family: var(--font-sans);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  color: var(--color-primary);
+  background-color: transparent;
+  border: 1.5px solid var(--color-primary);
+  border-radius: var(--radius-pill);
+  cursor: pointer;
+  transition: background-color 0.2s ease, color 0.2s ease, opacity 0.2s ease;
+}
+
+.boto-tancar-ronda:hover:not(:disabled) {
+  background-color: var(--color-primary);
+  color: var(--color-bg);
+}
+
+.boto-tancar-ronda:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
 }
 
 /* Adaptación en pantallas medianas y pequeñas */

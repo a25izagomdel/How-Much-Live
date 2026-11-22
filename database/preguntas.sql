@@ -7,19 +7,18 @@
 
 USE HowMuch;
 
-ALTER TABLE PREGUNTA
-    MODIFY resposta_correcta DECIMAL(20,3) NOT NULL,
-    MODIFY minimo DECIMAL(20,3) NULL,
-    MODIFY maximo DECIMAL(20,3) NULL;
+-- Les respostes i els rangs són enter: s'hi manté el tipus BIGINT d'init.sql
+-- (i de la migració 2026-11-17_bigint_preguntas.sql). Aquest script NO altera
+-- l'esquema de PREGUNTA; només hi insereix files amb valors sencers.
 
 DROP TEMPORARY TABLE IF EXISTS tmp_preguntes_howmuch;
 CREATE TEMPORARY TABLE tmp_preguntes_howmuch (
     id_pregunta INT NOT NULL,
     enunciat VARCHAR(1000) COLLATE utf8mb4_unicode_ci NOT NULL,
-    resposta_correcta DECIMAL(20,3) NOT NULL,
+    resposta_correcta BIGINT NOT NULL,
     unitat VARCHAR(50),
-    minimo DECIMAL(20,3),
-    maximo DECIMAL(20,3),
+    minimo BIGINT,
+    maximo BIGINT,
     id_categoria INT NOT NULL,
     UNIQUE KEY uq_enunciat (enunciat(191)),
     PRIMARY KEY (id_pregunta)
@@ -28,7 +27,10 @@ CREATE TEMPORARY TABLE tmp_preguntes_howmuch (
 -- Els IDs 86, 87, 88, 96, 98, 99, 106, 107, 113, 126, 136, 146, 165,
 -- 305, 387, 456, 470 i 500 s'han omès perquè repeteixen preguntes ja existents.
 -- ID 116: corregit a 8 braços. ID 148: inici d'obres de la Sagrada Família (1882).
--- ID 488: alçada correcta de La nit estelada, 73,7 cm.
+-- ID 488: alçada correcta de La nit estelada, 74 cm (73,7 arrodonit a enter).
+-- Valors decimals originals s'han arrodonit a l'enter més proper; les dues
+-- preguntes sub-unitat (IDs 269 i 284) s'han passat a mil·litres per mantenir
+-- respostes i rangs sencers.
 
 INSERT IGNORE INTO tmp_preguntes_howmuch
 (id_pregunta, enunciat, resposta_correcta, unitat, minimo, maximo, id_categoria)
@@ -121,10 +123,10 @@ VALUES
 (105, 'En quin any va començar la construcció de la Gran Muralla Xinesa durant la dinastia Qin?', -221, 'any', -300, -100, 2),
 (108, 'Quants àtoms formen una molècula d''aigua?', 3, 'àtoms', 1, 5, 3),
 (109, 'Quina és l''edat aproximada de la Terra?', 4540000000, 'anys', 4000000000, 5000000000, 3),
-(110, 'Quina gravetat hi ha aproximadament a la superfície de la Lluna?', 1.62, 'm/s²', 1, 3, 3),
+(110, 'Quina gravetat hi ha aproximadament a la superfície de la Lluna?', 2, 'm/s²', 1, 3, 3),
 (111, 'Quina temperatura té aproximadament la superfície del Sol?', 5500, '°C', 4000, 7000, 3),
 (112, 'Quants parells de bases té aproximadament el genoma humà?', 3200000000, 'parells de bases', 2000000000, 4000000000, 3),
-(114, 'Quants minuts triga aproximadament la llum del Sol a arribar a la Terra?', 8.3, 'minuts', 5, 12, 3),
+(114, 'Quants minuts triga aproximadament la llum del Sol a arribar a la Terra?', 8, 'minuts', 5, 12, 3),
 (115, 'Quants graus Celsius pot arribar a assolir el nucli del Sol?', 15000000, '°C', 10000000, 20000000, 3),
 (116, 'Quants braços té un pop?', 8, 'braços', 6, 10, 4),
 (117, 'Quants cors té un pop?', 3, 'cors', 1, 5, 4),
@@ -145,7 +147,7 @@ VALUES
 (133, 'En quin any es va estrenar la primera pel·lícula de Shrek?', 2001, 'any', 1990, 2010, 5),
 (134, 'Quants minuts dura aproximadament la pel·lícula Titanic de 1997?', 195, 'minuts', 150, 220, 5),
 (135, 'Quants personatges jugables hi havia a la primera versió de Super Smash Bros. de Nintendo 64?', 12, 'personatges', 8, 16, 5),
-(137, 'Quina alçada té una cistella de bàsquet des del terra?', 3.05, 'metres', 2, 4, 6),
+(137, 'Quina alçada té una cistella de bàsquet des del terra?', 3, 'metres', 2, 4, 6),
 (138, 'Quants minuts dura un partit de bàsquet de l''NBA sense pròrroga?', 48, 'minuts', 40, 60, 6),
 (139, 'Quants sets cal guanyar normalment per guanyar un partit masculí de tennis en un Grand Slam?', 3, 'sets', 2, 5, 6),
 (140, 'Quants quilòmetres té aproximadament una etapa plana del Tour de França?', 180, 'km', 100, 250, 6),
@@ -156,11 +158,11 @@ VALUES
 (145, 'Quants quilòmetres té aproximadament una etapa ciclista de muntanya del Tour de França?', 150, 'km', 80, 220, 6),
 (147, 'Quants centímetres d''amplada té aproximadament La Gioconda?', 53, 'cm', 40, 70, 7),
 (148, 'En quin any va començar la construcció de la Sagrada Família?', 1882, 'any', 1800, 1900, 7),
-(149, 'Quants metres d''alçada té aproximadament l''escultura El pensador de Rodin?', 1.86, 'metres', 1, 3, 7),
+(149, 'Quants metres d''alçada té aproximadament l''escultura El pensador de Rodin?', 2, 'metres', 1, 3, 7),
 (150, 'En quin any va néixer Salvador Dalí?', 1904, 'any', 1890, 1920, 7),
 (151, 'Quants quadres formen aproximadament la sèrie dels Gira-sols de Van Gogh?', 11, 'quadres', 5, 15, 7),
 (152, 'En quin any es va inaugurar el Museu Guggenheim de Bilbao?', 1997, 'any', 1980, 2010, 7),
-(153, 'Quants metres d''alçada té aproximadament l''escultura de la Pietat de Miquel Àngel?', 1.74, 'metres', 1, 3, 7),
+(153, 'Quants metres d''alçada té aproximadament l''escultura de la Pietat de Miquel Àngel?', 2, 'metres', 1, 3, 7),
 (154, 'En quin any va néixer Leonardo da Vinci?', 1452, 'any', 1400, 1500, 7),
 (155, 'Quants anys va trigar aproximadament Antoni Gaudí a treballar en la Sagrada Família?', 43, 'anys', 30, 55, 7),
 (156, 'Quants quilòmetres quadrats té aproximadament França metropolitana?', 551695, 'km²', 450000, 650000, 1),
@@ -279,7 +281,7 @@ VALUES
 (266, 'Quants satèl·lits naturals té Saturn aproximadament segons els descobriments confirmats actuals?', 274, 'satèl·lits', 150, 350, 3),
 (267, 'Quants minuts triga aproximadament la Lluna a completar una òrbita al voltant de la Terra?', 39312, 'minuts', 35000, 45000, 3),
 (268, 'Quina és la temperatura aproximada del zero absolut en graus Celsius?', -273, '°C', -300, -250, 3),
-(269, 'Quants litres d''oxigen consumeix aproximadament una persona adulta en repòs per minut?', 0.25, 'litres', 0.1, 0.5, 3),
+(269, 'Quants mil·litres d''oxigen consumeix aproximadament una persona adulta en repòs per minut?', 250, 'mil·litres', 100, 500, 3),
 (270, 'Quantes dents permanents té normalment un adult incloent els queixals del seny?', 32, 'dents', 28, 36, 3),
 (271, 'Quantes dents de llet té normalment un infant?', 20, 'dents', 15, 25, 3),
 (272, 'Quants lòbuls té normalment el pulmó dret humà?', 3, 'lòbuls', 2, 5, 3),
@@ -294,7 +296,7 @@ VALUES
 (281, 'Quants ossos té aproximadament una mà humana?', 27, 'ossos', 20, 32, 3),
 (282, 'Quants cromosomes té una cèl·lula reproductora humana normal?', 23, 'cromosomes', 15, 30, 3),
 (283, 'Quants parells de costelles té normalment una persona?', 12, 'parells', 10, 14, 3),
-(284, 'Quants litres de líquid cefalorraquidi té aproximadament un adult?', 0.15, 'litres', 0.05, 0.3, 3),
+(284, 'Quants mil·litres de líquid cefalorraquidi té aproximadament un adult?', 150, 'mil·litres', 50, 300, 3),
 (285, 'Quants mil·lisegons hi ha en un segon?', 1000, 'mil·lisegons', 500, 1500, 3),
 (286, 'Quants metres per segon recorre aproximadament la Terra en la seva òrbita al voltant del Sol?', 29780, 'm/s', 20000, 40000, 3),
 (287, 'Quants dies triga aproximadament Mart a completar una òrbita al voltant del Sol?', 687, 'dies', 500, 800, 3),
@@ -328,7 +330,7 @@ VALUES
 (314, 'Quants quilograms pot pesar aproximadament un elefant africà mascle adult?', 6000, 'kg', 4000, 8000, 4),
 (315, 'Quants metres pot arribar a saltar horitzontalment un cangur vermell?', 9, 'metres', 5, 12, 4),
 (316, 'Quants quilòmetres per hora pot nedar aproximadament un dofí comú?', 60, 'km/h', 40, 80, 4),
-(317, 'Quants metres pot arribar a mesurar aproximadament una girafa adulta?', 5.5, 'metres', 4, 7, 4),
+(317, 'Quants metres pot arribar a mesurar aproximadament una girafa adulta?', 6, 'metres', 4, 7, 4),
 (318, 'Quants dies dura aproximadament la incubació d''un ou de pingüí emperador?', 65, 'dies', 50, 80, 4),
 (319, 'Quants anys pot viure aproximadament un cocodril del Nil?', 70, 'anys', 40, 100, 4),
 (320, 'Quants quilograms pot pesar aproximadament un ós panda adult?', 100, 'kg', 60, 140, 4),
@@ -336,7 +338,7 @@ VALUES
 (322, 'Quants ous pot pondre aproximadament una tortuga marina en una posta?', 100, 'ous', 50, 150, 4),
 (323, 'Quants dies dura aproximadament la metamorfosi d''una papallona monarca des de l''ou fins a l''adult?', 30, 'dies', 20, 45, 4),
 (324, 'Quants quilòmetres pot recórrer aproximadament una balena geperuda durant la migració anual?', 16000, 'km', 10000, 20000, 4),
-(325, 'Quants metres pot arribar a mesurar l''envergadura d''un albatros viatger?', 3.5, 'metres', 2.5, 4, 4),
+(325, 'Quants metres pot arribar a mesurar l''envergadura d''un albatros viatger?', 4, 'metres', 2, 4, 4),
 (326, 'Quants anys pot viure aproximadament una àguila reial en llibertat?', 30, 'anys', 15, 45, 4),
 (327, 'Quants quilograms pot pesar aproximadament un estruç adult?', 120, 'kg', 80, 160, 4),
 (328, 'Quants metres pot arribar a mesurar un tauró balena?', 12, 'metres', 8, 18, 4),
@@ -436,7 +438,7 @@ VALUES
 (420, 'Quants jugadors té un equip d''hoquei sobre herba al camp?', 11, 'jugadors', 9, 13, 6),
 (421, 'Quants metres té una piscina curta de competició?', 25, 'metres', 20, 30, 6),
 (422, 'Quants metres té una prova de natació de papallona olímpica?', 100, 'metres', 50, 200, 6),
-(423, 'Quants quilòmetres té aproximadament una cursa de mitja marató?', 21.097, 'km', 20, 22, 6),
+(423, 'Quants quilòmetres té aproximadament una cursa de mitja marató?', 21, 'km', 20, 22, 6),
 (424, 'Quants quilòmetres té aproximadament una cursa de 10K?', 10, 'km', 9, 11, 6),
 (425, 'Quants assalts té normalment un combat de boxa olímpica masculina?', 3, 'assalts', 2, 5, 6),
 (426, 'Quants minuts dura un assalt de boxa professional?', 3, 'minuts', 2, 4, 6),
@@ -454,11 +456,11 @@ VALUES
 (438, 'Quants sets cal guanyar normalment en un partit de voleibol?', 3, 'sets', 2, 5, 6),
 (439, 'Quants punts cal aconseguir normalment per guanyar un set de voleibol?', 25, 'punts', 20, 30, 6),
 (440, 'Quants metres té una prova olímpica de marxa atlètica masculina actual?', 20000, 'metres', 15000, 25000, 6),
-(441, 'Quants quilograms pesa aproximadament una pilota de bitlles estàndard de deu bitlles en el seu pes màxim?', 7.26, 'kg', 5, 8, 6),
+(441, 'Quants quilograms pesa aproximadament una pilota de bitlles estàndard de deu bitlles en el seu pes màxim?', 7, 'kg', 5, 8, 6),
 (442, 'Quants pins hi ha al començament d''una partida de bitlles?', 10, 'pins', 8, 12, 6),
 (443, 'Quants forats té normalment un camp de pitch and putt estàndard?', 18, 'forats', 9, 27, 6),
 (444, 'Quants punts val un ace en tennis?', 1, 'punt', 0, 2, 6),
-(445, 'Quants metres fa aproximadament una pista de bàdminton de dobles de llarg?', 13.4, 'metres', 12, 15, 6),
+(445, 'Quants metres fa aproximadament una pista de bàdminton de dobles de llarg?', 13, 'metres', 12, 15, 6),
 (446, 'Quants jugadors té un equip de polo aquàtic a l''aigua?', 7, 'jugadors', 5, 9, 6),
 (447, 'Quants minuts dura un partit de waterpolo reglamentari?', 32, 'minuts', 25, 40, 6),
 (448, 'Quants quilòmetres té aproximadament una etapa del Giro d''Itàlia?', 170, 'km', 100, 250, 6),
@@ -479,7 +481,7 @@ VALUES
 (462, 'Quants metres d''alçada té aproximadament l''estàtua de la Llibertat sense el pedestal?', 46, 'metres', 35, 55, 7),
 (463, 'Quants metres d''alçada té aproximadament el Crist Redemptor de Rio de Janeiro?', 30, 'metres', 20, 40, 7),
 (464, 'Quants metres d''alçada té aproximadament la Gran Esfinx de Gizeh?', 20, 'metres', 10, 30, 7),
-(465, 'Quants metres d''alçada té aproximadament el David de Miquel Àngel?', 5.17, 'metres', 4, 6, 7),
+(465, 'Quants metres d''alçada té aproximadament el David de Miquel Àngel?', 5, 'metres', 4, 6, 7),
 (466, 'Quants metres d''alçada té aproximadament el Moai més gran transportat a l''illa de Pasqua?', 10, 'metres', 7, 13, 7),
 (467, 'En quin any va pintar Leonardo da Vinci La darrera cena?', 1498, 'any', 1450, 1520, 7),
 (468, 'En quin any va començar Michelangelo a pintar el sostre de la Capella Sixtina?', 1508, 'any', 1500, 1520, 7),
@@ -501,7 +503,7 @@ VALUES
 (485, 'En quin any es va inaugurar el Palau de la Música Catalana?', 1908, 'any', 1890, 1920, 7),
 (486, 'En quin any es va inaugurar el Park Güell com a parc públic?', 1926, 'any', 1910, 1940, 7),
 (487, 'Quants metres de llargada té aproximadament el quadre Guernica de Picasso?', 776, 'cm', 600, 900, 7),
-(488, 'Quants centímetres d''alçada té aproximadament el quadre La nit estelada?', 73.7, 'cm', 60, 85, 7),
+(488, 'Quants centímetres d''alçada té aproximadament el quadre La nit estelada?', 74, 'cm', 60, 85, 7),
 (489, 'Quants centímetres d''alçada té aproximadament La Gioconda?', 77, 'cm', 60, 90, 7),
 (490, 'Quants centímetres d''amplada té aproximadament el quadre El naixement de Venus de Botticelli?', 278, 'cm', 220, 320, 7),
 (491, 'En quin any va pintar Johannes Vermeer La noia de la perla aproximadament?', 1665, 'any', 1600, 1700, 7),

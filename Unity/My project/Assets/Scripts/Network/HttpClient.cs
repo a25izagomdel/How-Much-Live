@@ -31,25 +31,40 @@ namespace HowMuch.Network
 
         public Task<string> GetAsync(string url, CancellationToken ct = default)
         {
-            return EnviarAsync(UnityWebRequest.kHttpVerbGET, url, null, ct);
+            return EnviarAsync(UnityWebRequest.kHttpVerbGET, url, null, null, null, ct);
         }
 
         public Task<string> PostAsync(string url, string cosJson, CancellationToken ct = default)
         {
-            return EnviarAsync(UnityWebRequest.kHttpVerbPOST, url, cosJson, ct);
+            return EnviarAsync(UnityWebRequest.kHttpVerbPOST, url, cosJson, null, null, ct);
         }
 
         public Task<string> PatchAsync(string url, string cosJson, CancellationToken ct = default)
         {
-            return EnviarAsync("PATCH", url, cosJson, ct);
+            return EnviarAsync("PATCH", url, cosJson, null, null, ct);
+        }
+
+        /// <summary>Variant amb una capçalera extra (p. ex. `x-rejoin-token`).</summary>
+        public Task<string> PatchAsync(string url, string cosJson, string nomCapcalera, string valorCapcalera,
+            CancellationToken ct = default)
+        {
+            return EnviarAsync("PATCH", url, cosJson, nomCapcalera, valorCapcalera, ct);
         }
 
         public Task<string> DeleteAsync(string url, CancellationToken ct = default)
         {
-            return EnviarAsync(UnityWebRequest.kHttpVerbDELETE, url, null, ct);
+            return EnviarAsync(UnityWebRequest.kHttpVerbDELETE, url, null, null, null, ct);
         }
 
-        private async Task<string> EnviarAsync(string metode, string url, string cosJson, CancellationToken ct)
+        /// <summary>Variant amb una capçalera extra (p. ex. `x-rejoin-token`).</summary>
+        public Task<string> DeleteAsync(string url, string nomCapcalera, string valorCapcalera,
+            CancellationToken ct = default)
+        {
+            return EnviarAsync(UnityWebRequest.kHttpVerbDELETE, url, null, nomCapcalera, valorCapcalera, ct);
+        }
+
+        private async Task<string> EnviarAsync(string metode, string url, string cosJson,
+            string nomCapcalera, string valorCapcalera, CancellationToken ct)
         {
             if (string.IsNullOrWhiteSpace(url))
                 throw new ArgumentException("Cal indicar una URL", nameof(url));
@@ -61,6 +76,10 @@ namespace HowMuch.Network
                 peticio.downloadHandler = new DownloadHandlerBuffer();
                 peticio.timeout = _timeoutSegons;
                 peticio.SetRequestHeader("Accept", "application/json");
+
+                // Capçalera privada del contracte REST (x-rejoin-token). No es loga.
+                if (!string.IsNullOrWhiteSpace(nomCapcalera) && valorCapcalera != null)
+                    peticio.SetRequestHeader(nomCapcalera, valorCapcalera);
 
                 if (!string.IsNullOrEmpty(cosJson))
                 {

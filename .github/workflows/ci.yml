@@ -1,0 +1,200 @@
+name: CI
+
+# CI pur: compila, comprova sintaxi i executa les proves contra serveis
+# efímers. No té cap pas de deploy i no fa servir secrets de producció.
+# deploy.yml s'hi enganxa amb workflow_run quan aquest workflow acaba a main.
+
+on:
+  push:
+    branches:
+      - main
+      - develop
+  pull_request:
+    branches:
+      - main
+      - develop
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Build i comprovacions estàtiques
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Configura Node 24.12
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24.12'
+          cache: npm
+          cache-dependency-path: |
+            frontend/package.json
+            game-service/package.json
+            service-manager/package.json
+
+      - name: node --check (serveis CommonJS i tests)
+        run: |
+          find game-service/src game-service/tests service-manager/src \
+            -type f -name '*.js' -print0 \
+            | xargs -0 -r -n 1 node --check
+
+      - name: Proves unitaries de dades (sense BD)
+        working-directory: game-service
+        run: |
+          npm install --no-audit --no-fund
+          npm run test:dades
+
+      - name: Build del frontend
+        working-directory: frontend
+        run: |
+          npm install --no-audit --no-fund
+          npm run build
+
+  integration:
+    name: Proves d'integració amb MySQL efímer
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    # MySQL només per al job: init.sql crea la BD HowMuch i node_user.
+    # MYSQL_ALLOW_EMPTY_PASSWORD és vàlid només en aquest contenidor efímer.
+    services:
+      mysql:
+        image: mysql:8
+        env:
+          MYSQL_ALLOW_EMPTY_PASSWORD: 'yes'
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=10
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Configura Node 24.12
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24.12'
+          cache: npm
+          cache-dependency-path: |
+            game-service/package.json
+            service-manager/package.json
+
+      # Els lockfiles no estan versionats: npm install, no npm ci.
+      - name: Instal·la dependències dels serveis
+        run: |
+          npm --prefix game-service install --no-audit --no-fund
+          npm --prefix service-manager install --no-audit --no-fund
+
+      - name: Carrega database/init.sql a MySQL
+        run: |
+          for intent in $(seq 1 30); do
+            if docker run --rm --network host mysql:8 \
+                mysqladmin ping -h 127.0.0.1 -P 3306 --silent >/dev/null 2>&1; then
+              break
+            fi
+            if [ "$intent" -eq 30 ]; then
+              echo "ERROR: MySQL no respon a 127.0.0.1:3306" >&2
+              exit 1
+            fi
+            sleep 2
+          done
+          docker run --rm --network host \
+            -v "$GITHUB_WORKSPACE/database/init.sql:/init.sql:ro" \
+            mysql:8 sh -c 'mysql -h 127.0.0.1 -P 3306 -u root < /init.sql'
+
+      - name: Arrenca service-manager
+        env:
+          PORT: '4000'
+          # El test exigeix l'estat "online" de game; 15 s per defecte és
+          # massa lent per a una CI curta.
+          HEALTH_INTERVAL_MS: '2000'
+          HEALTH_TIMEOUT_MS: '2000'
+        run: |
+          nohup npm --prefix service-manager start \
+            > "$RUNNER_TEMP/service-manager.log" 2>&1 &
+
+      - name: Arrenca game-service
+        env:
+          DB_HOST: 127.0.0.1
+          DB_PORT: '3306'
+          DB_NAME: HowMuch
+          DB_USER: node_user
+          DB_PASSWORD: node_pass
+          PORT: '3000'
+          # Token de prova (no secret): el middleware d'admin el llegeix a cada
+          # petició i les proves REST de dades l'han d'enviar com a capçalera.
+          ADMIN_TOKEN: dev-admin-token
+          SERVICE_MANAGER_URL: http://127.0.0.1:4000
+          SERVICE_NAME: game
+          SERVICE_URL: http://127.0.0.1:3000
+        run: |
+          nohup npm --prefix game-service start \
+            > "$RUNNER_TEMP/game-service.log" 2>&1 &
+
+      - name: Espera els endpoints /health
+        run: |
+          for url in http://127.0.0.1:4000/health http://127.0.0.1:3000/api/health; do
+            ok=0
+            for intent in $(seq 1 30); do
+              if curl --noproxy '*' -fsS --max-time 5 "$url" >/dev/null 2>&1; then
+                ok=1
+                break
+              fi
+              sleep 2
+            done
+            if [ "$ok" -ne 1 ]; then
+              echo "ERROR: $url no respon després de 60 s" >&2
+              exit 1
+            fi
+            echo "OK: $url"
+          done
+
+          # El registre de "game" és asíncron i el gestor el marca "online"
+          # només després d'una comprovació de salut pròpia.
+          for intent in $(seq 1 30); do
+            estat=$(curl --noproxy '*' -fsS --max-time 5 \
+              http://127.0.0.1:4000/services/game 2>/dev/null || true)
+            if printf '%s' "$estat" | grep -q '"status"[[:space:]]*:[[:space:]]*"online"'; then
+              echo 'OK: servei game registrat online'
+              break
+            fi
+            if [ "$intent" -eq 30 ]; then
+              echo 'ERROR: game no ha passat a online al gestor' >&2
+              exit 1
+            fi
+            sleep 2
+          done
+
+      - name: Proves d'integració
+        env:
+          API_BASE_TEST: http://127.0.0.1:3000
+          WS_URL_TEST: ws://127.0.0.1:3000/ws
+          MANAGER_VIA_NGINX: http://127.0.0.1:4000
+        run: npm --prefix game-service test
+
+      - name: Proves REST de dades (DADES_INTEGRATION)
+        # Les 3 proves REST de RAD-2/3/5 també han de passar abans del deploy.
+        env:
+          DADES_INTEGRATION: '1'
+          API_BASE_TEST: http://127.0.0.1:3000
+          # Token de prova, el mateix valor no secret que rep game-service.
+          ADMIN_TOKEN: dev-admin-token
+        run: npm --prefix game-service run test:dades
+
+      # Aquest job no aixeca el contenidor frontend/Nginx: només MySQL efímer,
+      # service-manager i game-service en directe. Per això no es pot comprovar
+      # aquí el proxy /api ni /manager; els comprova scripts/health-check.sh al
+      # servidor, després de `docker-compose up -d --build` al workflow de deploy.

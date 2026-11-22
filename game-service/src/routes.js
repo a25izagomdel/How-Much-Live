@@ -11,10 +11,17 @@ const partidaRoutes = require("./routes/partida.routes.js");
 const rondaRoutes = require("./routes/ronda.routes.js");
 const participantRoutes = require("./routes/participant.routes.js");
 const respostaRoutes = require("./routes/resposta.routes.js");
+const imageRoutes = require("./routes/image.routes.js");
 const PartidaService = require("./services/partida.service.js");
 const RondaRepository = require("./repositories/ronda.repository.js");
+
+const categoryRoutes = require("./routes/category.routes.js");
+const preguntaRoutes = require("./routes/pregunta.routes.js");
+
 const { consulta } = require("./utils/pool.js");
 const { enviarError } = require("./utils/http-error.js");
+const AppError = require("./utils/app-error.js");
+const { adminConfigured } = require("./middleware/admin.js");
 const { CrearPartidaDTO, PartidaResponseDTO } = require("./dtos/partida.dto.js");
 const { RondaResponseDTO } = require("./dtos/ronda.dto.js");
 
@@ -46,8 +53,14 @@ function crearSala(rooms) {
     hostName: null,
     id_partida: null,
     timer: null,
+    timerVot: null,
+    deadlineVot: null,
+    duradaVot: null,
+    deadlineResultats: null,
+    duradaResultats: null,
     timerBuidor: null,
     rondaTancada: false,
+    tancantRonda: false,
     ultimsResultats: null,
     classificacioFinal: null,
   };
@@ -107,6 +120,10 @@ async function crearPartida(body = {}, sala) {
     minimo: p.minimo,
     maximo: p.maximo,
     resposta_correcta: p.resposta_correcta,
+    nom_categoria: p.nom_categoria ?? null,
+    imagen_url: p.imagen_url ?? null,
+    imagen_keyword: p.imagen_keyword ?? null,
+    imagen_alt: p.imagen_alt ?? null,
   }));
 
   const resposta = PartidaResponseDTO(partida);
@@ -121,14 +138,40 @@ function createRouter(rooms) {
   router.use("/rondes", rondaRoutes);
   router.use("/participants", participantRoutes);
   router.use("/respostes", respostaRoutes);
+  router.use("/images", imageRoutes);
 
   router.get("/health", (req, res) => {
-    res.json({ ok: true, rooms: rooms.size });
+    res.json({
+      ok: true,
+      rooms: rooms.size,
+      // False només en producció sense ADMIN_TOKEN: les rutes d'admin
+      // estan llavors tancades i el desplegament ha de fallar visiblement.
+      adminConfigured: adminConfigured()
+    });
   });
+
+  // Comprovació de BD a banda: /health continua sent barat i no toca MySQL.
+  router.get("/health/db", async (req, res) => {
+    try {
+      await consulta("SELECT 1 AS ok");
+      return res.json({ ok: true });
+    } catch (error) {
+      console.error("[API] error en la comprovació de BD:", error.code ?? error.name);
+      return enviarError(res, new AppError(503, "La base de dades no està disponible"));
+    }
+  });
+
+  // Es manté /preguntas (guionet baix) per compatibilitat i s'afegeix l'àlies
+  // /preguntes, que és el que fa servir la documentació. La ruta estàtica
+  // /preguntes es registra abans per no revelar respostes correctes.
+  router.use("/preguntas", preguntaRoutes);
+  router.use("/categories", categoryRoutes);
 
   router.get("/preguntes", (req, res) => {
     res.json(preguntas.map(({ answer, ...info }) => info)); // mostra les preguntes SENSE la resposta
   });
+
+  router.use("/preguntes", preguntaRoutes);
 
   router.get("/categoria", async (req, res) => {
     try {
@@ -182,7 +225,7 @@ function createRouter(rooms) {
         return res.status(400).json({ errors: error.issues });
       }
 
-      console.error(error);
+      console.error("[API] error en crear sala:", error.status ?? error.code ?? error.name);
       return enviarError(res, error);
     }
   });

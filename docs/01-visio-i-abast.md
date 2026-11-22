@@ -33,7 +33,7 @@ les dues aplicacions.
 | 11 | Representació gràfica comparativa de les respostes | Sí |
 | 12 | Classificació acumulada per ronda i final | Sí |
 | 13 | Nova partida des dels resultats | Sí |
-| 14 | Reconeixió després de perdre la connexió (token) | Parcial: el servidor accepta `id_participant`, però la reversió va retirar el token i el client no restaura la sessió |
+| 14 | Reconeixió després de perdre la connexió (token) | ✅ Token privat obligatori amb `id_participant`, snapshot al `joined` i restauració de sessió als dos clients |
 | 15 | Desplegament amb Docker Compose + Nginx | Sí |
 | 16 | Gestor de microserveis amb password, start/stop, logs i alertes | Sí |
 
@@ -54,7 +54,9 @@ mode espectador.
   demanades, la creació falla amb HTTP 400.
 - **Inici i final de ronda.** L'amfitrió obre la ronda (`START_ROUND`). La ronda es tanca:
   1) automàticament quan tots els jugadors **connectats** han respost; 2) quan l'amfitrió envia
-     `CLOSE_ROUND` (pendent d'implementar); 3) en esgotar-se el temps límit (ampliació escollida).
+     `CLOSE_ROUND` (només host i ronda activa); 3) en esgotar-se el temps límit de votació
+     (`VOTE_TIMEOUT_MS`, 60 s per defecte; ampliació escollida). Les tres vies passen per la mateixa
+     transacció de tancament i el timer viu en memòria al servidor.
 - **Revelació.** Les respostes no surten del servidor fins que la ronda passa a `tancada`. En
   aquell moment s'envia un únic `ROUND_RESULTS` a tots els jugadors de la sala.
 - **Qui no respon.** Queda sense punts en aquella ronda, però conserva els acumulats i pot
@@ -67,15 +69,22 @@ mode espectador.
 
 ## 4. Ampliació escollida
 
-**Mode contrarellotge** (temps límit per ronda controlat pel servidor).
+**Mode contrarellotge** (temps límit per ronda controlat pel servidor). **Implementat el 18/11**:
+`programarTancamentVot()` a `game-service/src/websockets.js` programa el tancament amb
+`VOTE_TIMEOUT_MS` (60 000 ms per defecte, configurable amb variable d'entorn). Quan la sala queda
+buida s'atura el `setTimeout`, però el termini absolut (`deadlineVot`) segueix avançant: en
+reconnectar es reprèn només el temps restant (si ja ha vencut, la ronda es tanca de seguida). En
+obrir ronda s'inicia un termini nou; si la BD falla en tancar, es reprograma. El temps límit
+**no és una columna de BD**: no hi ha `RONDA.temps_limit` ni
+`RESPUESTA.created_at`, la rapidesa no puntua i el timer és en memòria (es perd si el procés es
+reinicia). Els resultats segueixen avançant sols al cap de 8 s (`TEMPS_RESULTATS`).
 
 Motius:
 
 - És l'ampliació que més valor aporta al joc, perquè elimina el bloqueig quan algú no respon.
-- Reutilitza el temporitzador que ja existeix per als resultats (`TEMPS_RESULTATS`).
-- Requereix poques dades noves: `RONDA.temps_limit` i, si es vol puntuar la rapidesa,
-  `RESPUESTA.created_at`. El temps límit es desa perquè sobreviu a la ronda i una transacció
-  l'ha de poder llegir; el moment de la resposta només cal si intervé en la puntuació.
+- Conviu amb el temporitzador de resultats (`TEMPS_RESULTATS`) i amb el tancament manual
+  `CLOSE_ROUND`.
+- No cal cap columna nova: el flux de tancament ja és transaccional a `RondaService.tancar()`.
 
 **Reconnexió** també figura a l'enunciat com a ampliació i es va considerar imprescindible perquè
 un F5 no expulsés ningú de la partida. Està **implementada des del 17/11**: el participant rep un

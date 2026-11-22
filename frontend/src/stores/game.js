@@ -52,6 +52,34 @@ export const useGameStore = defineStore('game', () => {
     total: 0
   })
 
+  // Counters del servidor: deadline absolut + hora del servidor al moment
+  // d'emitir-lo. `rebutLocal` fa servir un rellotge monòton per mesurar el
+  // temps transcorregut sense dependre del rellotge del navegador.
+  const temporitzadorVot = ref(null)
+  const temporitzadorResultats = ref(null)
+
+  const aplicarTemporitzador = (desti, payload, clauDeadline, clauDurada) => {
+    const deadline = payload?.[clauDeadline]
+    const durada = payload?.[clauDurada]
+    const araServidor = payload?.ara_servidor_ms
+
+    if (
+      !Number.isFinite(deadline) || deadline <= 0 ||
+      !Number.isFinite(durada) || durada <= 0 ||
+      !Number.isFinite(araServidor)
+    ) {
+      desti.value = null
+      return
+    }
+
+    desti.value = {
+      deadline,
+      durada,
+      araServidor,
+      rebutLocal: performance.now()
+    }
+  }
+
   const resultadosRonda = ref(null)
 
   const partidaFinalizada = ref(false)
@@ -112,10 +140,14 @@ export const useGameStore = defineStore('game', () => {
 
 const salirSala = async () => {
   const idParticipant = partida.value.id_participant
-  if (idParticipant) {
+  const token = partida.value.rejoin_token
+  // DELETE exigeix el token privat de la sessió. Si no el tenim, una petició
+  // sense la capçalera només donaria un error; netegem l'estat igualment.
+  if (idParticipant && token) {
     try {
       const response = await fetch(`${API_BASE}/participants/${idParticipant}`, {
-        method: 'DELETE'
+        method: 'DELETE',
+        headers: { 'x-rejoin-token': token }
       })
       if (!response.ok) {
         console.error('Error HTTP al eliminar participant:', response.status)
@@ -141,6 +173,8 @@ const salirSala = async () => {
       answered: 0,
       total: 0
     }
+    temporitzadorVot.value = null
+    temporitzadorResultats.value = null
     partidaFinalizada.value = false
     clasificacionFinal.value = []
   }
@@ -208,6 +242,8 @@ const salirSala = async () => {
     preguntaActual.value = null
     jugadores.value = []
     progresoRespuestas.value = { answered: 0, total: 0 }
+    temporitzadorVot.value = null
+    temporitzadorResultats.value = null
 
     socket = new WebSocket(WS_URL)
     socket.onopen = () => {
@@ -244,6 +280,13 @@ const salirSala = async () => {
         // Snapshot per reprendre la pantalla correcta després d'un F5.
         preguntaActual.value = payload.pregunta ?? null
         resultadosRonda.value = payload.resultats ?? null
+        aplicarTemporitzador(temporitzadorVot, payload, 'deadline_vot', 'durada_vot_ms')
+        aplicarTemporitzador(
+          temporitzadorResultats,
+          payload,
+          'deadline_resultats',
+          'durada_resultats_ms'
+        )
 
         const final = Array.isArray(payload.classificacioFinal)
           ? payload.classificacioFinal
@@ -267,6 +310,9 @@ const salirSala = async () => {
           partida.value.role = jo.role
           partida.value.punts = jo.punts ?? partida.value.punts
           partida.value.listo = jo.listo ?? partida.value.listo
+          // Manté coherent el bloqueig de resposta després d'un F5 o d'una
+          // reconnexió: el servidor ja envia aquest estat a `ROOM_STATE`.
+          partida.value.jaHaRespost = jo.haRespost ?? partida.value.jaHaRespost
         }
       } 
       else if (msg.type === 'ROUND_STARTED') {
@@ -284,17 +330,43 @@ const salirSala = async () => {
           answered: 0,
           total: 0
         }
+        aplicarTemporitzador(
+          temporitzadorVot,
+          msg.payload,
+          'deadline_vot',
+          'durada_vot_ms'
+        )
+        temporitzadorResultats.value = null
       }else if (msg.type === 'ANSWER_RECEIVED') {
         partida.value.jaHaRespost = true
       }else if (msg.type === 'VOTE_PROGRESS') {
         progresoRespuestas.value = msg.payload
+        aplicarTemporitzador(
+          temporitzadorVot,
+          msg.payload,
+          'deadline_vot',
+          'durada_vot_ms'
+        )
       }else if (msg.type === 'ROUND_RESULTS') {
         resultadosRonda.value = msg.payload
         partida.value.jaHaRespost = false
+        temporitzadorVot.value = null
+        aplicarTemporitzador(
+          temporitzadorResultats,
+          msg.payload,
+          'deadline_resultats',
+          'durada_resultats_ms'
+        )
       }else if(msg.type === 'GAME_FINISH'){
         partida.value.estat = 'acabada'
+        // Ja no cal la pregunta ni el resultat de l'última ronda: la pantalla
+        // final mostra el gràfic de punts acumulats.
+        preguntaActual.value = null
+        resultadosRonda.value = null
         partidaFinalizada.value = true
         clasificacionFinal.value = msg.payload.classificacio
+        temporitzadorVot.value = null
+        temporitzadorResultats.value = null
       }else if (msg.type === 'NEW_GAME') {
         const nuevoCodigo = msg.payload.codi_partida
         const nombreActual = partida.value.nom
@@ -358,6 +430,15 @@ const iniciarPartida = () => {
     socket.send(JSON.stringify({
         type: 'START_ROUND'
     }));
+}
+// Tanca la ronda oberta sense esperar que tothom hagi respost. Només
+// l'amfitrió pot fer-ho; el servidor respon NOT_HOST si no ho és.
+const cerrarRonda = () => {
+  if (!socket || socket.readyState !== WebSocket.OPEN) return
+
+  socket.send(JSON.stringify({
+    type: 'CLOSE_ROUND'
+  }))
 }
 const notificarNuevaPartida = (codi_partida) => {
   if (!socket || socket.readyState !== WebSocket.OPEN) {
@@ -424,6 +505,8 @@ const restaurarSession = async () => {
     respuestaJugador, 
     resultadosRonda,
     progresoRespuestas,
+    temporitzadorVot,
+    temporitzadorResultats,
     partidaFinalizada,
     clasificacionFinal,
     rutaActual,
@@ -432,6 +515,7 @@ const restaurarSession = async () => {
     unirseSala,
     cambiarListo, 
     iniciarPartida,
+    cerrarRonda,
     guardarRespuesta,
     enviarRespuesta,
     notificarNuevaPartida,

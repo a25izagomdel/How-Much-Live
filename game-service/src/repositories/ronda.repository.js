@@ -18,6 +18,17 @@ class RondaRepository {
         return rows[0] || null;
     }
 
+    // Bloqueja la fila de la ronda dins d'una transacció. És el primer
+    // bloqueig de la seqüència RONDA → PARTIDA → RESPUESTA.
+    async findByIdAmbBloqueig(id, conn = null) {
+        const rows = await consulta(
+            "SELECT * FROM RONDA WHERE id_ronda = ? FOR UPDATE",
+            [id],
+            conn
+        );
+        return rows[0] || null;
+    }
+
     async findByPartida(codi_partida, conn = null) {
         return consulta(
             "SELECT * FROM RONDA WHERE codi_partida = ? ORDER BY nombre_ronda",
@@ -57,18 +68,63 @@ class RondaRepository {
         return rows.map((row) => row.id_pregunta);
     }
 
-    // Retorna les rondes de la partida juntament amb la seva pregunta.
+    // Retorna les rondes de la partida juntament amb la seva pregunta i camps d'imatge.
+    // Si la BD encara no ha aplicat la migració 2026-11-19_pregunta_imagen.sql,
+    // fa fallback automàtic per no trencar la partida.
     async findPreguntesByPartida(codi_partida, conn = null) {
-        return consulta(
-            `SELECT r.id_ronda, r.nombre_ronda, r.estat, p.id_pregunta,
-                    p.enunciat, p.unitat, p.minimo, p.maximo, p.resposta_correcta
-             FROM RONDA r
-             JOIN PREGUNTA p ON p.id_pregunta = r.id_pregunta
-             WHERE r.codi_partida = ?
-             ORDER BY r.nombre_ronda`,
-            [codi_partida],
-            conn
-        );
+        try {
+            return await consulta(
+                `SELECT r.id_ronda, r.nombre_ronda, r.estat, p.id_pregunta,
+                        p.enunciat, p.unitat, p.minimo, p.maximo, p.resposta_correcta,
+                        c.nom_categoria, p.imagen_url, p.imagen_keyword, p.imagen_alt
+                 FROM RONDA r
+                 JOIN PREGUNTA p ON p.id_pregunta = r.id_pregunta
+                 LEFT JOIN CATEGORIA c ON c.id_categoria = p.id_categoria
+                 WHERE r.codi_partida = ?
+                 ORDER BY r.nombre_ronda`,
+                [codi_partida],
+                conn
+            );
+        } catch (error) {
+            if (error.code !== 'ER_BAD_FIELD_ERROR') throw error;
+
+            console.warn(
+                "[DB] Falten les columnes imagen_url/imagen_keyword/imagen_alt a PREGUNTA. Aplica database/migrations/2026-11-19_pregunta_imagen.sql"
+            );
+
+            return consulta(
+                `SELECT r.id_ronda, r.nombre_ronda, r.estat, p.id_pregunta,
+                        p.enunciat, p.unitat, p.minimo, p.maximo, p.resposta_correcta,
+                        c.nom_categoria
+                 FROM RONDA r
+                 JOIN PREGUNTA p ON p.id_pregunta = r.id_pregunta
+                 LEFT JOIN CATEGORIA c ON c.id_categoria = p.id_categoria
+                 WHERE r.codi_partida = ?
+                 ORDER BY r.nombre_ronda`,
+                [codi_partida],
+                conn
+            );
+        }
+    }
+
+    // Guarda la URL, la paraula clau i l'alt obtinguts d'Unsplash per reutilitzar-los.
+    async actualitzarImatgePregunta(id_pregunta, { imagen_url, imagen_keyword = null, imagen_alt = null }, conn = null) {
+        try {
+            await consulta(
+                `UPDATE PREGUNTA
+                 SET imagen_url = COALESCE(imagen_url, ?),
+                     imagen_keyword = COALESCE(imagen_keyword, ?),
+                     imagen_alt = COALESCE(imagen_alt, ?)
+                 WHERE id_pregunta = ?`,
+                [imagen_url, imagen_keyword, imagen_alt, id_pregunta],
+                conn
+            );
+        } catch (error) {
+            if (error.code === 'ER_BAD_FIELD_ERROR') {
+                return;
+            }
+            throw error;
+        }
     }
 
     async create(data, conn = null) {

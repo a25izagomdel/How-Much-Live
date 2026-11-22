@@ -1,4 +1,6 @@
 // config/database.js
+const path = require('path');
+require('dotenv').config({ path: path.resolve(__dirname, '../../../.env') });
 // Configuració adaptada per a MySQL en Docker (T0)
 const dbConfig = {
     host: process.env.DB_HOST, // El teu ordinador (millor que 'localhost')

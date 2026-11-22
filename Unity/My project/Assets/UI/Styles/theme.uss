@@ -34,9 +34,12 @@
     --radius-pill: 25px;
     --radius-card: 12px;
 
-    --fs-title: 37px;   /* 2.3rem */
-    --fs-h2: 24px;      /* 1.5rem */
-    --fs-answer: 32px;  /* 2rem   */
+    /* Mides de toc pensades per a un terminal estret i alt. */
+    --touch-min: 48px;
+
+    --fs-title: 34px;   /* 2.3rem, reduït per a portrait */
+    --fs-h2: 21px;      /* 1.5rem, reduït per a portrait */
+    --fs-answer: 30px;  /* 2rem   */
     --fs-body: 15px;    /* .95rem */
     --fs-small: 13px;   /* .85rem */
     --fs-minmax: 14px;  /* .9rem  */
@@ -48,13 +51,16 @@
      */
 }
 
-/* Contenidor arrel de cada pantalla (el fill directe del UIDocument). */
+/* Contenidor arrel de cada pantalla: columna vertical alineada a dalt.
+ * El marge de zona segura l'aplica ScreenManager a l'arrel del UIDocument. */
 .screen {
     flex-grow: 1;
     height: 100%;
+    flex-direction: column;
     align-items: center;
-    justify-content: center;
-    padding: 20px;
+    justify-content: flex-start;
+    padding: 10px 16px 18px;
+    overflow: hidden;
 
     /* Equivalent a: radial-gradient(circle at 50% 25%, #18283a 0%, #0d1622 100%) */
     background-image: url("../Textures/bg-gradient.png");
@@ -62,16 +68,29 @@
     background-color: var(--c-bg-deep);
 }
 
+/* Contenidor intern que aprofita tot l'amplari sense columnes laterals. */
+.screen-content {
+    width: 100%;
+    align-items: center;
+}
+
+/* ScrollView de contingut: creix en vertical i no provoca scroll horitzontal. */
+.screen-scroll {
+    width: 100%;
+    flex-grow: 1;
+    min-height: 0;
+}
+
 /* Títol principal: Georgia, 2.3rem, letter-spacing 5px, majúscules. */
 .title {
     font-size: var(--fs-title);
     color: var(--c-cream);
     -unity-font-style: bold;
-    letter-spacing: 5px;
-    white-space: nowrap;
+    letter-spacing: 4px;
+    white-space: normal;
     -unity-text-align: middle-center;
     text-shadow: 0 4px 10px rgba(0, 0, 0, 0.4);
-    margin-bottom: 25px;
+    margin-bottom: 16px;
 }
 
 /* Etiquetes daurades dels formularis. */
@@ -80,7 +99,7 @@
     color: var(--c-gold);
     -unity-font-style: bold;
     letter-spacing: 1px;
-    margin-bottom: 8px;
+    margin-bottom: 6px;
 }
 
 .text-body {
@@ -106,15 +125,15 @@
     font-size: var(--fs-minmax);
     color: #ffb4a2;
     white-space: normal;
-    margin-bottom: 12px;
+    min-height: 18px;
+    margin-bottom: 8px;
 }
 
-/* Xip del codi de sala, a dalt a l'esquerra de totes les pantalles de joc. */
+/* Xip del codi de sala: dins del flux de la pantalla, sota la zona segura. */
 .room-code {
-    position: absolute;
-    top: 20px;
-    left: 20px;
-    padding: 6px 18px;
+    align-self: flex-start;
+    min-height: 34px;
+    padding: 6px 14px;
     background-color: var(--c-panel);
     color: var(--c-gold);
     border-width: 1.5px;
@@ -123,4 +142,5 @@
     font-size: var(--fs-body);
     -unity-font-style: bold;
     letter-spacing: 1.5px;
+    margin-bottom: 10px;
 }

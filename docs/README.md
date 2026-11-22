@@ -26,5 +26,6 @@ més l'auditoria de l'estat real i el pla de treball.
 
 El joc web (Vue + WebSocket + MySQL) funciona de cap a cap, amb reconnexió per token i traspàs
 d'amfitrió diferit; el client Unity està implementat (pendent de validar en Play) i Electron encara
-falta. També queden la capa Sequelize (RAD-2), la importació/exportació de fitxers (RAD-5) i les
-eines del gestor de microserveis (M9). Detall i prioritats a `00-auditoria-i-pla.md`.
+falta. En aquesta branca s'han afegit la capa Sequelize (RAD-2), la importació/exportació de
+fitxers (RAD-5) i la classificació SQL (RAD-3) a `game-service/`; continuen pendents Electron i
+les eines del gestor de microserveis (M9). Detall i prioritats a `00-auditoria-i-pla.md`.

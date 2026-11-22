@@ -44,8 +44,9 @@ class ParticipantRepository {
     }
 
     async create(data, conn = null) {
-        // El token es genera sempre al servidor, mai s'accepta des del client.
-        const rejoin_token = data.rejoin_token || randomUUID();
+        // El token es genera sempre al servidor: qualsevol rejoin_token que
+        // arribi a `data` s'ignora, encara que cap ruta el faci servir avui.
+        const rejoin_token = randomUUID();
 
         const result = await consulta(
             `INSERT INTO PARTICIPANTS (nom, codi_partida, rejoin_token)

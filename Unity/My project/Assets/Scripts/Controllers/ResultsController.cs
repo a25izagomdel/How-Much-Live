@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Threading.Tasks;
 using HowMuch.Managers;
@@ -23,6 +24,8 @@ namespace HowMuch.Controllers
         private Label _finishedTitle;
         private VisualElement _resultBlock;
         private Label _correctAnswer;
+        private ProgressBar _nextRoundProgress;
+        private IVisualElementScheduledItem _tempsScheduled;
         private VisualElement _resultsList;
         private VisualElement _leaderboard;
         private Button _btnNewGame;
@@ -38,6 +41,7 @@ namespace HowMuch.Controllers
             _finishedTitle = Root.Find<Label>("finished-title");
             _resultBlock = Root.Find<VisualElement>("result-block");
             _correctAnswer = Root.Find<Label>("correct-answer");
+            _nextRoundProgress = Root.Find<ProgressBar>("next-round-progress");
             _resultsList = Root.Find<VisualElement>("results-list");
             _leaderboard = Root.Find<VisualElement>("leaderboard");
             _btnNewGame = Root.Find<Button>("btn-new-game");
@@ -45,10 +49,18 @@ namespace HowMuch.Controllers
 
             if (_btnNewGame != null) _btnNewGame.clicked += OnNovaPartida;
             if (_btnLeave != null) _btnLeave.clicked += OnSortir;
+
+            // Cada navegació clona una arrel nova: el scheduler es crea sobre
+            // l'arrel actual per no deixar timers d'una pantalla ja descartada.
+            _tempsScheduled?.Pause();
+            _tempsScheduled = Root.schedule.Execute(ActualitzarTemps).Every(250);
         }
 
         protected override void OnUnbind()
         {
+            _tempsScheduled?.Pause();
+            _tempsScheduled = null;
+
             if (_btnNewGame != null) _btnNewGame.clicked -= OnNovaPartida;
             if (_btnLeave != null) _btnLeave.clicked -= OnSortir;
         }
@@ -70,10 +82,49 @@ namespace HowMuch.Controllers
                 RefrescarResultats(resultats.Results);
             }
 
+            ActualitzarTemps();
             RefrescarClassificacio();
 
             _btnNewGame.SetVisible(State.EsHost);
             _btnNewGame.SetEnabledSafe(State.EsHost && State.Connectat);
+        }
+
+        /// <summary>
+        /// Temps fins a la següent pregunta (8 s per defecte al servidor). Només
+        /// es mostra en resultats de ronda, no en acabar la partida, i el client
+        /// no fa res quan expira: espera el `ROUND_STARTED` del servidor.
+        /// </summary>
+        private void ActualitzarTemps()
+        {
+            if (_nextRoundProgress == null || !IsBound) return;
+
+            bool visible = !State.PartidaFinalitzada
+                && State.ResultatsRonda != null
+                && State.TeTemporitzadorResultats;
+
+            if (!visible)
+            {
+                AmagarTemps(_nextRoundProgress);
+                return;
+            }
+
+            double segonsRestants;
+            double progres = State.ObtenerProgresResultats(out segonsRestants);
+
+            _nextRoundProgress.SetVisible(true);
+            _nextRoundProgress.value = Mathf.Clamp01((float)progres) * 100f;
+            _nextRoundProgress.title = $"SEGÜENT PREGUNTA · {Math.Ceiling(segonsRestants):0} s";
+
+            bool danger = segonsRestants <= 5d;
+            _nextRoundProgress.EnableInClassList("time-progress--warning", segonsRestants <= 10d && !danger);
+            _nextRoundProgress.EnableInClassList("time-progress--danger", danger);
+        }
+
+        private static void AmagarTemps(ProgressBar barra)
+        {
+            barra.SetVisible(false);
+            barra.EnableInClassList("time-progress--warning", false);
+            barra.EnableInClassList("time-progress--danger", false);
         }
 
         private void RefrescarResultats(List<RoundResultRowDto> files)
