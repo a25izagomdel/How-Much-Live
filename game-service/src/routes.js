@@ -14,6 +14,10 @@ const respostaRoutes = require("./routes/resposta.routes.js");
 const imageRoutes = require("./routes/image.routes.js");
 const PartidaService = require("./services/partida.service.js");
 const RondaRepository = require("./repositories/ronda.repository.js");
+
+const categoryRoutes = require("./routes/category.routes.js");
+const preguntaRoutes = require("./routes/pregunta.routes.js");
+
 const { consulta } = require("./utils/pool.js");
 const { enviarError } = require("./utils/http-error.js");
 const { CrearPartidaDTO, PartidaResponseDTO } = require("./dtos/partida.dto.js");
@@ -138,9 +142,17 @@ function createRouter(rooms) {
     res.json({ ok: true, rooms: rooms.size });
   });
 
+  // Es manté /preguntas (guionet baix) per compatibilitat i s'afegeix l'àlies
+  // /preguntes, que és el que fa servir la documentació. La ruta estàtica
+  // /preguntes es registra abans per no revelar respostes correctes.
+  router.use("/preguntas", preguntaRoutes);
+  router.use("/categories", categoryRoutes);
+
   router.get("/preguntes", (req, res) => {
     res.json(preguntas.map(({ answer, ...info }) => info)); // mostra les preguntes SENSE la resposta
   });
+
+  router.use("/preguntes", preguntaRoutes);
 
   router.get("/categoria", async (req, res) => {
     try {

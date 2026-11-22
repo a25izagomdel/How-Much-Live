@@ -10,7 +10,7 @@
     {
       "action": "shell",
       "resource": "git commit *",
-      "effect": "allow"
+      "effect": "deny"
     },
     {
       "action": "shell",

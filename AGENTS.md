@@ -66,7 +66,8 @@ cd service-manager && npm start   # PORT defaults to 4000
 
 # Integration tests (need MySQL + the running stack)
 cd game-service
-npm test    # 33 tests; defaults to API_BASE_TEST=http://localhost:8080
+npm test          # 38 integration tests; defaults to API_BASE_TEST=http://localhost:8080
+npm run test:dades # 9 data-layer unit tests (no DB); DADES_INTEGRATION=1 adds REST cases
 # If :8080 is not serving, use the Vite proxy:
 API_BASE_TEST=http://localhost:5173 WS_URL_TEST=ws://localhost:5173/ws \
 MANAGER_VIA_NGINX=http://localhost:5173/manager npm test
@@ -154,7 +155,8 @@ docker exec -i xampp_container2 /opt/lampp/bin/mysql -u root < database/init.sql
   `resposta_correcta`; 3/2/1 points for 1st/2nd/3rd; exact answer +2; ties share position and points.
 - `/api/preguntes` serves static `game-service/src/data/questions.json` (answer stripped), but
   actual rounds select random rows from the MySQL `PREGUNTA` table. To change playable questions,
-  update `database/init.sql` (or the RAD-5 importer once it exists), not that JSON.
+  update `database/init.sql` or import a JSON/CSV file with `POST /api/preguntas/importar` /
+  `importar-csv` (RAD-5), not that JSON.
 - WebSocket protocol: client sends `JOIN_ROOM` (with `id_participant` + `token` when rejoining),
   `ready`/`READY`, `START_ROUND`, `SUBMIT_ANSWER`, `NEW_GAME`; server sends `joined`, `ROOM_STATE`
   (with `answered`), `ROUND_STARTED`, `ANSWER_RECEIVED`, `VOTE_PROGRESS`, `ROUND_RESULTS`,
@@ -189,10 +191,10 @@ Do not claim any of the ❌ rows exists. Source of truth: `docs/00-auditoria-i-p
 | M9 — Microservices | 🟡 Only one business service (`game-service`) |
 | M9 — Manager tool (password, start/stop, logs, alerts) | ❌ Registry + health only |
 | RAD-1 — ER + `schema.sql` + `dades-inicials.sql` + `CHECK` | 🟡 Schema exists as `init.sql`; no `CHECK`, non-canonical filenames |
-| RAD-2 — Sequelize models/CRUD/validations/association | ❌ Zero Sequelize code |
-| RAD-3 — `mysql2` game + SQL ranking | 🟡 Pool and unique answer exist; ranking computed in memory, no `JOIN`/`SUM`/`GROUP BY` endpoint |
+| RAD-2 — Sequelize models/CRUD/validations/association | 🟡 Models/CRUD/DTOs/1-N association on `server-datos`, no `sync()`; transactional category delete. REST validated on local stack |
+| RAD-3 — `mysql2` game + SQL ranking | 🟡 Live ranking in memory; `GET /api/partidas/:id/classificacio` uses `JOIN`/`SUM`/`GROUP BY` |
 | RAD-4 — Three transactional operations | ✅ `FOR UPDATE` on join, answer and round close; lock order `RONDA → PARTIDA → RESPUESTA` |
-| RAD-5 — `fs.promises` JSON import + `validarPregunta()` + CSV export | ❌ Absent |
+| RAD-5 — `fs.promises` JSON/CSV import + `validarPregunta()` + JSON/CSV export | 🟡 Implemented on `server-datos` with transaction, duplicate detection and per-row errors; REST validated on local stack |
 | RAD-6 — Data layer separated, typed errors | ✅ With dead leftovers (`utils/db.js`, `utils/errors.js`, `diagnostic.js`) |
 | Docker Compose + Nginx + deploy | 🟡 CI runs 38 tests with a gate on deploy; production URL and Unity Play still need manual verification |
 | Kick-off docs (vision, UX, architecture, data, backlog) | ✅ Now in `docs/` |
@@ -230,8 +232,9 @@ Do not claim any of the ❌ rows exists. Source of truth: `docs/00-auditoria-i-p
   HTTP statuses. Controllers are static classes.
 - **Never log full WebSocket messages.** `JOIN_ROOM` carries `id_participant` and the private
   `token`; log only `type`, `codi_partida`, and `id_participant` (see `websockets.js`).
-- Tests: `game-service/tests/microservices.test.js` (33 integration tests, `npm test`) is the only
-  suite; there is no linter, formatter, or typecheck config. Verify frontend changes with
+- Tests: `game-service/tests/microservices.test.js` (38 integration tests, `npm test`) and
+  `game-service/tests/dades.test.js` (9 data-layer unit tests, `npm run test:dades`; REST cases
+  gated by `DADES_INTEGRATION=1`). There is no linter, formatter, or typecheck config. Verify frontend changes with
   `npm run build`, service modules with `node --check <file>` or
   `node -e "require('./src/routes.js')"`. Full game verification needs MySQL, both services, and
   two browser tabs (host/player). Unity and Electron cannot be built or tested here.

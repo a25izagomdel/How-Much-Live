@@ -6,6 +6,7 @@ const express = require("express");
 const http = require("http");
 const { createRouter } = require("./routes");
 const { connect } = require("./websockets");
+const sequelize = require("./config/sequelize.js");
 
 const app = express();
 const rooms = new Map();
@@ -39,6 +40,12 @@ server.listen(PORT, "0.0.0.0", () => {
   console.log(`WS     → ws://game-service:${PORT}`);
 
   startHeartbeat();
+
+  // Comprovació no bloquejant: el servei pot arrencar encara que la BD falli,
+  // igual que Passa amb el pool de mysql2. No es fa sync(): l'esquema és de init.sql.
+  sequelize.authenticate()
+    .then(() => console.log("Sequelize connectat a la base de dades"))
+    .catch((error) => console.error("Sequelize no ha pogut connectar:", error.message));
 });
 
 let cerrando = false;

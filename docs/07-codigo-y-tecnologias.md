@@ -775,18 +775,24 @@ No dar por hechas estas filas. Detalle y plan en
 | REST/WS seguros (B02) | ✅ | Alta REST con `esperant` y sin token, `x-rejoin-token` en PATCH/DELETE, errores 500 opacos, `/ws` con verificación de `Origin` |
 | `CLOSE_ROUND` y timeout de voto (B04) | ✅ | Tres vías de cierre con guard `tancantRonda`; `VOTE_TIMEOUT_MS` (60 s por defecto), temporizador en memoria y compensación si falla la BD |
 | Electron (`electron/`) | ❌ | Falta el empaquetado de escritorio del frontend |
-| Sequelize (RAD-2) | ❌ | Cero modelos, CRUD, validaciones o asociaciones |
-| Importación JSON / exportación CSV (RAD-5) | ❌ | No hay `fs.promises` ni `validarPregunta()` |
+| Sequelize (RAD-2) | 🟡 | Modelos `Categoria`/`Pregunta` sin `sync()`, CRUD, DTOs zod, asociación 1-N y borrado transaccional con `FOR UPDATE`. 8 pruebas unitarias OK; REST requiere stack |
+| Importación/exportación JSON y CSV (RAD-5) | 🟡 | `validarPregunta()`, `fs.promises`, `csv-parse`/`csv-stringify`, una transacción por importación, duplicados y errores por fila. Endpoint de partida CSV/JSON y del banco |
 | Gestor M9 completo | ❌ | Solo registro + health; faltan password, start/stop, logs y alertas |
-| Clasificación SQL (RAD-3) | ❌ | Se calcula en memoria; no se puede consultar una partida acabada |
+| Clasificación SQL (RAD-3) | 🟡 | `GET /api/partidas/:id/classificacio` con `JOIN`/`SUM`/`GROUP BY`; el WS sigue usando la clasificación en memoria para la partida en directo |
 | Restricciones `CHECK` (RAD-1) | ❌ | Faltan validaciones a nivel de esquema |
 | Distancia, gráfico y podio en resultados | ✅ | `ROUND_RESULTS` envía `distancia`; `ResultsView.vue` pinta barras, `puntsRonda`, podio y `FinalPointsChart` |
 | Imágenes por pregunta (Unsplash) | 🟡 | Columnas `imagen_*`, `UnsplashService` best-effort y foto en `QuestionView`; sin `UNSPLASH_ACCESS_KEY` la ronda sigue sin foto. `/api/images/search` queda público |
 | `BIGINT` / `SliderInt` en Unity | 🟡 | DTO con `long`, slider limitado a `int`; el controlador recorta el rango |
 | Validación de Unity en Play | 🟡 | Código, escena y snapshot implementados; requiere Unity Hub `6000.3.28f1` |
 
-✅ significa «implementado en el código», no «verificado en este entorno»: las pruebas no se han
-ejecutado aquí. Orden pendiente: **RAD-2 → RAD-5 y Electron → gestor M9 → RAD-3/CHECK/resultados**.
+✅ significa «implementado en el código», no «verificado en este entorno». Las 8 pruebas
+unitarias de `game-service/tests/dades.test.js` sí se ejecutaron en local (9/9 OK); la suite de
+38 pruebas de integración se ejecutó contra una instancia local del servicio (38/38 OK en una
+pasada; 37/38 en otra por el health-check del manager en Docker contra el host). Las REST de
+RAD-2/3/5 (`DADES_INTEGRATION=1`) dieron **12/12 OK** tras aplicar la migración
+`2026-11-19_pregunta_imagen.sql` al volumen local y corregir un `this` no enlazado en el
+controlador de importación (Express no enlaza los métodos del controlador).
+Orden pendiente: **Electron → gestor M9 → CHECK/validación en Play**.
 
 ---
 

@@ -13,8 +13,8 @@
 --   3. PREGUNTA.maximo → BIGINT NULL
 --
 -- És idempotent: consulta information_schema abans de cada ALTER i no fa res
--- si el volum ja té les columnes en BIGINT. No l'aplica `scripts/db-compat.sh`:
--- aquest script només arregla `PARTICIPANTS.rejoin_token`.
+-- si el volum ja té les columnes en BIGINT. `scripts/db-compat.sh` l'aplica
+-- a cada desplegament, després de la migració de `rejoin_token`.
 -- ============================================================
 
 USE HowMuch;

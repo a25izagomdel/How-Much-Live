@@ -1,3 +1,5 @@
+const { stringify } = require('csv-stringify/sync');
+
 const PartidaRepository = require('../repositories/partida.repository.js');
 const RondaRepository = require('../repositories/ronda.repository.js');
 const ParticipantRepository = require('../repositories/participant.repository.js');
@@ -122,6 +124,92 @@ class PartidaService {
         await this.getById(id);
 
         return this.repository.delete(id);
+    }
+
+    // Classificació acumulada amb SQL (JOIN + SUM + GROUP BY), sense estat en memòria.
+    async classificacio(id_partida) {
+        const partida = await this.getById(id_partida);
+        return {
+            codi_partida: partida.codi_partida,
+            classificacio: await this.repository.obtenirClassificacioFinal(partida.codi_partida)
+        };
+    }
+
+    // Dades d'exportació en una única lectura, només per a partides acabades.
+    async _dadesExportacio(id_partida) {
+        const partida = await this.getById(id_partida);
+        if (partida.estat !== 'acabada') {
+            throw new AppError(400, 'Només es poden exportar partides acabades.');
+        }
+
+        const respostes = await this.repository.obtenirDadesExportacio(partida.codi_partida);
+        const classificacio = await this.repository.obtenirClassificacioFinal(partida.codi_partida);
+
+        return { partida, respostes, classificacio };
+    }
+
+    // CSV pla documentat a docs/04-acces-a-dades.md: una fila per resposta.
+    async exportarCSV(id_partida) {
+        const { partida, respostes } = await this._dadesExportacio(id_partida);
+
+        const files = respostes.map((fila) => ({
+            codi_partida: fila.codi_partida,
+            nom_participant: fila.nom_participant,
+            ronda: fila.ronda,
+            pregunta: fila.pregunta,
+            resposta_correcta: fila.resposta_correcta,
+            valor_estimat: fila.valor_estimat,
+            distancia: fila.distancia,
+            posicio: fila.posicio,
+            punts: fila.punts,
+            total: fila.total
+        }));
+
+        const contingut = stringify(files, {
+            header: true,
+            delimiter: ',',
+            columns: [
+                'codi_partida', 'nom_participant', 'ronda', 'pregunta',
+                'resposta_correcta', 'valor_estimat', 'distancia',
+                'posicio', 'punts', 'total'
+            ]
+        });
+
+        return {
+            nomFitxer: `Partida_${partida.codi_partida}.csv`,
+            contingut
+        };
+    }
+
+    async exportarJSON(id_partida) {
+        const { partida, respostes, classificacio } = await this._dadesExportacio(id_partida);
+
+        return {
+            partida: {
+                id_partida: partida.id_partida,
+                codi_partida: partida.codi_partida,
+                estat: partida.estat,
+                data_inici: partida.data_inici,
+                id_categoria: partida.id_categoria,
+                num_rondas: partida.num_rondas,
+                num_participants: partida.num_participants
+            },
+            classificacio: classificacio.map((fila) => ({
+                participant: fila.participant,
+                punts_totals: fila.punts_totals
+            })),
+            respostes: respostes.map((fila) => ({
+                ronda: fila.ronda,
+                nom_participant: fila.nom_participant,
+                pregunta: fila.pregunta,
+                resposta_correcta: fila.resposta_correcta,
+                valor_estimat: fila.valor_estimat,
+                distancia: fila.distancia,
+                posicio: fila.posicio,
+                punts: fila.punts,
+                total: fila.total
+            }))
+        };
     }
 }
 

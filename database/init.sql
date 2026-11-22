@@ -163,13 +163,13 @@ INSERT IGNORE INTO CATEGORIA (id_categoria, nom_categoria) VALUES
 
 -- ============================================
 -- DADES DE PROVA: PREGUNTES
--- Les 5 primeres venen de backend/src/data/questions.json
+-- Les 5 primeres venen de game-service/src/data/questions.json
 -- ============================================
 
 INSERT IGNORE INTO PREGUNTA
     (id_pregunta, enunciat, resposta_correcta, unitat, minimo, maximo, id_categoria, imagen_keyword, imagen_alt)
 VALUES
-    -- 1-5: backend/src/data/questions.json
+    -- 1-5: game-service/src/data/questions.json
     (1, 'Quants quilòmetres mesura aproximadament l''equador terrestre?', 40075, 'km', 35000, 45000, 3, 'earth space equator', 'Planeta Terra vist des de l''espai'),
     (2, 'Quants ossos té aproximadament un ésser humà adult?', 206, 'ossos', 150, 300, 4, 'human skeleton anatomy', 'Anatomia de l''esquelet humà'),
     (3, 'Quants metres mesura aproximadament l''Everest?', 8849, 'metres', 7000, 10000, 1, 'mount everest himalaya', 'Muntanya Everest'),

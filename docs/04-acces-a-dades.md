@@ -109,9 +109,9 @@ calculi o (c) una transacció l'ha de bloquejar i comprovar.
 | Desar resposta | **mysql2**, transacció + `FOR UPDATE` sobre `RONDA` | Ordre `RONDA → PARTIDA → RESPUESTA`; `UNIQUE` evita duplicats i es recalculen els punts |
 | Tancar ronda (posició + punts) | **mysql2**, transacció + `FOR UPDATE` sobre `RONDA` | Ordre `RONDA → PARTIDA → RESPUESTA`; valida `oberta → tancada`, recalcula punts i retorna les files |
 | Modificació/baixa de participant | **mysql2** | Exigeix la capçalera `x-rejoin-token` (403 sense capçalera, 404 si no coincideix) |
-| Classificació acumulada/final | **mysql2**, `JOIN` + `SUM` + `GROUP BY` | **Pendent** d'endpoint REST |
-| Importar preguntes JSON | **fs.promises** + **Sequelize** (RAD-5) | **Pendent** |
-| Exportar partida a CSV | **csv-stringify** (RAD-5) | **Pendent** |
+| Classificació acumulada/final | **mysql2**, `JOIN` + `SUM` + `GROUP BY` | `GET /api/partidas/:id/classificacio` |
+| Importar preguntes JSON/CSV | **fs.promises** + `csv-parse` + **Sequelize** (RAD-5) | Transacció única, duplicats i informe per fila |
+| Exportar preguntes/partida a JSON/CSV | **csv-stringify** (RAD-5) | Vegeu §§6–7 |
 
 ## 5. Transaccions obligatòries (RAD-4) — implementades
 
@@ -181,9 +181,25 @@ La importació ha de desar les vàlides i retornar un resum:
 }
 ```
 
+Totes les preguntes vàlides s'escriuen en **una única transacció**; un error de BD fa rollback
+complet. Es rebutgen duplicats (`enunciat` + `id_categoria`) dins del fitxer i contra el banc. Els
+valors BIGINT s'accepten com a número enter segur o com a cadena decimal, i es validen amb `BigInt`
+(abans de 2^53 no es perd precisió). El fitxer temporal s'esborra sempre.
+
+Endpoints (àlies amb `preguntes` i `preguntas`):
+
+| Mètode | Ruta | Resultat |
+|---|---|---|
+| `POST` | `/api/preguntas/importar` | Importa JSON (camp `fitxer`) |
+| `POST` | `/api/preguntas/importar-csv` | Importa CSV (camp `fitxer`) amb capçaleres `enunciat,resposta_correcta,unitat,minimo,maximo,id_categoria` (més `imagen_*`, opcionals). També accepta àlies anglesos |
+| `GET` | `/api/preguntas/exportar` | JSON documentat més amunt |
+| `GET` | `/api/preguntas/exportar-csv` | CSV del banc amb `id_pregunta,enunciat,resposta_correcta,unitat,minimo,maximo,id_categoria,nom_categoria,imagen_url,imagen_keyword,imagen_alt` |
+
+L'informe d'importació també inclou `total`, `categoriesCreades` i `categoriesDescartades`.
+
 ## 7. Format d'exportació de partida (CSV)
 
-`GET /api/partidas/:id/export` → `text/csv`, una fila per resposta:
+`GET /api/partidas/:id/export` (àlies: `/exportar-csv`) → `text/csv`, una fila per resposta:
 
 ```csv
 codi_partida,nom_participant,ronda,pregunta,resposta_correcta,valor_estimat,distancia,posicio,punts,total
@@ -194,4 +210,11 @@ A7K2,Erik,1,Quants quilòmetres mesura l'equador?,40075,25000,15075,3,1,1
 
 Columnes: dades de la partida, del participant, de la ronda i de la resposta, més la distància
 (`ABS(valor_estimat - resposta_correcta)`) i el total acumulat. Només s'exporten partides en
-estat `acabada`.
+estat `acabada` (400 si encara no ho estan). El detall s'obté amb una sola consulta SQL que
+uneix `PARTIDA`, `RONDA`, `PREGUNTA`, `RESPUESTA` i `PARTICIPANTS`.
+
+`GET /api/partidas/:id/export-json` → descarrega el mateix contingut estructurat:
+`{ partida, classificacio, respostes }`, amb `respostes` una llista dels camps del CSV.
+
+`GET /api/partidas/:id/classificacio` → `{ codi_partida, classificacio: [{ id_participant,
+participant, punts_totals }] }`, ordenada per punts i nom amb `SUM`/`GROUP BY`.

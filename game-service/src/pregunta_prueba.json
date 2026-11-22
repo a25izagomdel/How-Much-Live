@@ -1,0 +1,34 @@
+[
+  {
+    "enunciat": "Quina alçada té la Torre Eiffel en metres?",
+    "resposta_correcta": 330,
+    "unitat": "metres",
+    "minimo": 100,
+    "maximo": 500,
+    "id_categoria": 1
+  },
+  {
+    "enunciat": "En quin any va arribar l'home a la Lluna?",
+    "resposta_correcta": 1969,
+    "unitat": "any",
+    "minimo": 1950,
+    "maximo": 2000,
+    "id_categoria": 1
+  },
+  {
+    "enunciat": "Pregunta amb error de rang (ha de ser descartada)",
+    "resposta_correcta": 9999,
+    "unitat": "punts",
+    "minimo": 10,
+    "maximo": 100,
+    "id_categoria": 1
+  },
+  {
+    "enunciat": "Pregunta amb categoria inventada (ha de ser descartada)",
+    "resposta_correcta": 50,
+    "unitat": "anys",
+    "minimo": 10,
+    "maximo": 100,
+    "id_categoria": 99999
+  }
+]

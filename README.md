@@ -28,12 +28,12 @@ L'abast del projecte inclou **dues aplicacions client** (Unity amb UI Toolkit i 
 | Aplicació web (Vue 3 + Vuetify + Pinia) | ✅ Funcional: crear/entrar a sala, lobby, rondes, votació en directe, resultats i classificació. Reconnexió amb token i restauració després d'un F5: fetes (17/11); traspàs d'host als 60 s si l'original no torna |
 | Aplicació Electron | ❌ Pendent: encara no hi ha carpeta `electron/` |
 | Aplicació Unity + UI Toolkit | 🟡 Client implementat a `Unity/My project/` (Unity 6.3 LTS `6000.3.28f1`): UI Toolkit + capa HTTP (`UnityWebRequest`) + WebSocket (`NativeWebSocket`), controladors i escena configurada; pendent de provar en Play dins d'Unity Hub |
-| Servidor (Express + `ws`) | ✅ Funcional: `/ws` amb verificació d'Origen, `CLOSE_ROUND` (només host), timeout `VOTE_TIMEOUT_MS` (60 s per defecte, timer en memòria) i transaccions amb `FOR UPDATE`. Falta l'endpoint de classificació per SQL |
+| Servidor (Express + `ws`) | ✅ Funcional: `/ws` amb verificació d'Origen, `CLOSE_ROUND` (només host), timeout `VOTE_TIMEOUT_MS` (60 s per defecte, timer en memòria) i transaccions amb `FOR UPDATE`. Classificació SQL disponible a `GET /api/partidas/:id/classificacio` |
 | Gestor de microserveis | 🟡 Registre i salut; falten password, start/stop, logs i alertes |
-| Base de dades | 🟡 Esquema operatiu; falten restriccions `CHECK`, RAD-2 (Sequelize) i RAD-5 (importació/exportació) |
+| Base de dades | 🟡 Esquema operatiu amb capa Sequelize (RAD-2), importació/exportació JSON/CSV (RAD-5) i classificació SQL; falten restriccions `CHECK` |
 | Desplegament Docker + Nginx + Caddy | ✅ Caddy termina TLS i Nginx proxya `/api`, `/ws` i `/manager`; `ci.yml` + `deploy.yml` amb gate i `health-check.sh`, URL amb fallback |
 | Documentació tècnica | 🟡 En curs a [`docs/`](docs/) i [`doc/`](doc/) |
-| Proves | 🟡 38 proves d'integració, executades el 18/11 en desenvolupament local amb **38/38 OK**; `ci.yml` les tornarà a executar quan corri amb MySQL 8 efímer. Sense proves unitàries ni validació de CI/producció/Unity |
+| Proves | 🟡 38 proves d'integració (**38/38 OK** en una passada, 37/38 en una altra perquè el manager dins de Docker no pot sondejar la instància local del host) i 9 proves unitàries (`npm run test:dades`, 9/9 OK). Amb `DADES_INTEGRATION=1`, **12/12 OK** (incloses importació JSON/CSV, exportacions i classificació SQL) |
 
 ### 3.1. Compliment de l'enunciat
 
@@ -46,10 +46,10 @@ L'abast del projecte inclou **dues aplicacions client** (Unity amb UI Toolkit i 
 | M9 — Microserveis | 🟡 Només un servei de negoci |
 | M9 — Eina de gestió | ❌ |
 | RAD-1 — Model i scripts | 🟡 Sense `CHECK` i amb noms no canònics |
-| RAD-2 — Sequelize | ❌ |
-| RAD-3 — Joc amb mysql2 | 🟡 Classificació en memòria, sense consulta SQL |
+| RAD-2 — Sequelize | 🟡 Models/CRUD/validacions/associació a `game-service/`, sense `sync()` |
+| RAD-3 — Joc amb mysql2 | 🟡 Classificació en directe en memòria i consulta SQL amb endpoint REST |
 | RAD-4 — Transaccions | ✅ `FOR UPDATE` a `RONDA` en respondre i tancar; ordre `RONDA → PARTIDA → RESPUESTA` |
-| RAD-5 — Fitxers JSON/CSV | ❌ |
+| RAD-5 — Fitxers JSON/CSV | 🟡 Importació atòmica JSON/CSV i exportació JSON/CSV; proves REST pendents d'executar amb stack |
 | RAD-6 — Capa de dades | ✅ |
 | Docker + Nginx + desplegament | ✅ CI amb 38 proves, gate per `workflow_run` i health-check post-deploy |
 
