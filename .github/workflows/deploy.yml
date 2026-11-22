@@ -32,7 +32,10 @@ jobs:
     # forçar-la: és GitHub qui atura el job fins que un revisor ho aprovi.
     environment:
       name: production
-      url: ${{ secrets.PRODUCTION_URL || 'https://grup2howmuch.dam.inspedralbes.cat' }}
+      # environment.url no admet el context `secrets` (només github, inputs,
+      # vars, needs, strategy, matrix, job, runner, env i steps). L'URL és
+      # pública: posar-la literal evita que el workflow sigui invàlid.
+      url: https://grup2howmuch.dam.inspedralbes.cat
 
     if: ${{ github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push' && github.event.workflow_run.head_branch == 'main' }}
 

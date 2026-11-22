@@ -51,11 +51,14 @@ manual (§6); les proves les executa el workflow de CI (vegeu §1.1).
 | `.github/workflows/ci.yml` (`name: CI`) | `push` i `pull_request` a `main` i `develop` | Node 24.12; `node --check` de tots els `.js` de serveis i tests, `npm run build` del frontend i un job d'integració amb MySQL 8 efímer, `service-manager` i `game-service` en marxa, que executa `npm test` (38 proves d'integració), 12 proves unitàries i 4 de REST (`DADES_INTEGRATION=1`) |
 | `.github/workflows/deploy.yml` | `workflow_run` del workflow `CI` quan acaba | Només si `conclusion == success`, `event == push` i `head_branch == main`; `environment: production`, `concurrency: production-deploy` (sense cancel·lar en curs) i `timeout-minutes: 20`; SSH, `db-compat.sh`, `up -d --build` i `health-check.sh` |
 
-El job de deploy té `environment: production` i la URL del lloc és
-`secrets.PRODUCTION_URL` amb fallback `https://grup2howmuch.dam.inspedralbes.cat`. **L'aprovació
-manual s'ha de configurar a GitHub → Settings → Environments → production → Required reviewers**:
-el YAML declara l'entorn però no pot forçar revisors; si no n'hi ha cap configurat, el desplegament
-pot continuar sense aprovació. Si un `push` a `main` falla a CI, no hi ha desplegament.
+El job de deploy té `environment: production` i la URL del lloc és literal
+`https://grup2howmuch.dam.inspedralbes.cat`. **No s'hi pot fer servir `secrets.PRODUCTION_URL`**:
+el context `secrets` no és vàlid a `environment.url` i GitHub rebutja el workflow sencer amb
+`Unrecognized named-value: 'secrets'` (llavors no es crea cap run de deploy). Si cal personalitzar
+la URL, feu servir el context `vars` o una cadena literal. **L'aprovació manual s'ha de configurar a
+GitHub → Settings → Environments → production → Required reviewers**: el YAML declara l'entorn però
+no pot forçar revisors; si no n'hi ha cap configurat, el desplegament pot continuar sense aprovació.
+Si un `push` a `main` falla a CI, no hi ha desplegament.
 
 Les 38 proves existeixen a `game-service/tests/microservices.test.js` i s'han executat el 18/11 i
 de nou el 22/11 contra el stack de desenvolupament local amb **38/38 OK**; també hi ha 12 proves
