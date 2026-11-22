@@ -5,11 +5,13 @@
   #lb-name, #lb-points i #lb-position sense duplicar el markup.
   Per marcar la fila del jugador actual afegeix la classe lb-card==me al
   VisualElement #lb-card des de C#.
+  La variant compacta manté l'ordre lectura avatar → nom → punts → posició
+  dins d'una sola fila que aprofita tot l'amplari mòbil.
 -->
 <ui:UXML xmlns:ui="UnityEngine.UIElements">
     <ui:Style src="../Styles/main.uss" />
-    <ui:VisualElement class="lb-row">
-        <ui:VisualElement name="lb-card" class="lb-card">
+    <ui:VisualElement class="lb-row lb-row--mobile">
+        <ui:VisualElement name="lb-card" class="lb-card lb-card--mobile">
             <ui:VisualElement class="card__seam" picking-mode="Ignore" />
             <ui:VisualElement class="avatar avatar--sm">
                 <ui:Label name="lb-avatar-initial" text="A" class="avatar__text" picking-mode="Ignore" />

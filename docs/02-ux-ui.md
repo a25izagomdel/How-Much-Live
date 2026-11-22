@@ -59,8 +59,9 @@ Components actuals a `frontend/src/views/` i `frontend/src/components/Leaderboar
 |---|---|---|---|
 | `HomeView` | Nom, codi de sala, crear/unir-se, tria de categoria i nombre de rondes | `v-text-field`, `v-btn`, `v-select`, `v-dialog` | Funciona; migrar els blocs de crear/unir a `v-dialog` |
 | `LobbyView` | Codi de sala gran, llista de participants amb estat *listo*, botó d'inici | `v-card`, `v-list`/`v-chip`, `v-btn`, `v-progress-circular` | Funciona; el CSS és propi |
-| `QuestionView` | Enunciat, unitat, camp numèric, botó d'enviar, progrés de votació | `v-text-field` (type number), `v-btn`, `v-progress-linear` | Funciona; falta bloqueig visual post-enviament i animació d'entrada |
-| `ResultsView` | Resposta correcta, taula d'estimacions amb diferència, gràfic, punts, rànquing | `v-table`, `v-card`, barres amb `v-progress-linear`, `v-btn` | Funciona; **falta la diferència i el gràfic** |
+| `QuestionView` | Enunciat, barra de temps per respondre, unitat, camp numèric, botó d'enviar, progrés de votació | `v-text-field` (type number), `v-btn`, `v-progress-linear` | Funciona; falta bloqueig visual post-enviament i animació d'entrada |
+| `ResultsView` | Resposta correcta, barra de temps fins a la propera pregunta, taula d'estimacions amb diferència, gràfic, punts, rànquing | `v-table`, `v-card`, barres amb `v-progress-linear`, `v-btn` | Funciona; **falta la diferència i el gràfic** |
+| `TimerBar` | Barra fina reutilitzable amb segons restants; rep el deadline del servidor | CSS propi amb variables de paleta i `role="progressbar"` | Implementada a `frontend/src/components/TimerBar.vue` |
 | `Leaderboard` | Rànquing reutilitzable (posició, nom, punts) | `v-list`, `v-avatar` | Funciona |
 
 Millores obligatòries de la interfície:
@@ -91,6 +92,8 @@ configuracio               // tema i nombre de rondes
 preguntaActual             // { enunciat, minimo, maximo, unitat }
 respuestaJugador
 progresoRespuestas         // { answered, total }
+temporitzadorVot           // { deadline, durada, araServidor, rebutLocal }
+temporitzadorResultats     // { deadline, durada, araServidor, rebutLocal }
 resultadosRonda            // { resposta_correcta, results[], classificacio[] }
 
 // final
@@ -126,6 +129,19 @@ UI Toolkit a `Assets/UI/` i connectades als scripts C# de `Assets/Scripts/` (`Ne
 `Assets/Scenes/SampleScene.unity` ja inclou el GameObject `GameApp` amb el `UIDocument` i tots
 els referents enllaçats. Detall i taula de connexions a `Unity/My project/Assets/UI/README.md`.
 
+**Disseny de mòbil vertical**: el client no és una versió reduïda d'una interfície d'escriptori.
+`Assets/UI/New Panel Settings.asset` fa servir *Scale With Screen Size* amb resolució de
+referència `1080 x 1920` i `Match 0.5`, i `ProjectSettings/ProjectSettings.asset` fixa
+l'orientació a Portrait (sense autorrotació a landscape). Les quatre pantalles s'han
+recomposat en una sola columna alineada a dalt, amb botons i camps d'alçada mínima `48 px`,
+files apilades (accions del lobby, capçalera de la pregunta, slider, resultats) i `ScrollView`
+només on cal (formulari d'accés, llistes del lobby i resultats, enunciat de la pregunta);
+el slider i `RESPONDRE` resten fora de l'scroll. `ScreenManager` aplica `Screen.safeArea`
+a l'arrel, a la capçalera del xip de connexió i al peu del toast, i enllaça els fulls USS
+a l'arrel perquè aquests elements C# rebin els estils globals. Paleta, tipografia i
+contracte REST/WS segueixen sent els del client Vue. Pendent de validar en Play a
+Unity Hub `6000.3.28f1` (inclòs teclat virtual, notch i les dues proporcions de pantalla).
+
 Estructura implementada:
 
 ```text
@@ -155,8 +171,8 @@ Pantalles i elements:
 |---|---|---|
 | Accés | `Screens/AccessScreen.uxml` | `TextField` username, panells `menu`/`create`/`join`, `DropdownField` categoria i rondes, `Label` d'error |
 | Lobby | `Screens/LobbyScreen.uxml` | Xip del codi, llista de `PlayerCard`/`PlayerCardHost` amb `Toggle` LISTO, botons INICIAR i SALIR |
-| Pregunta | `Screens/QuestionScreen.uxml` | Enunciat, marcador «SENSE IMATGE» (el protocol no envia imatge), `SliderInt` de resposta, botó RESPONDRE, `ProgressBar` de votació opcional |
-| Resultats | `Screens/ResultsScreen.uxml` | Resposta correcta, files `ResultRow`, classificació `LeaderboardRow`, botó TORNAR A SALA |
+| Pregunta | `Screens/QuestionScreen.uxml` | Enunciat, barra de temps per respondre, marcador «SENSE IMATGE» (el protocol no envia imatge), `SliderInt` de resposta, botó RESPONDRE, `ProgressBar` de votació opcional |
+| Resultats | `Screens/ResultsScreen.uxml` | Resposta correcta, barra de temps fins a la propera pregunta, files `ResultRow`, classificació `LeaderboardRow`, botó TORNAR A SALA |
 | Classificació | `Components/LeaderboardRow.uxml` | Fila reutilitzable (nom, punts, posició); al web viu dins de `ResultsView` |
 
 Cada pantalla és una rèplica del Vue corresponent (`HomeView`, `LobbyView`, `QuestionView`,

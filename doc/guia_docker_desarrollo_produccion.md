@@ -2,20 +2,23 @@
 
 ## 1. ¿Qué contiene la infraestructura?
 
-El proyecto utiliza Docker Compose para ejecutar cuatro servicios:
+El proyecto utiliza Docker Compose para ejecutar cinco servicios:
 
 -   **XAMPP / MySQL (`xampp`)**: almacena los datos de la aplicación.
 -   **Servicio de juego (`game-service`)**: servidor Node.js + Express y
-    WebSocket con la lógica de partidas.
+    WebSocket (`/ws`) con la lógica de partidas.
 -   **Gestor de microservicios (`service-manager`)**: registro de
     servicios y comprobación de salud.
 -   **Frontend (`frontend`)**: aplicación Vue compilada y servida por
     Nginx en producción; Vite en desarrollo.
+-   **Proxy inverso (`reverse-proxy`)**: Caddy 2, termina TLS y hace
+    `reverse_proxy frontend:80` según `Caddyfile`.
 
 Los contenedores se comunican mediante la red privada `backend_network`.
 `game-service` accede a MySQL usando `DB_HOST=xampp_container`, y
 Nginx/Vite envían las peticiones `/api` y `/ws` a `game-service`. La ruta
-`/manager` se reenvía a `service-manager`.
+`/manager` se reenvía a `service-manager`. Caddy no enruta esas rutas: solo
+termina TLS y envía todo el tráfico al contenedor `frontend`.
 
 ## 2. Estructura relevante
 
@@ -42,6 +45,13 @@ TR1-DAM-EQUIP2/
 ├── database/
 │   ├── init.sql
 │   └── migrations/
+├── scripts/
+│   ├── db-compat.sh
+│   └── health-check.sh
+├── .github/workflows/
+│   ├── ci.yml
+│   └── deploy.yml
+├── Caddyfile
 ├── .env
 ├── .env_example
 ├── .dockerignore
@@ -57,7 +67,7 @@ proyecto.
   -----------------------------------------------------------------------
   Servicio                            Acceso desde el equipo
   ----------------------------------- -----------------------------------
-  Web (Nginx o Vite)                  `http://localhost` en producción /
+  Web (Nginx o Vite)                  `http://localhost:8080` en producción /
                                       `http://localhost:5173` en
                                       desarrollo
 
@@ -72,8 +82,11 @@ proyecto.
   -----------------------------------------------------------------------
 
 Los puertos `3306` y `8081` de XAMPP están vinculados a `127.0.0.1`, por
-lo que solo son accesibles desde el propio equipo. El puerto 80 del
-frontend se publica en todas las interfaces de red del host.
+lo que solo son accesibles desde el propio equipo. El puerto `8080` del
+frontend y los puertos `80`/`443` de Caddy se publican en todas las
+interfaces del host. Caddy usa `Caddyfile` para terminar TLS y hacer
+`reverse_proxy frontend:80`; Nginx, dentro de `frontend`, es quien
+reenvía `/api`, `/ws` y `/manager` a los servicios internos.
 
 ## 4. Preparación inicial
 
@@ -99,6 +112,9 @@ DB_USER=node_user
 DB_PASSWORD=node_pass
 PORT=3000
 NODE_ENV=production
+# Opcionales en game-service:
+# WS_ALLOWED_ORIGINS=https://origen1,https://origen2
+# VOTE_TIMEOUT_MS=60000
 ```
 
 El usuario de MySQL debe existir y tener permisos sobre la base de datos
@@ -201,17 +217,28 @@ del proyecto:
 docker exec -i xampp_container2 /opt/lampp/bin/mysql -u root < database/init.sql
 ```
 
-`init.sql` solo se aplica en volúmenes nuevos. Si el volumen ya existía y se
-migró el 13/11 con el token de reconexión y la FK `ON DELETE CASCADE`, y
-ahora despliegas el código revertido, aplica una sola vez el rollback:
+`init.sql` solo se aplica en volúmenes nuevos. Para un volumen creado antes
+del 17/11 hay dos migraciones idempotentes de esa fecha:
 
 ``` bash
+# Participantes.rejoin_token (la aplica sola scripts/db-compat.sh en cada deploy)
 docker exec -i xampp_container2 /opt/lampp/bin/mysql -u root \
-  < database/migrations/2026-11-15_rollback_rejoin_token.sql
+  < database/migrations/2026-11-17_rejoin_token.sql
+
+# PREGUNTA.resposta_correcta / minimo / maximo a BIGINT (la aplica sola scripts/db-compat.sh)
+docker exec -i xampp_container2 /opt/lampp/bin/mysql -u root \
+  < database/migrations/2026-11-17_bigint_preguntas.sql
 ```
 
-Las migraciones **no** se aplican automáticamente en el despliegue: se lanzan
-a mano y deben ser idempotentes.
+**No aplicar** `database/migrations/2026-11-15_rollback_rejoin_token.sql`
+con el código actual: elimina `PARTICIPANTS.rejoin_token` y el código ya no
+puede guardar el token de reconexión. Las migraciones **no** se aplican
+automáticamente salvo `scripts/db-compat.sh`, que aplica las dos del 17/11
+(token y `BIGINT`); el resto se lanzan a mano y deben ser idempotentes.
+Después de `docker compose up -d --build`, ejecuta
+`sh scripts/health-check.sh` (o comprueba que el workflow de deploy lo haya
+hecho): verifica `/api/health`, `/health`, `/manager/health` y el handshake
+`/ws` con reintentos.
 
 ## 8. Comprobaciones y solución de problemas
 
@@ -242,9 +269,13 @@ conexión o utilizar un mecanismo de comprobación de disponibilidad.
 
 ## 9. Consideraciones antes de publicar en Internet
 
-La configuración descrita sirve HTTP; no incluye HTTPS. Antes de exponer
-la aplicación públicamente, configurar un dominio, TLS (por ejemplo,
-mediante Caddy o Nginx con certificados), firewall y secretos seguros.
+El stack ya incluye Caddy 2 (`Caddyfile`) como proxy con HTTPS/TLS para
+`grup2howmuch.dam.inspedralbes.cat`: termina TLS y hace
+`reverse_proxy frontend:80`. Antes de exponer la aplicación públicamente,
+verificar el dominio y los certificados, el firewall y los secretos seguros.
+El despliegue solo se ejecuta tras un CI exitoso en `main`, con aprobación
+manual configurada como *Required reviewers* en el entorno `production` de
+GitHub, y termina con `scripts/health-check.sh`.
 
 No exponer MySQL ni el panel de XAMPP públicamente. Para un despliegue
 de producción crítico, valorar sustituir XAMPP por una imagen oficial de

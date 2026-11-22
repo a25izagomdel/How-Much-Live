@@ -18,6 +18,17 @@ class RondaRepository {
         return rows[0] || null;
     }
 
+    // Bloqueja la fila de la ronda dins d'una transacció. És el primer
+    // bloqueig de la seqüència RONDA → PARTIDA → RESPUESTA.
+    async findByIdAmbBloqueig(id, conn = null) {
+        const rows = await consulta(
+            "SELECT * FROM RONDA WHERE id_ronda = ? FOR UPDATE",
+            [id],
+            conn
+        );
+        return rows[0] || null;
+    }
+
     async findByPartida(codi_partida, conn = null) {
         return consulta(
             "SELECT * FROM RONDA WHERE codi_partida = ? ORDER BY nombre_ronda",

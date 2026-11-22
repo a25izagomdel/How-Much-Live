@@ -15,11 +15,14 @@ namespace HowMuch.Services
     ///   GET    /api/categoria
     ///   POST   /api/rooms
     ///   GET    /api/rooms/:codi
-    ///   DELETE /api/participants/:id
+    ///   DELETE /api/participants/:id (amb `x-rejoin-token`)
     ///   GET    /api/health
     /// </summary>
     public sealed class GameApiService
     {
+        /// <summary>Capçalera privada que autoritza PATCH/DELETE de participants.</summary>
+        private const string CapcaleraToken = "x-rejoin-token";
+
         private readonly HttpClient _http;
         private readonly string _baseUrl;
 
@@ -60,13 +63,21 @@ namespace HowMuch.Services
         }
 
         /// <summary>
-        /// Baixa el participant. El backend respon 409 si el participant ja ha
-        /// respost alguna ronda (FK `RESPUESTA.id_participant` és RESTRICT):
-        /// en aquest cas es considera que el jugador igualment pot sortir.
+        /// Baixa el participant amb la capçalera privada `x-rejoin-token` que
+        /// exigeix el backend (el mateix token rebut a `joined` / `POST /api/rooms`).
+        /// El backend respon 409 si el participant ja ha respost alguna ronda
+        /// (FK `RESPUESTA.id_participant` és RESTRICT): es considera que pot sortir.
+        ///
+        /// Si no hi ha token (p. ex. una sessió antiga sense token en sortir), no
+        /// fem la petició: el servidor la rebutjaria i el client només ha de
+        /// tancar el socket i netejar l'estat local. El WebSocket ja ha fet
+        /// servir el token per identificar el participant durant la partida.
         /// </summary>
-        public async Task DeleteParticipantAsync(int idParticipant, CancellationToken ct = default)
+        public async Task DeleteParticipantAsync(int idParticipant, string token, CancellationToken ct = default)
         {
-            await _http.DeleteAsync(Url($"participants/{idParticipant}"), ct);
+            if (string.IsNullOrWhiteSpace(token)) return;
+
+            await _http.DeleteAsync(Url($"participants/{idParticipant}"), CapcaleraToken, token, ct);
         }
 
         private string Url(string ruta)

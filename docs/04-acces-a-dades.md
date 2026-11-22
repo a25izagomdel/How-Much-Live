@@ -51,7 +51,7 @@ Cardinalitats:
 | `CATEGORIA` | `id_categoria`, `nom_categoria` | PK `id_categoria`; `nom` NOT NULL |
 | `PARTIDA` | `id_partida`, `estat`, `codi_partida`, `data_inici`, `id_categoria`, `num_rondas`, `num_participants` | PK; `codi_partida` UNIQUE; FK `id_categoria`; `estat` ENUM(`esperant`,`en curs`,`acabada`) |
 | `PARTICIPANTS` | `id_participant`, `nom`, `codi_partida`, `rejoin_token` | PK; `UNIQUE (codi_partida, nom)`; `rejoin_token` UNIQUE i NOT NULL (generat pel servidor); FK `codi_partida` |
-| `PREGUNTA` | `id_pregunta`, `enunciat`, `resposta_correcta`, `unitat`, `minimo`, `maximo`, `id_categoria` | PK; FK `id_categoria`; `resposta_correcta` `BIGINT NOT NULL`; `minimo`/`maximo` `BIGINT NULL` |
+| `PREGUNTA` | `id_pregunta`, `enunciat`, `resposta_correcta`, `unitat`, `minimo`, `maximo`, `id_categoria`, `imagen_url`, `imagen_keyword`, `imagen_alt` | PK; FK `id_categoria`; `resposta_correcta` `BIGINT NOT NULL`; `minimo`/`maximo` `BIGINT NULL`; columnes d'imatge `NULL` |
 | `RONDA` | `id_ronda`, `nombre_ronda`, `estat`, `codi_partida`, `id_pregunta` | PK; FK `codi_partida`; FK `id_pregunta`; `estat` ENUM(`en espera`,`oberta`,`tancada`) |
 | `RESPUESTA` | `id_resposta`, `id_participant`, `id_ronda`, `valor_estimat`, `posicio`, `punts` | PK; `UNIQUE (id_participant, id_ronda)`; FK participant `RESTRICT`; FK ronda |
 
@@ -66,8 +66,17 @@ cascade) amb `database/migrations/2026-11-17_rejoin_token.sql`: columna `VARCHAR
 `init.sql` ja la inclou. El rollback del 15/11 ja no és compatible amb aquest codi.
 
 El 17/11 també es van passar `resposta_correcta`, `minimo` i `maximo` de `INT` a `BIGINT`. Els
-volums nous ho prenen de `init.sql`; els antics han d'aplicar manualment la migració idempotent
-`database/migrations/2026-11-17_bigint_preguntas.sql` (no l'aplica `db-compat.sh`).
+volums nous ho prenen de `init.sql`; els antics reben automàticament la migració idempotent
+`database/migrations/2026-11-17_bigint_preguntas.sql` via `db-compat.sh`, després de la del token.
+
+El 19/11 s'hi van afegir tres columnes opcionals a `PREGUNTA` per a la imatge de cada pregunta:
+`imagen_url VARCHAR(500)`, `imagen_keyword VARCHAR(150)` i `imagen_alt VARCHAR(255)`. Les noves
+instal·lacions les prenen de `init.sql`; els volums antics reben
+`database/migrations/2026-11-19_pregunta_imagen.sql`, tercera migració de `db-compat.sh`. És
+idempotent i no esborra res: només afegeix columnes i completa els metadats de les 15 preguntes
+inicials. Si no s'aplica, `ronda.repository.js` detecta l'error de columna absent i consulta sense
+aquests camps, però no hi haurà foto. `UnsplashService` és best-effort: amb `UNSPLASH_ACCESS_KEY`
+absent o sense xarxa, la partida continua.
 
 ## 3. Què es desa i què viu en memòria
 
@@ -83,7 +92,7 @@ calculi o (c) una transacció l'ha de bloquejar i comprovar.
 | Respostes (valor, posició, punts) | BD | Avui la classificació es reconstrueix en memòria des d'aquestes files; l'objectiu RAD-3 és calcular-la amb SQL |
 | Connexions obertes | Memòria | Ningú no les consulta a la BD; canvien a cada segon |
 | Qui ha respost en directe | Memòria (`sala.respostes`) | És estat de UI en temps real; la resposta ja és a la BD |
-| Estat de la ronda en curs | Memòria (`rondaTancada`, timer) | És control de flux, no dada de negoci |
+| Estat de la ronda en curs | Memòria (`rondaTancada`, `tancantRonda`, `timerVot`) | És control de flux, no dada de negoci; el timeout es reprograma si falla la BD i s'atura amb la sala buida |
 | Classificació acumulada i final | **No es desa** | S'ha de calcular amb `JOIN`/`SUM`/`GROUP BY` sobre `RESPUESTA` (RAD-3, pendent); avui ho fa `classificacio()` a `websockets.js` mentre la sala és viva |
 | `posicio` i `punts` de la ronda en curs | BD en tancar | Un cop calculats formen part del resultat i s'exporten |
 
@@ -94,24 +103,33 @@ calculi o (c) una transacció l'ha de bloquejar i comprovar.
 | Crear categoria / llistar / editar / esborrar | **Sequelize** (RAD-2) | Bloquejar esborrat si té preguntes |
 | CRUD de preguntes i consultes amb `include` de categoria | **Sequelize** (RAD-2) | Models sobre taules existents, sense `sync()` |
 | Crear partida + rondes + amfitrió | **mysql2**, transacció | Atomicitat: si falla una part, rollback |
-| Unir-se a una partida | **mysql2**, transacció + `FOR UPDATE` | Bloqueja `PARTIDA` i comprova límit i estat |
+| Unir-se a una partida (WS) | **mysql2**, transacció + `FOR UPDATE` | Bloqueja `PARTIDA` i comprova límit i estat |
+| Alta de participant (REST) | **mysql2**, transacció + `FOR UPDATE` | Bloqueja `PARTIDA` i exigeix `estat === 'esperant'` (409 si no); no retorna el token |
 | Obrir ronda (pregunta no repetida) | **mysql2** | Selecció de preguntes no usades a la partida |
-| Desar resposta | **mysql2**, transacció + `FOR UPDATE` sobre `RONDA` | **Pendent** del bloqueig; `UNIQUE` evita duplicats |
-| Tancar ronda (posició + punts) | **mysql2**, transacció | Recalcula totes les respostes i marca `tancada` |
+| Desar resposta | **mysql2**, transacció + `FOR UPDATE` sobre `RONDA` | Ordre `RONDA → PARTIDA → RESPUESTA`; `UNIQUE` evita duplicats i es recalculen els punts |
+| Tancar ronda (posició + punts) | **mysql2**, transacció + `FOR UPDATE` sobre `RONDA` | Ordre `RONDA → PARTIDA → RESPUESTA`; valida `oberta → tancada`, recalcula punts i retorna les files |
+| Modificació/baixa de participant | **mysql2** | Exigeix la capçalera `x-rejoin-token` (403 sense capçalera, 404 si no coincideix) |
 | Classificació acumulada/final | **mysql2**, `JOIN` + `SUM` + `GROUP BY` | **Pendent** d'endpoint REST |
 | Importar preguntes JSON | **fs.promises** + **Sequelize** (RAD-5) | **Pendent** |
 | Exportar partida a CSV | **csv-stringify** (RAD-5) | **Pendent** |
 
-## 5. Transaccions obligatòries (RAD-4)
+## 5. Transaccions obligatòries (RAD-4) — implementades
 
-1. **Tancar ronda (atomicitat).** Calcular i desar posició i punts de totes les respostes i
-   marcar la ronda com a `tancada`. Si falla a mig camí, rollback per no deixar respostes sense
-   puntuar.
-2. **Unir-se a una partida (concurrència).** `SELECT … FOR UPDATE` sobre `PARTIDA`, comprovar
-   estat i límit, inserir el participant. Implementat.
-3. **Respondre (concurrència).** `SELECT … FOR UPDATE` sobre `RONDA`, comprovar `oberta` i
-   inserir la resposta. La comprovació existeix però **sense bloqueig**; és el forat principal
-   de RAD-4.
+Les tres operacions obligatòries són transaccionals i comparteixen un ordre de bloqueig compatible:
+**`RONDA` → `PARTIDA` → `RESPUESTA`**. `RondaRepository.findByIdAmbBloqueig()` fa `SELECT … FOR UPDATE`
+i `PartidaRepository.findByCodiPartidaAmbBloqueig()` fa el mateix sobre `PARTIDA`.
+
+1. **Tancar ronda (atomicitat).** `RondaService.tancar()` bloqueja, valida la transició
+   `oberta → tancada` (409 si ja està tancada o no està oberta), recalcula posició i punts de totes
+   les respostes, retorna les files actualitzades i commita. Si falla a mig camí, rollback. A més,
+   `finalitzarRonda()` usa `sala.tancantRonda` per evitar tancaments duplicats i, si la BD falla,
+   deixa la ronda oberta localment i reprograma el timeout amb un `ERROR` opac al client.
+2. **Unir-se a una partida (concurrència).** `SELECT … FOR UPDATE` sobre `PARTIDA`, comprovar estat i
+   límit i inserir el participant. Tant `onJoin` (WS) com `POST /api/participants` (REST) exigeixen
+   `estat === 'esperant'`; el segon respon 409 si la partida ja ha començat i no exposa el token.
+3. **Respondre (concurrència).** `SELECT … FOR UPDATE` sobre `RONDA`, comprovar que és `oberta` i
+   inserir la resposta; després recalcula punts dins de la mateixa transacció. Així una resposta
+   tardana ja no pot quedar desada sense puntuar mentre una altra transacció tanca la ronda.
 
 ## 6. Format d'importació de preguntes (JSON)
 

@@ -41,7 +41,7 @@ class RespostaService {
             throw new AppError(409, "La ronda no està oberta");
         }
 
-        const partida = await this.partidaRepository.findByCodiPartida(
+        const partida = await this.partidaRepository.findByCodiPartidaAmbBloqueig(
             ronda.codi_partida,
             conn
         );
@@ -56,8 +56,10 @@ class RespostaService {
     }
 
     // Recalcula posició i punts de totes les respostes d'una ronda.
-    async calcularPuntsRonda(id_ronda, conn = null) {
-        const ronda = await this.rondaRepository.findAmbPregunta(id_ronda, conn);
+    // Si ja tenim la ronda amb la pregunta llegida abans de bloquejar la
+    // PARTIDA, la reutilitzem per no tornar a accedir a RONDA després.
+    async calcularPuntsRonda(id_ronda, conn = null, rondaAmbPregunta = null) {
+        const ronda = rondaAmbPregunta ?? await this.rondaRepository.findAmbPregunta(id_ronda, conn);
 
         if (!ronda) {
             throw new AppError(404, "Ronda no trobada");
@@ -84,11 +86,17 @@ class RespostaService {
         try {
             await conn.beginTransaction();
 
-            const ronda = await this.rondaRepository.findById(data.id_ronda, conn);
+            // Ordre de bloquejos: RONDA → PARTIDA → RESPUESTA.
+            const ronda = await this.rondaRepository.findByIdAmbBloqueig(data.id_ronda, conn);
 
             if (!ronda) {
                 throw new AppError(404, "Ronda no trobada");
             }
+
+            const rondaAmbPregunta = await this.rondaRepository.findAmbPregunta(
+                data.id_ronda,
+                conn
+            );
 
             await this.validarRondaJugable(ronda, conn);
 
@@ -110,7 +118,7 @@ class RespostaService {
                 punts: 0
             }, conn);
 
-            await this.calcularPuntsRonda(data.id_ronda, conn);
+            await this.calcularPuntsRonda(data.id_ronda, conn, rondaAmbPregunta);
 
             await conn.commit();
 
@@ -136,16 +144,22 @@ class RespostaService {
                 throw new AppError(404, "Resposta no trobada");
             }
 
-            const ronda = await this.rondaRepository.findById(resposta.id_ronda, conn);
+            // Ordre de bloquejos: RONDA → PARTIDA → RESPUESTA.
+            const ronda = await this.rondaRepository.findByIdAmbBloqueig(resposta.id_ronda, conn);
 
             if (!ronda) {
                 throw new AppError(404, "Ronda no trobada");
             }
 
+            const rondaAmbPregunta = await this.rondaRepository.findAmbPregunta(
+                resposta.id_ronda,
+                conn
+            );
+
             await this.validarRondaJugable(ronda, conn);
 
             await this.repository.actualitzarValorEstimat(id, data.valor_estimat, conn);
-            await this.calcularPuntsRonda(resposta.id_ronda, conn);
+            await this.calcularPuntsRonda(resposta.id_ronda, conn, rondaAmbPregunta);
 
             await conn.commit();
 
@@ -171,16 +185,22 @@ class RespostaService {
                 throw new AppError(404, "Resposta no trobada");
             }
 
-            const ronda = await this.rondaRepository.findById(resposta.id_ronda, conn);
+            // Ordre de bloquejos: RONDA → PARTIDA → RESPUESTA.
+            const ronda = await this.rondaRepository.findByIdAmbBloqueig(resposta.id_ronda, conn);
 
             if (!ronda) {
                 throw new AppError(404, "Ronda no trobada");
             }
 
+            const rondaAmbPregunta = await this.rondaRepository.findAmbPregunta(
+                resposta.id_ronda,
+                conn
+            );
+
             await this.validarRondaJugable(ronda, conn);
 
             await this.repository.delete(id, conn);
-            await this.calcularPuntsRonda(resposta.id_ronda, conn);
+            await this.calcularPuntsRonda(resposta.id_ronda, conn, rondaAmbPregunta);
 
             await conn.commit();
 

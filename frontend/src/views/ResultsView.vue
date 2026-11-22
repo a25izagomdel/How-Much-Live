@@ -3,6 +3,7 @@ import { onMounted, onBeforeUnmount, computed, watch, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { useGameStore } from '../stores/game'
 import Leaderboard from '../components/Leaderboard.vue'
+import TimerBar from '../components/TimerBar.vue'
 import FinalPointsChart from '../components/FinalPointsChart.vue'
 
 const router = useRouter()
@@ -32,11 +33,11 @@ const clasificacionFinalLista = computed(() =>
   }))
 )
 
-const maxDistancia = computed(() => 
+const maxDistancia = computed(() =>
   Math.max(1, ...(game.resultadosRonda?.results ?? []).map(r => r.distancia ?? 0))
 )
 
-const ampladaBarra = (r) => 
+const ampladaBarra = (r) =>
   `${Math.max(6, 100 - ((r.distancia ?? 0) / maxDistancia.value) * 100)}%`
 
 const puntosAnimados = ref([])
@@ -200,6 +201,11 @@ watch(
               Resposta correcta: {{ game.resultadosRonda.resposta_correcta }}
               {{ game.resultadosRonda.unitat }}
             </h2>
+            <TimerBar
+              class="temporitzador-resultats"
+              etiqueta="Propera pregunta"
+              :temporitzador="game.partida.estat_connexio ? game.temporitzadorResultats : null"
+            />
             <div class="resultats-grafic">
               <div
                 v-for="r in game.resultadosRonda.results"
@@ -232,6 +238,13 @@ watch(
           </div>
 
           <FinalPointsChart v-if="game.partidaFinalizada" />
+          <!-- El gràfic i la taula final conviuen: la taula conserva els punts
+               de la ronda anterior per a cada jugador. -->
+          <Leaderboard
+            v-if="game.partidaFinalizada"
+            :jugadores="clasificacionFinalLista"
+            :mi-id="game.partida.playerId"
+          />
           <Leaderboard
             v-else
             :jugadores="jugadoresClasificacion"
@@ -265,6 +278,12 @@ watch(
   color: var(--color-text-dark);
   padding-bottom: var(--space-2);
   border-bottom: 1.5px solid rgba(142, 101, 60, 0.28);
+}
+
+/* Comptador per a la següent pregunta */
+.temporitzador-resultats {
+  max-width: 420px;
+  align-self: center;
 }
 
 .final-corona {

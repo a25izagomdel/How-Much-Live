@@ -3,9 +3,13 @@
   ResultsScreen.uxml — resultats de la ronda i classificació
   (frontend/src/views/ResultsView.vue + frontend/src/components/Leaderboard.vue)
   ===========================================================================
+  Composició mòbil vertical: el detall de respostes i la classificació van
+  dins d'un ScrollView; TORNAR A SALA i SALIR queden fixes a sota.
+
   #room-code            codi de la partida
   #result-block         bloc "Resposta correcta" (s'amaga si la partida ha acabat)
   #correct-answer       "RESPOSTA CORRECTA: 101.000 hab."
+  #next-round-progress  barra prima del temps fins a la següent pregunta (oculta per defecte)
   #results-list         detall de cada jugador; els ResultRow d'exemple es
                         poden clonar o generar des de C#
   #leaderboard          contenidor de les files de classificació
@@ -25,63 +29,69 @@
         <ui:Label name="app-title" text="HOW MUCH LIVE" class="title" />
         <ui:Label name="finished-title" text="PARTIDA FINALITZADA" class="correct-title" style="display: none;" />
 
-        <ui:VisualElement name="result-block" class="correct-block">
-            <ui:Label name="correct-answer" text="RESPOSTA CORRECTA: 101.000 hab." class="correct-title" />
+        <ui:ScrollView class="screen-scroll results-scroll">
+            <ui:VisualElement class="screen-content">
+                <ui:VisualElement name="result-block" class="correct-block">
+                    <ui:Label name="correct-answer" text="RESPOSTA CORRECTA: 101.000 hab." class="correct-title" />
 
-            <ui:VisualElement name="results-list" class="results-list">
-                <ui:Instance template="ResultRow" name="result-0">
-                    <ui:AttributeOverrides element-name="result-text" text="Anna: 98.000 → 3 punts (total 9)" />
-                </ui:Instance>
-                <ui:Instance template="ResultRow" name="result-1">
-                    <ui:AttributeOverrides element-name="result-text" text="Marc: 120.000 → 2 punts (total 7)" />
-                </ui:Instance>
-                <ui:Instance template="ResultRow" name="result-2">
-                    <ui:AttributeOverrides element-name="result-text" text="Laia: 85.000 → 1 punts (total 5)" />
-                </ui:Instance>
-                <ui:Instance template="ResultRow" name="result-3">
-                    <ui:AttributeOverrides element-name="result-text" text="Pau: — → 0 punts (total 3)" />
-                </ui:Instance>
-                <ui:Instance template="ResultRow" name="result-4">
-                    <ui:AttributeOverrides element-name="result-text" text="Júlia: 110.000 → 0 punts (total 2)" />
-                </ui:Instance>
+                    <ui:ProgressBar name="next-round-progress" class="time-progress next-round-progress" value="0" title="" style="display: none;" />
+
+                    <ui:VisualElement name="results-list" class="results-list">
+                        <ui:Instance template="ResultRow" name="result-0">
+                            <ui:AttributeOverrides element-name="result-text" text="Anna: 98.000 → 3 punts (total 9)" />
+                        </ui:Instance>
+                        <ui:Instance template="ResultRow" name="result-1">
+                            <ui:AttributeOverrides element-name="result-text" text="Marc: 120.000 → 2 punts (total 7)" />
+                        </ui:Instance>
+                        <ui:Instance template="ResultRow" name="result-2">
+                            <ui:AttributeOverrides element-name="result-text" text="Laia: 85.000 → 1 punts (total 5)" />
+                        </ui:Instance>
+                        <ui:Instance template="ResultRow" name="result-3">
+                            <ui:AttributeOverrides element-name="result-text" text="Pau: — → 0 punts (total 3)" />
+                        </ui:Instance>
+                        <ui:Instance template="ResultRow" name="result-4">
+                            <ui:AttributeOverrides element-name="result-text" text="Júlia: 110.000 → 0 punts (total 2)" />
+                        </ui:Instance>
+                    </ui:VisualElement>
+                </ui:VisualElement>
+
+                <ui:VisualElement name="leaderboard" class="leaderboard">
+                    <ui:Instance template="LeaderboardRow" name="lb-row-0">
+                        <ui:AttributeOverrides element-name="lb-name" text="Anna" />
+                        <ui:AttributeOverrides element-name="lb-avatar-initial" text="A" />
+                        <ui:AttributeOverrides element-name="lb-points" text="9p" />
+                        <ui:AttributeOverrides element-name="lb-position" text="1r" />
+                    </ui:Instance>
+                    <ui:Instance template="LeaderboardRow" name="lb-row-1">
+                        <ui:AttributeOverrides element-name="lb-name" text="Marc" />
+                        <ui:AttributeOverrides element-name="lb-avatar-initial" text="M" />
+                        <ui:AttributeOverrides element-name="lb-points" text="7p" />
+                        <ui:AttributeOverrides element-name="lb-position" text="2n" />
+                    </ui:Instance>
+                    <ui:Instance template="LeaderboardRow" name="lb-row-2">
+                        <ui:AttributeOverrides element-name="lb-name" text="Laia" />
+                        <ui:AttributeOverrides element-name="lb-avatar-initial" text="L" />
+                        <ui:AttributeOverrides element-name="lb-points" text="5p" />
+                        <ui:AttributeOverrides element-name="lb-position" text="3r" />
+                    </ui:Instance>
+                    <ui:Instance template="LeaderboardRow" name="lb-row-3">
+                        <ui:AttributeOverrides element-name="lb-name" text="Pau" />
+                        <ui:AttributeOverrides element-name="lb-avatar-initial" text="P" />
+                        <ui:AttributeOverrides element-name="lb-points" text="3p" />
+                        <ui:AttributeOverrides element-name="lb-position" text="4t" />
+                    </ui:Instance>
+                    <ui:Instance template="LeaderboardRow" name="lb-row-4">
+                        <ui:AttributeOverrides element-name="lb-name" text="Júlia" />
+                        <ui:AttributeOverrides element-name="lb-avatar-initial" text="J" />
+                        <ui:AttributeOverrides element-name="lb-points" text="2p" />
+                        <ui:AttributeOverrides element-name="lb-position" text="5è" />
+                    </ui:Instance>
+
+                    <!-- Si no hi ha puntuacions (al Vue: <p class="vacio">) -->
+                    <ui:Label name="leaderboard-empty" text="Encara no hi ha puntuacions" class="lb-empty" style="display: none;" />
+                </ui:VisualElement>
             </ui:VisualElement>
-        </ui:VisualElement>
-
-        <ui:VisualElement name="leaderboard" class="leaderboard">
-            <ui:Instance template="LeaderboardRow" name="lb-row-0">
-                <ui:AttributeOverrides element-name="lb-name" text="Anna" />
-                <ui:AttributeOverrides element-name="lb-avatar-initial" text="A" />
-                <ui:AttributeOverrides element-name="lb-points" text="9p" />
-                <ui:AttributeOverrides element-name="lb-position" text="1r" />
-            </ui:Instance>
-            <ui:Instance template="LeaderboardRow" name="lb-row-1">
-                <ui:AttributeOverrides element-name="lb-name" text="Marc" />
-                <ui:AttributeOverrides element-name="lb-avatar-initial" text="M" />
-                <ui:AttributeOverrides element-name="lb-points" text="7p" />
-                <ui:AttributeOverrides element-name="lb-position" text="2n" />
-            </ui:Instance>
-            <ui:Instance template="LeaderboardRow" name="lb-row-2">
-                <ui:AttributeOverrides element-name="lb-name" text="Laia" />
-                <ui:AttributeOverrides element-name="lb-avatar-initial" text="L" />
-                <ui:AttributeOverrides element-name="lb-points" text="5p" />
-                <ui:AttributeOverrides element-name="lb-position" text="3r" />
-            </ui:Instance>
-            <ui:Instance template="LeaderboardRow" name="lb-row-3">
-                <ui:AttributeOverrides element-name="lb-name" text="Pau" />
-                <ui:AttributeOverrides element-name="lb-avatar-initial" text="P" />
-                <ui:AttributeOverrides element-name="lb-points" text="3p" />
-                <ui:AttributeOverrides element-name="lb-position" text="4t" />
-            </ui:Instance>
-            <ui:Instance template="LeaderboardRow" name="lb-row-4">
-                <ui:AttributeOverrides element-name="lb-name" text="Júlia" />
-                <ui:AttributeOverrides element-name="lb-avatar-initial" text="J" />
-                <ui:AttributeOverrides element-name="lb-points" text="2p" />
-                <ui:AttributeOverrides element-name="lb-position" text="5è" />
-            </ui:Instance>
-
-            <!-- Si no hi ha puntuacions (al Vue: <p class="vacio">) -->
-            <ui:Label name="leaderboard-empty" text="Encara no hi ha puntuacions" class="lb-empty" style="display: none;" />
-        </ui:VisualElement>
+        </ui:ScrollView>
 
         <ui:VisualElement class="results-actions">
             <ui:Button name="btn-new-game" text="TORNAR A SALA" class="btn" />

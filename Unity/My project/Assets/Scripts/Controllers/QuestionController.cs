@@ -28,7 +28,10 @@ namespace HowMuch.Controllers
         private Label _sliderMax;
         private SliderInt _answerSlider;
         private Button _btnAnswer;
+        private Button _btnCloseRound;
         private ProgressBar _voteProgress;
+        private ProgressBar _timeProgress;
+        private IVisualElementScheduledItem _tempsScheduled;
 
         private int _idPreguntaMostrada = -1;
         private int _rondaMostrada = -1;
@@ -50,21 +53,33 @@ namespace HowMuch.Controllers
             _sliderMax = Root.Find<Label>("slider-max");
             _answerSlider = Root.Find<SliderInt>("answer-slider");
             _btnAnswer = Root.Find<Button>("btn-answer");
+            _btnCloseRound = Root.Find<Button>("btn-close-round");
             _voteProgress = Root.Find<ProgressBar>("vote-progress");
+            _timeProgress = Root.Find<ProgressBar>("time-progress");
 
             if (_answerSlider != null) _answerSlider.RegisterValueChangedCallback(OnSliderChanged);
             if (_btnAnswer != null) _btnAnswer.clicked += OnRespondre;
+            if (_btnCloseRound != null) _btnCloseRound.clicked += OnTancarRonda;
 
             // En reconstruir la pantalla (reconnexió) cal tornar a inicialitzar el
             // slider encara que la ronda sigui la mateixa.
             _idPreguntaMostrada = -1;
             _rondaMostrada = -1;
+
+            // ScreenManager clona una arrel nova a cada navegació: el scheduler
+            // s'ha de crear sobre l'arrel actual atada al controlador.
+            _tempsScheduled?.Pause();
+            _tempsScheduled = Root.schedule.Execute(ActualitzarTemps).Every(250);
         }
 
         protected override void OnUnbind()
         {
+            _tempsScheduled?.Pause();
+            _tempsScheduled = null;
+
             if (_answerSlider != null) _answerSlider.UnregisterValueChangedCallback(OnSliderChanged);
             if (_btnAnswer != null) _btnAnswer.clicked -= OnRespondre;
+            if (_btnCloseRound != null) _btnCloseRound.clicked -= OnTancarRonda;
         }
 
         protected override void Render()
@@ -90,7 +105,9 @@ namespace HowMuch.Controllers
             _answerUnit.SetText(pregunta.Unitat);
 
             ActualitzarProgress();
+            ActualitzarTemps();
             ActualitzarBoto();
+            ActualitzarBotoTancar();
         }
 
         private void InicialitzarPregunta(QuestionDto pregunta)
@@ -142,6 +159,39 @@ namespace HowMuch.Controllers
             _voteProgress.value = Mathf.Clamp01((float)progres.Answered / progres.Total) * 100f;
         }
 
+        /// <summary>
+        /// Temps restant per tancar la votació. El deadline és del servidor: el
+        /// client només el descompta i no envia cap missatge ni tanca la ronda.
+        /// </summary>
+        private void ActualitzarTemps()
+        {
+            if (_timeProgress == null || !IsBound) return;
+
+            if (!State.TeTemporitzadorVot)
+            {
+                AmagarTemps(_timeProgress);
+                return;
+            }
+
+            double segonsRestants;
+            double progres = State.ObtenerProgresVot(out segonsRestants);
+
+            _timeProgress.SetVisible(true);
+            _timeProgress.value = Mathf.Clamp01((float)progres) * 100f;
+            _timeProgress.title = $"TEMPS PER VOTAR · {Math.Ceiling(segonsRestants):0} s";
+
+            bool danger = segonsRestants <= 5d;
+            _timeProgress.EnableInClassList("time-progress--warning", segonsRestants <= 10d && !danger);
+            _timeProgress.EnableInClassList("time-progress--danger", danger);
+        }
+
+        private static void AmagarTemps(ProgressBar barra)
+        {
+            barra.SetVisible(false);
+            barra.EnableInClassList("time-progress--warning", false);
+            barra.EnableInClassList("time-progress--danger", false);
+        }
+
         private void ActualitzarBoto()
         {
             if (_btnAnswer == null) return;
@@ -154,6 +204,26 @@ namespace HowMuch.Controllers
                 _answerSlider.SetEnabled(!bloquejat && State.Connectat);
         }
 
+        /// <summary>
+        /// El tancament manual és una acció d'amfitrió i només té sentit mentre
+        /// hi hagi una ronda oberta (encara no hi hagi resultats ni final).
+        /// El servidor torna `NOT_HOST` / `ROUND_NOT_ACTIVE` si l'estat canvia.
+        /// </summary>
+        private void ActualitzarBotoTancar()
+        {
+            if (_btnCloseRound == null) return;
+
+            bool rondaActiva = State.PreguntaActual != null
+                && State.ResultatsRonda == null
+                && !State.PartidaFinalitzada
+                && State.EstatPartida != "esperant"
+                && State.EstatPartida != "acabada";
+
+            bool mostrar = State.EsHost && rondaActiva;
+            _btnCloseRound.SetVisible(mostrar);
+            _btnCloseRound.SetEnabled(mostrar && State.Connectat);
+        }
+
         private void OnSliderChanged(ChangeEvent<int> evt)
         {
             _answerValue.SetText(UiExtensions.FormatNombre(evt.newValue));
@@ -162,6 +232,11 @@ namespace HowMuch.Controllers
         private void OnRespondre()
         {
             AsyncUtil.FireAndForget(EnviarRespostaAsync());
+        }
+
+        private void OnTancarRonda()
+        {
+            AsyncUtil.FireAndForget(Game.TancarRondaAsync());
         }
 
         private async Task EnviarRespostaAsync()

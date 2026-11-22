@@ -3,6 +3,7 @@
   PlayerCard.uxml — targeta de jugador del lobby (LobbyView.vue)
   Es pot instanciar des de C# (VisualTreeAsset.Instantiate) o des d'un altre
   UXML amb <ui:Instance template="PlayerCard" />.
+  En portrait, el nom i el "LISTO" s'apilen dins d'una targeta compacta.
   Elements per connectar-hi codi:
     #avatar-initial · lletra de l'avatar (substitut del 👤)
     #avatar-image   · imatge de l'avatar (oculta fins que tinguis sprite)
@@ -11,7 +12,7 @@
 -->
 <ui:UXML xmlns:ui="UnityEngine.UIElements">
     <ui:Style src="../Styles/main.uss" />
-    <ui:VisualElement class="card player-card">
+    <ui:VisualElement class="card player-card player-card--mobile">
         <ui:VisualElement class="card__seam" picking-mode="Ignore" />
         <ui:VisualElement class="player-info">
             <ui:VisualElement class="avatar">
@@ -20,6 +21,6 @@
             </ui:VisualElement>
             <ui:Label name="player-name" text="Jugador" class="player-name" />
         </ui:VisualElement>
-        <ui:Toggle name="ready-toggle" label="LISTO" class="ready" />
+        <ui:Toggle name="ready-toggle" label="LISTO" class="ready ready--mobile" />
     </ui:VisualElement>
 </ui:UXML>

@@ -85,6 +85,8 @@ namespace HowMuch.Models
         [JsonProperty("role")] public string Role { get; set; }
         [JsonProperty("listo")] public bool Listo { get; set; }
         [JsonProperty("punts")] public int Punts { get; set; }
+        // `ROOM_STATE.jugadors[].haRespost` (snapshot de qui ja ha votat).
+        [JsonProperty("haRespost")] public bool HaRespost { get; set; }
 
         public bool EsHost => Role == "host";
     }
@@ -92,16 +94,41 @@ namespace HowMuch.Models
     /// <summary>
     /// Payload de `joined` (només al participant que acaba d'entrar).
     /// El token privat s'ha de desar per poder reentrar amb `JOIN_ROOM`.
+    /// A més de la identitat, porta el snapshot per reconstruir la pantalla
+    /// després d'un F5/reconnexió (estat, ronda, pregunta, resultats i classificació).
     /// </summary>
     public class JoinedPayload
     {
         [JsonProperty("playerId")] public string PlayerId { get; set; }
         [JsonProperty("id_participant")] public int? IdParticipant { get; set; }
+        [JsonProperty("nom")] public string Nom { get; set; }
         [JsonProperty("codi_partida")] public string CodiPartida { get; set; }
         [JsonProperty("role")] public string Role { get; set; }
         [JsonProperty("punts")] public int Punts { get; set; }
         [JsonProperty("listo")] public bool Listo { get; set; }
         [JsonProperty("token")] public string Token { get; set; }
+
+        // ----- Snapshot de reconnexió -----
+        // `esperant` | `en curs` | `acabada` (enum de PARTIDA.estat).
+        [JsonProperty("estat")] public string Estat { get; set; }
+        [JsonProperty("ronda")] public int Ronda { get; set; }
+        [JsonProperty("num_rondas")] public int NumRondas { get; set; }
+        [JsonProperty("pregunta")] public QuestionDto Pregunta { get; set; }
+        // Cert si aquest jugador ja ha enviat la resposta de la ronda oberta.
+        [JsonProperty("jaHaRespost")] public bool JaHaRespost { get; set; }
+        // Mateixa forma que `ROUND_RESULTS.payload`; només si la ronda és tancada.
+        [JsonProperty("resultats")] public RoundResultsPayload Resultats { get; set; }
+        [JsonProperty("classificacioFinal")] public List<ClassificationRowDto> ClassificacioFinal { get; set; }
+
+        // ----- Temporitzadors additius -----
+        // El servidor és l'única autoritat: deadlines absoluts en epoch-ms i
+        // l'hora d'emissió (`ara_servidor_ms`) per descomptar el retard de xarxa.
+        // Són null quan el snapshot no té ni pregunta oberta ni resultats.
+        [JsonProperty("deadline_vot")] public long? DeadlineVot { get; set; }
+        [JsonProperty("durada_vot_ms")] public long? DuradaVotMs { get; set; }
+        [JsonProperty("deadline_resultats")] public long? DeadlineResultats { get; set; }
+        [JsonProperty("durada_resultats_ms")] public long? DuradaResultatsMs { get; set; }
+        [JsonProperty("ara_servidor_ms")] public long AraServidorMs { get; set; }
     }
 
     /// <summary>Payload de `ROOM_STATE`.</summary>
@@ -109,6 +136,7 @@ namespace HowMuch.Models
     {
         [JsonProperty("codi_partida")] public string CodiPartida { get; set; }
         [JsonProperty("count")] public int Count { get; set; }
+        [JsonProperty("answered")] public int Answered { get; set; }
         [JsonProperty("jugadors")] public List<PlayerDto> Jugadors { get; set; } = new List<PlayerDto>();
     }
 
@@ -133,6 +161,9 @@ namespace HowMuch.Models
         [JsonProperty("nombre_ronda")] public int NombreRonda { get; set; }
         [JsonProperty("num_rondas")] public int NumRondas { get; set; }
         [JsonProperty("question")] public QuestionDto Question { get; set; }
+        [JsonProperty("deadline_vot")] public long? DeadlineVot { get; set; }
+        [JsonProperty("durada_vot_ms")] public long? DuradaVotMs { get; set; }
+        [JsonProperty("ara_servidor_ms")] public long AraServidorMs { get; set; }
     }
 
     /// <summary>Payload de `ANSWER_RECEIVED`.</summary>
@@ -146,6 +177,9 @@ namespace HowMuch.Models
     {
         [JsonProperty("answered")] public int Answered { get; set; }
         [JsonProperty("total")] public int Total { get; set; }
+        [JsonProperty("deadline_vot")] public long? DeadlineVot { get; set; }
+        [JsonProperty("durada_vot_ms")] public long? DuradaVotMs { get; set; }
+        [JsonProperty("ara_servidor_ms")] public long AraServidorMs { get; set; }
     }
 
     /// <summary>
@@ -187,6 +221,10 @@ namespace HowMuch.Models
 
         [JsonProperty("classificacio")] public List<ClassificationRowDto> Classificacio { get; set; } =
             new List<ClassificationRowDto>();
+
+        [JsonProperty("deadline_resultats")] public long? DeadlineResultats { get; set; }
+        [JsonProperty("durada_resultats_ms")] public long? DuradaResultatsMs { get; set; }
+        [JsonProperty("ara_servidor_ms")] public long AraServidorMs { get; set; }
     }
 
     /// <summary>Payload de `GAME_FINISH`.</summary>
