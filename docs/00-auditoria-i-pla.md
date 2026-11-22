@@ -44,8 +44,10 @@ però pendent de validar en Play, i continuen havent-hi buits funcionals (classi
 > L'amfitrió pot enviar `CLOSE_ROUND` i hi ha un timeout configurable (`VOTE_TIMEOUT_MS`, 60 s per
 > defecte) amb temporitzador en memòria. Hi ha dos workflows: `ci.yml` (Node 24.12, sintaxi, build i
 > 38 proves) i `deploy.yml`, que espera l'èxit de CI a `main`, aprovació de l'entorn `production` i
-> un `health-check.sh` post-desplegament. Les migracions del 17/11 (`rejoin_token` i `BIGINT`) són
-> automàtiques via `db-compat.sh`; la resta continuen sent manuals.
+> un `health-check.sh` post-desplegament. Les migracions vigents (`rejoin_token` i `BIGINT` del
+> 17/11, i `imagen_*` del 19/11) són automàtiques via `db-compat.sh`; la resta continuen sent manuals.
+> La integració de `develop` afegeix el podio i el gràfic final (`chart.js`) i la imatge opcional
+> de cada pregunta (Unsplash, best-effort), sense canviar el contracte WS.
 
 ## 2. Matriu de compliment
 
@@ -93,14 +95,16 @@ Llegenda: ✅ complert · 🟡 parcial · ❌ absent.
    `npm run build` i les 38 proves amb MySQL 8 efímer; `deploy.yml` només s'enganxa amb
    `workflow_run` de `CI` exitós a `main`, amb `environment: production`, `concurrency` i
    `timeout-minutes`, i acaba amb `sh scripts/health-check.sh` (`/api/health`, `/health`,
-   `/manager/health` i handshake `/ws`). `db-compat.sh` aplica automàticament les dues migracions
-   idempotents del 17/11 (`rejoin_token` i `BIGINT`); la resta continuen sent manuals.
+   `/manager/health` i handshake `/ws`). `db-compat.sh` aplica automàticament les tres migracions
+   idempotents vigents (`rejoin_token`, `BIGINT` i `imagen_*`); la resta continuen sent manuals.
 
 ### 3.2 Forats que continuen oberts
 
 4. **~~Resultats sense diferència ni gràfic~~ → resolt.** `ROUND_RESULTS` inclou `distancia` per a
-   cada resposta i `ResultsView.vue` pinta barres de distància amb el marcador «TÚ» i passa
-   `puntsRonda` al `Leaderboard`.
+   cada resposta i `ResultsView.vue` pinta barres de distància amb el marcador «TÚ», passa
+   `puntsRonda` al `Leaderboard` i mostra podio animat i `FinalPointsChart` en acabar. Unity encara
+   no pinta la distància ni el gràfic. Afegit el 22/11: imatge de pregunta via Unsplash, opcional si
+   no hi ha `UNSPLASH_ACCESS_KEY`.
 5. **Classificació no calculada en SQL.** No hi ha endpoint tipus
    `GET /api/partidas/:id/classificacio`; es reconstrueix en memòria i no es pot consultar una
    partida acabada sense sala viva. Incompleix RAD-3.
@@ -112,9 +116,10 @@ Llegenda: ✅ complert · 🟡 parcial · ❌ absent.
    l'host original reentri amb el seu token i conservi el rol. Passat el marge, el rol passa al
    primer connectat i la sala deixa d'estar bloquejada. La prova automatitzada cobreix el F5
    dins del marge; el traspàs complet als 60 s es verifica manualment.
-9. **Migracions automàtiques (resolt per als volums antics del 17/11).** `db-compat.sh` aplica
-   `rejoin_token` i `BIGINT` en ordre i amb fail-fast; la resta de migracions segueixen sent manuals.
-   `ci.yml` executa les 38 proves amb Node 24.12 i `deploy.yml` acaba amb `health-check.sh` (vegeu §3.1).
+9. **Migracions automàtiques (resolt per als volums antics).** `db-compat.sh` aplica en ordre i amb
+   fail-fast `rejoin_token`, `BIGINT` i, des del 22/11, `2026-11-19_pregunta_imagen.sql`; la resta de
+   migracions segueixen sent manuals. `ci.yml` executa les 38 proves amb Node 24.12 i `deploy.yml`
+   acaba amb `health-check.sh` (vegeu §3.1).
 
 ## 4. El que ja està bé i no s'ha de refer
 

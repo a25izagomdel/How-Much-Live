@@ -17,8 +17,8 @@ Prioritat: **P0** imprescindible per a l'MVP · **P1** ampliació o millora · *
 | US-08 | Com a jugador, vull veure quants participants han respost, sense veure els valors. | Servidor, DI, Unity | P0 | US-07 | ✅ |
 | US-09 | Com a amfitrió, vull tancar la ronda quan algun jugador no respon per no bloquejar la partida. | Servidor, DI, Unity | P0 | US-08 | ✅ (`CLOSE_ROUND`, 18/11) |
 | US-10 | Com a jugador, vull que la ronda es tanqui sola en esgotar-se el temps perquè ningú no es quedi esperant. | Servidor, DI, Unity | P0 | US-09 | ✅ (`VOTE_TIMEOUT_MS`, timer en memòria) |
-| US-11 | Com a jugador, vull veure la resposta correcta, la meva estimació i la diferència en acabar la ronda. | Servidor, DI, Unity | P0 | US-07 | 🟡 (falta `distancia`) |
-| US-12 | Com a jugador, vull una representació gràfica comparativa de les estimacions. | DI, Unity | P0 | US-11 | ❌ |
+| US-11 | Com a jugador, vull veure la resposta correcta, la meva estimació i la diferència en acabar la ronda. | Servidor, DI, Unity | P0 | US-07 | 🟡 (web ✅ amb `distancia` i barres; Unity no pinta la distància) |
+| US-12 | Com a jugador, vull una representació gràfica comparativa de les estimacions. | DI, Unity | P0 | US-11 | 🟡 (web ✅ amb `FinalPointsChart` i podio; Unity pendent) |
 | US-13 | Com a jugador, vull veure la classificació actualitzada després de cada ronda. | Servidor, DI, Unity | P0 | US-11 | ✅ |
 | US-14 | Com a jugador, vull veure la classificació final en acabar la partida. | Servidor, DI, Unity | P0 | US-13 | ✅ |
 | US-15 | Com a amfitrió, vull crear una partida nova des dels resultats per continuar jugant. | Servidor, DI | P0 | US-14 | ✅ |

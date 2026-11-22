@@ -6,15 +6,19 @@
 #   - 13/11/2026: la té NOT NULL i amb índex únic;
 #   - després del revert del 15/11: la pot tenir nullable gràcies a l'antic
 #     pas de compatibilitat;
-#   - abans del 17/11/2026: PREGUNTA.resposta_correcta/minimo/maximo són INT.
+#   - abans del 17/11/2026: PREGUNTA.resposta_correcta/minimo/maximo són INT;
+#   - abans del 19/11/2026: PREGUNTA no té imagen_url/imagen_keyword/imagen_alt.
 #
 # El codi actual sempre genera i desa un rejoin_token, així que el desplegament
-# aplica, en aquest ordre, les migracions definitives del 17/11:
+# aplica, en aquest ordre i amb fail-fast, les migracions vigents:
 #   1. rejoin_token: afegeix la columna si falta, omple els participants antics
 #      amb UUID(), la deixa NOT NULL i crea l'índex únic.
 #   2. BIGINT de PREGUNTA: eixampla resposta_correcta, minimo i maximo a BIGINT.
+#   3. imatges de PREGUNTA: afegeix imagen_url, imagen_keyword i imagen_alt i
+#      omple els metadats de les 15 preguntas inicials. El servei d'imatges és
+#      best-effort, però així el volum antic coincideix amb init.sql.
 #
-# Totes dues són idempotents (comproven information_schema abans de cada DDL),
+# Totes tres són idempotents (comproven information_schema abans de cada DDL),
 # no eliminen columnes ni taules i no toquen les migracions històriques del
 # 15/11 (rollback i compatibilitat nullable), que són incompatibles amb el codi
 # actual. No es modifica database/init.sql.
@@ -31,9 +35,10 @@ set -u
 
 SQL_TOKEN="database/migrations/2026-11-17_rejoin_token.sql"
 SQL_BIGINT="database/migrations/2026-11-17_bigint_preguntas.sql"
+SQL_IMAGEN="database/migrations/2026-11-19_pregunta_imagen.sql"
 CONTENIDOR="xampp_container2"
 
-for SQL in "$SQL_TOKEN" "$SQL_BIGINT"; do
+for SQL in "$SQL_TOKEN" "$SQL_BIGINT" "$SQL_IMAGEN"; do
     if [ ! -f "$SQL" ]; then
         echo "ERROR: no trobo $SQL; cal executar-ho des de l'arrel del repositori." >&2
         exit 1
@@ -76,9 +81,11 @@ aplicar_migracio() {
 }
 
 # Ordre: primer el token (el codi actual no pot inserir participants sense la
-# columna) i després els BIGINT. Si la primera falla, no s'intenta la segona.
+# columna), després els BIGINT i finalment les columnes d'imatge. Si una falla,
+# no s'intenten les següents i el desplegament s'atura.
 aplicar_migracio "$SQL_TOKEN" || exit 1
 aplicar_migracio "$SQL_BIGINT" || exit 1
+aplicar_migracio "$SQL_IMAGEN" || exit 1
 
 echo "==> Migracions de compatibilitat verificades."
 exit 0

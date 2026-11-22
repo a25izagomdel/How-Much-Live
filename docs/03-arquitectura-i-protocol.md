@@ -79,13 +79,17 @@ contracte de dades (`codi_partida`, `punts`, `valor_estimat`).
 |---|---|---|
 | `joined` | `playerId`, `id_participant`, `nom`, `codi_partida`, `role`, `punts`, `listo`, `token`, `estat`, `ronda`, `num_rondas`, `pregunta?`, `jaHaRespost`, `resultats?`, `classificacioFinal?`, `deadline_vot?`, `durada_vot_ms?`, `deadline_resultats?`, `durada_resultats_ms?`, `ara_servidor_ms?` | Només al participant que entra. El `token` només s'envia al propi participant; els camps de temps són `null` quan no hi ha comptador actiu |
 | `ROOM_STATE` | `codi_partida`, `count`, `answered`, `jugadors[{playerId, id_participant, nom, role, listo, punts, haRespost}]` | Tota la sala |
-| `ROUND_STARTED` | `nombre_ronda`, `num_rondas`, `question{id_pregunta, enunciat, minimo, maximo, unitat}`, `deadline_vot`, `durada_vot_ms`, `ara_servidor_ms` | Tota la sala |
+| `ROUND_STARTED` | `nombre_ronda`, `num_rondas`, `question{id_pregunta, enunciat, minimo, maximo, unitat, imagen_url?, imagen_alt?}`, `deadline_vot`, `durada_vot_ms`, `ara_servidor_ms` | Tota la sala |
 | `ANSWER_RECEIVED` | `accepted: true` | Només a qui respon |
 | `VOTE_PROGRESS` | `answered`, `total`, `deadline_vot`, `durada_vot_ms`, `ara_servidor_ms` | Tota la sala (sense valors de resposta) |
 | `ROUND_RESULTS` | `id_ronda`, `nombre_ronda`, `enunciat`, `resposta_correcta`, `unitat`, `results[{playerId, id_participant, nom, valor_estimat, distancia, punts, posicio, total}]`, `classificacio[{posicio, playerId, id_participant, nom, punts}]`, `deadline_resultats`, `durada_resultats_ms`, `ara_servidor_ms` | Tota la sala |
 | `GAME_FINISH` | `classificacio[...]` | Tota la sala |
 | `NEW_GAME` | `codi_partida`, `id_participant_host`, `token` | Tota la sala, un missatge per jugador; `id_participant_host` i `token` només amb valor per a l'amfitrió |
 | `ERROR` | `code`, `message` | Només a qui ha provocat l'error |
+
+Els camps `imagen_url` i `imagen_alt` són additius a `question` (i al `pregunta` del snapshot
+`joined`): el servidor els resol amb `UnsplashService` de forma best-effort i el client web mostra
+la foto si hi és. Unity ignora els camps nous. No canvia cap nom de missatge ni de camp existent.
 
 `ROUND_RESULTS` inclou `distancia` per a cada resposta (`null` si el jugador no ha respost) per
 poder mostrar-la i dibuixar el gràfic (vegeu `00-auditoria-i-pla.md` §3.2, punt 4). Abans d'emetre'l es
@@ -228,6 +232,7 @@ necessita el proxy de Vite o Nginx.
 | `GET/PATCH/DELETE` | `/api/participants/:id` | Consulta / edició / baixa. `PATCH` i `DELETE` exigeixen la capçalera `x-rejoin-token`: sense ella 403, si no coincideix 404 |
 | `GET/POST` | `/api/respostes` | Llistat / alta de respostes |
 | `GET/PATCH/DELETE` | `/api/respostes/:id` | Consulta / edició / esborrat |
+| `GET` | `/api/images/search?q=` | Cerca d'imatge a Unsplash (best-effort; sense clau a la resposta). Públic i sense límit de peticions |
 
 Qualsevol error no previst (500) respon amb `{"error":"Error intern del servidor"}`, sense detalls
 de SQL ni interns. `scripts/health-check.sh` comprova `/api/health`, `/health`, `/manager/health` i

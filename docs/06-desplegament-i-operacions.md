@@ -22,7 +22,7 @@ Què implica:
 |---|---|
 | `git sparse-checkout set --no-cone '/*' '!/Unity/'` | Configura el working tree del servidor per excloure `Unity/`: el client d'escriptori es versiona a `develop`/`main`, però no s'ha de desplegar. És idempotent i s'executa abans del `pull` perquè la primera vegada el servidor encara no té res descarregat. La resta de fitxers (i els build de Docker) no canvien: cap Dockerfile fa servir `Unity/` com a context |
 | `git pull origin main` | Si el directori de producció té canvis locals, el pull pot fallar o deixar un estat híbrid: comprova `git status` abans de desplegar. Amb sparse-checkout actiu, un `pull` que afegeix fitxers de `Unity/` no els escriu al disc ni genera canvis pendents |
-| `db-compat.sh` | Aplica les dues migracions idempotents del 17/11, en ordre i amb fail-fast: `2026-11-17_rejoin_token.sql` (columna, `UUID()`, `NOT NULL`, índex únic) i `2026-11-17_bigint_preguntas.sql` (`PREGUNTA` a `BIGINT`). És l'**única** migració automàtica; si el contenidor no existeix no fa res. Si alguna falla, el job falla i **no** es reconstrueix el stack |
+| `db-compat.sh` | Aplica les tres migracions idempotents vigents, en ordre i amb fail-fast: `2026-11-17_rejoin_token.sql` (columna, `UUID()`, `NOT NULL`, índex únic), `2026-11-17_bigint_preguntas.sql` (`PREGUNTA` a `BIGINT`) i `2026-11-19_pregunta_imagen.sql` (`imagen_url`/`imagen_keyword`/`imagen_alt`). És l'**única** migració automàtica; si el contenidor no existeix no fa res. Si alguna falla, el job falla i **no** es reconstrueix el stack |
 | `up -d --build` | Reconstrueix les imatges i recrea els contenidors; els serveis estan caiguts o servint la versió vella mentre dura la construcció (1–3 min en una VM petita) |
 | `health-check.sh` | Comprova amb reintents (30 × 2 s per endpoint) `/api/health`, `/health` (directe del gestor), `/manager/health` (via Nginx) i el handshake `/ws` (HTTP 101). Si alguna falla, el job de deploy falla explícitament; no llegeix `.env` ni secrets |
 
@@ -31,7 +31,8 @@ Per comprovar la exclusió al servidor: `git -C "$DEPLOY_PATH" sparse-checkout l
 `git -C "$DEPLOY_PATH" sparse-checkout disable`.
 
 Més enllà d'aquest pas de compatibilitat, el workflow **no** aplica altres migracions. Les de
-`database/migrations/` que no siguin la del token s'han d'aplicar a mà (vegeu §3). La verificació
+`database/migrations/` que no siguin les tres vigents (les històriques del 15/11) s'han d'aplicar a
+mà (vegeu §3). La verificació
 automàtica posterior la fa `scripts/health-check.sh` (§6) i la verificació funcional segueix sent
 manual (§6); les proves les executa el workflow de CI (vegeu §1.1).
 
@@ -77,8 +78,9 @@ Això no substitueix la validació de CI, producció ni Unity Play.
 
 - Viuen a `database/migrations/` i s'ordenen pel nom: `YYYY-MM-DD_descripcio.sql`.
 - **No s'apliquen automàticament**, amb una excepció: `scripts/db-compat.sh` executa, en ordre i amb
-  fail-fast, `2026-11-17_rejoin_token.sql` i `2026-11-17_bigint_preguntas.sql` a cada desplegament.
-  La resta es llancen a mà contra el contenidor de MySQL.
+  fail-fast, `2026-11-17_rejoin_token.sql`, `2026-11-17_bigint_preguntas.sql` i
+  `2026-11-19_pregunta_imagen.sql` a cada desplegament. La resta es llancen a mà contra el contenidor
+  de MySQL.
 - **Han de ser idempotents** igualment: consulten `information_schema` abans de fer DDL i es poden
   executar una vegada i una altra sense efecte.
 - Aplicar-les:
@@ -96,18 +98,21 @@ Això no substitueix la validació de CI, producció ni Unity Play.
 |---|---|---|
 | `2026-11-17_rejoin_token.sql` | Afegeix `PARTICIPANTS.rejoin_token`, omple les files antigues amb `UUID()`, la deixa `NOT NULL` i crea l'índex únic | **Automàticament** a cada desplegament, via `scripts/db-compat.sh`. Idempotent i sense efecte si ja hi és |
 | `2026-11-17_bigint_preguntas.sql` | Passa `PREGUNTA.resposta_correcta`, `minimo` i `maximo` a `BIGINT` | **Automàticament** a cada desplegament, via `db-compat.sh`, després de la del token. Idempotent i sense efecte si ja hi és |
+| `2026-11-19_pregunta_imagen.sql` | Afegeix `PREGUNTA.imagen_url`, `imagen_keyword` i `imagen_alt`, i omple els metadats de les 15 preguntes inicials | **Automàticament** a cada desplegament, via `db-compat.sh`, en tercer lloc. Idempotent i sense efecte si ja hi és; la imatge final la resol Unsplash de forma opcional |
 | `2026-11-15_compat_rejoin_token_nullable.sql` | Fa nullable `PARTICIPANTS.rejoin_token`; no elimina res | Històric. Ja **no** s'aplica automàticament; el substitueix la migració del 17/11 |
 | `2026-11-15_rollback_rejoin_token.sql` | Elimina `PARTICIPANTS.rejoin_token` i el seu índex únic i torna `RESPUESTA.id_participant` a `RESTRICT` | Manual i opcional, **incompatible** amb el codi actual: el deixaria sense poder desar el token |
 
-Per a un volum antic, `db-compat.sh` aplica la migració de `BIGINT` just després de la del token; no
-cal executar-la a mà. Si cal llançar alguna de les dues manualment (diagnòstic, per exemple):
+Per a un volum antic, `db-compat.sh` aplica la migració de `BIGINT` just després de la del token i la
+d'imatges al final; no cal executar-les a mà. Si cal llançar alguna de les tres manualment
+(diagnòstic, per exemple):
 
 ```bash
 docker exec -i xampp_container2 /opt/lampp/bin/mysql -u root \
   < database/migrations/2026-11-17_bigint_preguntas.sql
 ```
 
-Gràcies al `db-compat.sh`, l'ordre entre desplegar i migrar el token i el `BIGINT` ja no importa. Si
+Gràcies al `db-compat.sh`, l'ordre entre desplegar i migrar el token, el `BIGINT` i les imatges ja no
+importa. Si
 el job falla a `db-compat.sh`, el stack **no** es reconstrueix: arregla el MySQL i torna a llançar el
 desplegament, o aplica el fitxer a mà:
 
@@ -142,9 +147,9 @@ curs queden sense files a la BD. No fer-ho amb gent jugant.
 |---|---|
 | El deploy falla durant el `build` o el `up` | `docker compose up -d` al servidor arrenca amb les imatges anteriors si encara existeixen; si no, cal tornar a construir des del commit anterior |
 | El deploy falla a `db-compat.sh` | El stack **no** s'ha reconstruït i el codi vell continua servint. Arreglar MySQL (`docker start xampp_container2`, comprovar que root no demana contrasenya) i tornar a llançar el workflow |
-| Cal tornar a una versió anterior del codi | `git revert` (o `git reset` sobre `main`) i deixar que el workflow desplegui. Revisa si la reversió toca `database/init.sql`; les dues migracions del 17/11 no es desfan soles |
+| Cal tornar a una versió anterior del codi | `git revert` (o `git reset` sobre `main`) i deixar que el workflow desplegui. Revisa si la reversió toca `database/init.sql`; les tres migracions vigents no es desfan soles |
 | Host desconnectat i sala bloquejada | El codi actual transfereix el rol al primer jugador connectat al cap de 60 s (`TEMPS_GRACIA`). Si l'host original torna abans, conserva el rol. No cal cap acció manual |
-| Vols l'esquema igual que `init.sql` | No executis cap rollback: `init.sql` ja inclou el token i els `BIGINT`. En un volum antic aplica les dues migracions del 17/11 (§3.1); el rollback del 15/11 és incompatible amb el codi actual |
+| Vols l'esquema igual que `init.sql` | No executis cap rollback: `init.sql` ja inclou el token, els `BIGINT` i les columnes d'imatge. En un volum antic aplica les tres migracions vigents (§3.1); el rollback del 15/11 és incompatible amb el codi actual |
 
 Regla: **les migracions no s'esborren mai**; es corregeixen amb una de nova.
 

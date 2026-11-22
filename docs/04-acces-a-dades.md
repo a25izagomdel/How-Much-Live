@@ -51,7 +51,7 @@ Cardinalitats:
 | `CATEGORIA` | `id_categoria`, `nom_categoria` | PK `id_categoria`; `nom` NOT NULL |
 | `PARTIDA` | `id_partida`, `estat`, `codi_partida`, `data_inici`, `id_categoria`, `num_rondas`, `num_participants` | PK; `codi_partida` UNIQUE; FK `id_categoria`; `estat` ENUM(`esperant`,`en curs`,`acabada`) |
 | `PARTICIPANTS` | `id_participant`, `nom`, `codi_partida`, `rejoin_token` | PK; `UNIQUE (codi_partida, nom)`; `rejoin_token` UNIQUE i NOT NULL (generat pel servidor); FK `codi_partida` |
-| `PREGUNTA` | `id_pregunta`, `enunciat`, `resposta_correcta`, `unitat`, `minimo`, `maximo`, `id_categoria` | PK; FK `id_categoria`; `resposta_correcta` `BIGINT NOT NULL`; `minimo`/`maximo` `BIGINT NULL` |
+| `PREGUNTA` | `id_pregunta`, `enunciat`, `resposta_correcta`, `unitat`, `minimo`, `maximo`, `id_categoria`, `imagen_url`, `imagen_keyword`, `imagen_alt` | PK; FK `id_categoria`; `resposta_correcta` `BIGINT NOT NULL`; `minimo`/`maximo` `BIGINT NULL`; columnes d'imatge `NULL` |
 | `RONDA` | `id_ronda`, `nombre_ronda`, `estat`, `codi_partida`, `id_pregunta` | PK; FK `codi_partida`; FK `id_pregunta`; `estat` ENUM(`en espera`,`oberta`,`tancada`) |
 | `RESPUESTA` | `id_resposta`, `id_participant`, `id_ronda`, `valor_estimat`, `posicio`, `punts` | PK; `UNIQUE (id_participant, id_ronda)`; FK participant `RESTRICT`; FK ronda |
 
@@ -68,6 +68,15 @@ cascade) amb `database/migrations/2026-11-17_rejoin_token.sql`: columna `VARCHAR
 El 17/11 també es van passar `resposta_correcta`, `minimo` i `maximo` de `INT` a `BIGINT`. Els
 volums nous ho prenen de `init.sql`; els antics reben automàticament la migració idempotent
 `database/migrations/2026-11-17_bigint_preguntas.sql` via `db-compat.sh`, després de la del token.
+
+El 19/11 s'hi van afegir tres columnes opcionals a `PREGUNTA` per a la imatge de cada pregunta:
+`imagen_url VARCHAR(500)`, `imagen_keyword VARCHAR(150)` i `imagen_alt VARCHAR(255)`. Les noves
+instal·lacions les prenen de `init.sql`; els volums antics reben
+`database/migrations/2026-11-19_pregunta_imagen.sql`, tercera migració de `db-compat.sh`. És
+idempotent i no esborra res: només afegeix columnes i completa els metadats de les 15 preguntes
+inicials. Si no s'aplica, `ronda.repository.js` detecta l'error de columna absent i consulta sense
+aquests camps, però no hi haurà foto. `UnsplashService` és best-effort: amb `UNSPLASH_ACCESS_KEY`
+absent o sense xarxa, la partida continua.
 
 ## 3. Què es desa i què viu en memòria
 

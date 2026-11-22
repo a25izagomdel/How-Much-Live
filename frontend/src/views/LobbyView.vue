@@ -79,9 +79,9 @@ const salir = async () => {
           <div class="contingut-lobby">
             <!-- COLUMNA DRETA: Llista de jugadors -->
             <div class="columna-dreta">
-              <div 
-                v-for="p in game.jugadores" 
-                :key="p.playerId" 
+              <div
+                v-for="p in game.jugadores"
+                :key="p.playerId"
                 class="targeta-jugador"
                 :class="{ 'targeta-jugador--ready': p.listo }"
               >
@@ -98,9 +98,9 @@ const salir = async () => {
 
                 <!-- Checkbox "Listo" -->
                 <div class="jugador-listo">
-                  <input 
-                    type="checkbox" 
-                    :checked="p.listo" 
+                  <input
+                    type="checkbox"
+                    :checked="p.listo"
                     :disabled="p.playerId !== game.partida.playerId"
                     @change="toggleReady(p)"
                     class="checkbox-listo"
