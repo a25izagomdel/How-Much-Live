@@ -214,7 +214,7 @@ const unirse = async () => {
   margin: 0;
   text-align: center;
   font-weight: 600;
-  color: var(--color-text-dark-muted);
+  color: var(--color-text);
 }
 
 @media (max-width: 480px) {

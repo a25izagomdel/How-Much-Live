@@ -1,12 +1,4 @@
 <script setup>
-
-import { ref } from 'vue'
-import { useRouter } from 'vue-router' 
-import { useGameStore } from '../stores/game'
-
-const router = useRouter()
-const game = useGameStore()
-
 defineProps({
   jugadores: { type: Array, required: true },
   miId: { type: String, default: '' },
@@ -26,7 +18,7 @@ const ordinal = ['1r', '2n', '3r']
       >
         <v-avatar size="32" color="grey-lighten-3" class="mr-3">
           <v-img v-if="j.avatar" :src="j.avatar" />
-          <v-icon v-else icon="mdi-account" />
+          <span v-else aria-hidden="true">👤</span>
         </v-avatar>
 
         <div class="nombre">

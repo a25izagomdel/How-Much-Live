@@ -194,7 +194,7 @@ const salirSala = async () => {
       })
       if (!response.ok) {
         const data = await response.json().catch(() => ({}))
-        throw new Error(data.error || 'Error al crear la sala')
+        throw new Error(data.error || data.errors?.[0]?.message || 'Error al crear la sala')
       }
       const data = await response.json()
       partida.value.id_participant = data.id_participant ?? null
