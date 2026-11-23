@@ -77,18 +77,21 @@ onBeforeUnmount(() => {
 })
 
 const creandoNuevaPartida = ref(false)
+const errorNovaPartida = ref('')
 
 const tornarASala = async () => {
   if (game.partida.role !== 'host' || creandoNuevaPartida.value) return
 
   try {
     creandoNuevaPartida.value = true
+    errorNovaPartida.value = ''
 
     const nuevaPartida = await game.crearSala({
       nom: game.partida.nom,
       id_categoria: 8,
       num_rondas: game.configuracio.numQuestions,
-      num_participants: 5
+      num_participants: 5,
+      mode: game.mode
     })
 
     game.notificarNuevaPartida(nuevaPartida.codi_partida)
@@ -96,6 +99,7 @@ const tornarASala = async () => {
   } catch (err) {
     console.error('Error al crear la nueva partida:', err)
     game.error = err.message
+    errorNovaPartida.value = err.message
     creandoNuevaPartida.value = false
   }
 }
@@ -197,7 +201,8 @@ watch(
             </div>
           </div>
           <div v-else-if="game.resultadosRonda" class="resposta-correcta card">
-            <h2>
+            <h2 v-if="game.esImpostor">Ronda acabada</h2>
+            <h2 v-else>
               Resposta correcta: {{ game.resultadosRonda.resposta_correcta }}
               {{ game.resultadosRonda.unitat }}
             </h2>
@@ -231,7 +236,7 @@ watch(
                 <div class="resultat-dades">
                   <span>{{ r.valor_estimat ?? '-' }} {{ game.resultadosRonda.unitat }}</span>
                   <span v-if="r.distancia != null">a {{ r.distancia }} {{ game.resultadosRonda.unitat }} de la resposta</span>
-                  <span v-else>Sense resposta</span>
+                  <span v-else-if="r.valor_estimat == null">Sense resposta</span>
                 </div>
               </div>
             </div>
@@ -250,6 +255,17 @@ watch(
             :jugadores="jugadoresClasificacion"
             :mi-id="game.partida.playerId"
           />
+
+          <v-alert
+            v-if="errorNovaPartida"
+            type="error"
+            variant="tonal"
+            density="compact"
+            role="alert"
+            class="alerta-resultats"
+          >
+            {{ errorNovaPartida }}
+          </v-alert>
 
           <div class="botones">
             <v-btn color="#2c3e50" v-if="game.partida.role === 'host'" @click="tornarASala" :disabled="creandoNuevaPartida" class="boto-enrere">Tornar a sala</v-btn>
@@ -476,6 +492,11 @@ watch(
   gap: var(--space-2);
   font-size: var(--text-xs);
   color: var(--color-text-dark-muted);
+}
+
+.alerta-resultats {
+  width: 100%;
+  max-width: 460px;
 }
 
 .botones {

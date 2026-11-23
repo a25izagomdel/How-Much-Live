@@ -76,7 +76,8 @@ Aquests missatges són **plans**: el `type` i els camps conviuen al mateix objec
 | `JOIN_ROOM` | `codi_partida`, `nom`, `id_participant?`, `token?` | Tothom | Amb `id_participant` **cal** el `token` privat per reprendre aquell participant; sense, alta pel nom, només si la partida és `esperant`. Si el nom ja existeix sense token → `NAME_IN_USE` |
 | `ready` / `READY` | `ready: boolean` | Jugadors | Marca *listo* al lobby |
 | `START_ROUND` | — | Amfitrió | Inicia la partida si és `esperant` |
-| `SUBMIT_ANSWER` | `valor_estimat: number` | Jugadors | Enter dins de `[minimo, maximo]`; una sola vegada per ronda |
+| `SET_MODE` | `mode: "clasic" \| "impostor"` | Amfitrió | Només a la sala (`esperant`); canvia el mode i ho difon amb un `ROOM_STATE`. Si no és host → `NOT_HOST`, si ja ha començat → `MODE_LOCKED`, si el valor no és conegut → `MODE_INVALID` |
+| `SUBMIT_ANSWER` | `valor_estimat: number` | Jugadors | Enter dins de `[minimo, maximo]`; una sola vegada per ronda. L'impostor envia un valor dins del mateix `[minimo, maximo]` que els altres jugadors |
 | `NEW_GAME` | `codi_partida` (sala nova) | Amfitrió | Redirigeix tots els jugadors de la sala anterior |
 | `CLOSE_ROUND` | — | Amfitrió | Tanca la ronda oberta abans que tothom respongui; si no és host → `NOT_HOST`, si no hi ha ronda activa → `ROUND_NOT_ACTIVE` |
 
@@ -87,14 +88,14 @@ a continuació.
 
 | Tipus | Payload | Destinatari |
 |---|---|---|
-| `joined` | `playerId`, `id_participant`, `nom`, `codi_partida`, `role`, `punts`, `listo`, `token`, `estat`, `ronda`, `num_rondas`, `pregunta?`, `jaHaRespost`, `resultats?`, `classificacioFinal?`, `deadline_vot?`, `durada_vot_ms?`, `deadline_resultats?`, `durada_resultats_ms?`, `ara_servidor_ms?` | Només al participant que entra. El `token` només s'envia al propi participant; els camps de temps són `null` quan no hi ha comptador actiu |
-| `ROOM_STATE` | `codi_partida`, `count`, `answered`, `jugadors[{playerId, id_participant, nom, role, listo, punts, haRespost}]` | Tota la sala |
-| `ROUND_STARTED` | `nombre_ronda`, `num_rondas`, `question{id_pregunta, enunciat, minimo, maximo, unitat, imagen_url?, imagen_alt?}`, `deadline_vot`, `durada_vot_ms`, `ara_servidor_ms` | Tota la sala |
+| `joined` | `playerId`, `id_participant`, `nom`, `codi_partida`, `role`, `punts`, `listo`, `token`, `estat`, `ronda`, `num_rondas`, `mode`, `pregunta?`, `jaHaRespost`, `resultats?`, `classificacioFinal?`, `deadline_vot?`, `durada_vot_ms?`, `deadline_resultats?`, `durada_resultats_ms?`, `ara_servidor_ms?`, `es_impostor?` | Només al participant que entra. El `token` només s'envia al propi participant; els camps de temps són `null` quan no hi ha comptador actiu. `es_impostor` només apareix quan qui entra és l'impostor d'aquesta ronda, i la seva `pregunta`/`resultats` arriben censurats |
+| `ROOM_STATE` | `codi_partida`, `count`, `answered`, `mode`, `jugadors[{playerId, id_participant, nom, role, listo, punts, haRespost}]` | Tota la sala; `mode` sincronitza el selector del lobby |
+| `ROUND_STARTED` | `nombre_ronda`, `num_rondas`, `question{id_pregunta, enunciat, minimo, maximo, unitat, imagen_url?, imagen_alt?}`, `es_impostor?`, `deadline_vot`, `durada_vot_ms`, `ara_servidor_ms` | Tota la sala, però **un missatge per socket**: l'impostor rep `es_impostor: true` i una pregunta sense enunciat/unitat/`id_pregunta` (però amb els mateixos `minimo`/`maximo` reals); els altres reben la pregunta real i cap camp d'impostor |
 | `ANSWER_RECEIVED` | `accepted: true` | Només a qui respon |
 | `VOTE_PROGRESS` | `answered`, `total`, `deadline_vot`, `durada_vot_ms`, `ara_servidor_ms` | Tota la sala (sense valors de resposta) |
-| `ROUND_RESULTS` | `id_ronda`, `nombre_ronda`, `enunciat`, `resposta_correcta`, `unitat`, `results[{playerId, id_participant, nom, valor_estimat, distancia, punts, posicio, total}]`, `classificacio[{posicio, playerId, id_participant, nom, punts}]`, `deadline_resultats`, `durada_resultats_ms`, `ara_servidor_ms` | Tota la sala |
+| `ROUND_RESULTS` | `id_ronda`, `nombre_ronda`, `enunciat`, `resposta_correcta`, `unitat`, `results[{playerId, id_participant, nom, valor_estimat, distancia, punts, posicio, total}]`, `classificacio[{posicio, playerId, id_participant, nom, punts}]`, `deadline_resultats`, `durada_resultats_ms`, `ara_servidor_ms`, `es_impostor?` | Tota la sala. L'impostor rep `enunciat`/`unitat`/`resposta_correcta` a `null`, `es_impostor: true` i la `distancia` de cada result a `null`; la resta rep el resultat complet |
 | `GAME_FINISH` | `classificacio[...]` | Tota la sala |
-| `NEW_GAME` | `codi_partida`, `id_participant_host`, `token` | Tota la sala, un missatge per jugador; `id_participant_host` i `token` només amb valor per a l'amfitrió |
+| `NEW_GAME` | `codi_partida`, `id_participant_host`, `mode`, `token` | Tota la sala, un missatge per jugador; `id_participant_host` i `token` només amb valor per a l'amfitrió. `mode` és el de la sala nova, creat amb el mateix mode per `POST /api/rooms` |
 | `ERROR` | `code`, `message` | Només a qui ha provocat l'error |
 
 Els camps `imagen_url` i `imagen_alt` són additius a `question` (i al `pregunta` del snapshot
@@ -105,6 +106,18 @@ la foto si hi és. Unity ignora els camps nous. No canvia cap nom de missatge ni
 poder mostrar-la i dibuixar el gràfic (vegeu `00-auditoria-i-pla.md` §3.2, punt 4). Abans d'emetre'l es
 reenvia un `ROOM_STATE` amb els punts acumulats ja actualitzats per si algun client perd el missatge
 de resultats.
+
+**Modes de joc.** El mode (`clasic` per defecte o `impostor`) és configuració de la sala en memòria:
+no es desa a BD perquè les sales ja no sobreviuen a un reinici del procés. El host el tria en crear
+la sala (`POST /api/rooms`) o al lobby amb `SET_MODE`, i tothom rep el valor al `ROOM_STATE`. En mode
+`impostor`, a l'obrir cada ronda el servidor tria un dels jugadors connectats amb `crypto.randomInt`
+i desa l'id a `sala.impostorId`; pot repetir en rondes consecutives. Només aquell socket rep
+`es_impostor: true` i una pregunta sense enunciat, unitat ni `id_pregunta`, **però amb els mateixos
+`minimo` i `maximo` reals** que veuen els altres jugadors. La validació i la puntuació són idèntiques
+per a tothom; als resultats de l'impostor s'hi censuren l'enunciat, la unitat, la resposta correcta
+i la `distancia` de cada jugador (que podria revelar la resposta). La identitat de l'impostor no
+s'envia a la resta. En `NEW_GAME` el client Vue repassa el mode a `POST /api/rooms`, de manera que
+la sala nova manté la configuració i no té impostor fins a la primera ronda.
 
 Els camps de temps són additius i només informatius: `deadline_vot` i `deadline_resultats` són
 epoch-ms absoluts, `durada_*_ms` és la durada configurada i `ara_servidor_ms` és l'hora del
@@ -127,6 +140,7 @@ reprograma el termini, el servidor reenvia `VOTE_PROGRESS` amb el deadline nou.
 | `PARTICIPANT_NOT_FOUND` / `JOIN_ERROR` | El participant ja no existeix / error en alta |
 | `GAME_STARTED` / `GAME_INIT` | La partida ja ha començat |
 | `MUST_ROOM` / `NOT_IN_ROOM` / `NOT_HOST` | Cal ser en una sala / ser l'amfitrió |
+| `MODE_LOCKED` / `MODE_INVALID` | El mode només es pot canviar al lobby / valor de mode desconegut |
 | `ROUND_NOT_ACTIVE` / `ALREADY_ANSWERED` | No hi ha ronda oberta / ja s'ha respost |
 | `TYPE_NUM` / `MIN_MAX` / `ANSWER_ERROR` | Valor no numèric / fora de rang / error en desar |
 | `EMPTY_QUESTION` / `NEW_ROOM_NOT_FOUND` | Categoria sense preguntes / sala nova inexistent |
@@ -136,7 +150,9 @@ reprograma el termini, el servidor reenvia `VOTE_PROGRESS` amb el deadline nou.
 
 Cada participant rep un `token` privat (UUID generat pel servidor) en crear-se: a la resposta de
 `POST /api/rooms` per a l'amfitrió i al `joined` per a la resta. El token el genera sempre el
-servidor (no el pot triar el client) i no surt als `GET` ni a l'alta REST de participants. Per
+servidor (no el pot triar el client) i no surt als `GET` ni a l'alta REST de participants.
+`POST /api/rooms` accepta un camp opcional `mode` (`clasic` o `impostor`) i el retorna a la
+resposta; `GET /api/rooms/:id` també l'inclou. Per
 reprendre una partida, el client envia
 `JOIN_ROOM` amb `id_participant` **i** `token`:
 

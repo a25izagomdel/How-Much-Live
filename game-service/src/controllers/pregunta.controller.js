@@ -16,6 +16,14 @@ function exigirFitxer(req, extensio) {
     }
 }
 
+function parseIdPositiu(rawId) {
+    const id = Number(rawId);
+    if (!Number.isInteger(id) || id <= 0) {
+        throw new AppError(400, "L'identificador de pregunta ha de ser un enter positiu.");
+    }
+    return id;
+}
+
 class PreguntaController {
     async getAll(req, res) {
         try {
@@ -28,7 +36,7 @@ class PreguntaController {
 
     async getById(req, res) {
         try {
-            const { id } = req.params;
+            const id = parseIdPositiu(req.params.id);
             const pregunta = await preguntaService.getById(id);
             return res.json(PreguntaPublicDTO(pregunta));
         } catch (error) {
@@ -52,7 +60,7 @@ class PreguntaController {
 
     async update(req, res) {
         try {
-            const { id } = req.params;
+            const id = parseIdPositiu(req.params.id);
             const validation = ActualitzarPreguntaDTO.safeParse(req.body);
             if (!validation.success) {
                 return res.status(400).json({ errors: validation.error.issues });
@@ -67,7 +75,7 @@ class PreguntaController {
 
     async delete(req, res) {
         try {
-            const { id } = req.params;
+            const id = parseIdPositiu(req.params.id);
             await preguntaService.delete(id);
             return res.json({ message: 'Pregunta eliminada correctament' });
         } catch (error) {

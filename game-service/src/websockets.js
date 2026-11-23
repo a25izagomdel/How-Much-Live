@@ -6,6 +6,7 @@
 //   - SUBMIT_ANSWER crea RESPUESTA i calcula punts
 //   - en tancar la RONDA es llegeixen posicions i punts de RESPUESTA
 
+const { randomInt } = require("crypto");
 const { WebSocketServer, WebSocket } = require("ws");
 const PartidaService = require("./services/partida.service.js");
 const ParticipantService = require("./services/participant.service.js");
@@ -20,8 +21,51 @@ const {
   ActualitzarRespostaDTO,
   valorEstimatPublic
 } = require("./dtos/resposta.dto.js");
+const { MODES, MODE_PER_DEFECTE, esModeValid } = require("./utils/modes.js");
 
 const MISSATGE_ERROR_GENERIC = "Error intern del servidor";
+
+// L'impostor rep el mateix rang (minimo/maximo) que la resta de jugadors,
+// però sense enunciat, unitats ni identificador de la pregunta. El rang el
+// omple cada ronda des de la pregunta real.
+const PREGUNTA_IMPOSTOR_BASE = Object.freeze({
+  id_pregunta: null,
+  enunciat: null,
+  unitat: null,
+});
+
+const preguntaImpostor = (preguntaReal) => ({
+  ...PREGUNTA_IMPOSTOR_BASE,
+  // El rang és el mateix que per a tothom, però BIGINT s'ha de convertir
+  // abans de viatjar al client (Vue/Unity) igual que a la pregunta real.
+  minimo: valorEstimatPublic(preguntaReal?.minimo ?? 0),
+  maximo: valorEstimatPublic(preguntaReal?.maximo ?? 100),
+});
+
+const modeDeLaSala = (sala) => sala?.mode ?? MODE_PER_DEFECTE;
+
+// L'impostor s'identifica per id_participant (estable), no per l'id de
+// connexió (`p1`, `p2`), que canvia en reconectar i faria perdre el paper.
+const esImpostor = (sala, jugador) =>
+  modeDeLaSala(sala) === MODES.IMPOSTOR &&
+  Boolean(jugador) &&
+  sala.impostorId === jugador.id_participant;
+
+// Tria un impostor entre els jugadors connectats (pot repetir en rondes
+// consecutives). El servidor és l'única autoritat i no ho difon a tothom.
+function triarImpostor(sala) {
+  sala.impostorId = null;
+
+  if (modeDeLaSala(sala) !== MODES.IMPOSTOR) return;
+
+  const connectats = [...sala.jugadors.values()];
+  if (connectats.length === 0) return;
+
+  sala.impostorId = connectats[randomInt(connectats.length)].id_participant;
+}
+
+const dadesImpostor = (sala, jugador) =>
+  esImpostor(sala, jugador) ? { es_impostor: true } : {};
 
 // Només els errors de domini (AppError amb estat < 500) tenen un missatge
 // públic; la resta pot contenir SQL o detalls interns i no s'ha de filtrar.
@@ -108,6 +152,51 @@ function connect(server, rooms) {
     for (const jugador of sala.jugadors.values()) enviar(jugador.ws, payload);
   };
 
+  // El resultat és col·lectiu, però l'impostor no ha de veure l'enunciat ni
+  // les unitats (ni tan sols en un snapshot després d'una recàrrega).
+  const resultatsPer = (payload, impostor) =>
+    payload && impostor
+      ? {
+          ...payload,
+          enunciat: null,
+          unitat: null,
+          resposta_correcta: null,
+          // La distància de cada jugador també revelaria la resposta correcta.
+          results: Array.isArray(payload.results)
+            ? payload.results.map((r) => ({ ...r, distancia: null }))
+            : payload.results,
+          es_impostor: true,
+        }
+      : payload;
+
+  // Cada jugador rep el seu propi payload: només l'impostor veu la versió
+  // censurada i el senyal `es_impostor`; la resta no sap qui ho és.
+  const avisarRonda = (sala, base) => {
+    for (const jugador of sala.jugadors.values()) {
+      const impostor = esImpostor(sala, jugador);
+
+      enviar(jugador.ws, {
+        ...base,
+        payload: {
+          ...base.payload,
+          question: impostor
+            ? preguntaImpostor(base.payload.question)
+            : base.payload.question,
+          ...dadesImpostor(sala, jugador),
+        },
+      });
+    }
+  };
+
+  const avisarResultats = (sala, payload) => {
+    for (const jugador of sala.jugadors.values()) {
+      enviar(jugador.ws, {
+        type: "ROUND_RESULTS",
+        payload: resultatsPer(payload, esImpostor(sala, jugador)),
+      });
+    }
+  };
+
   function error(ws, code, message) {
     enviar(ws, { type: "ERROR", payload: { code, message } });
   }
@@ -141,6 +230,7 @@ function connect(server, rooms) {
       codi_partida: sala.codi_partida,
       count: sala.jugadors.size,
       answered: sala.respostes.size,
+      mode: modeDeLaSala(sala),
       jugadors: [...sala.jugadors.values()].map((j) => ({
         playerId: j.id,
         id_participant: j.id_participant,
@@ -191,6 +281,7 @@ function connect(server, rooms) {
         if (msg.type === "JOIN_ROOM") return await onJoin(ws, msg);
         if (msg.type === "ready" || msg.type === "READY")
           return await onReady(ws, msg);
+        if (msg.type === "SET_MODE") return onSetMode(ws, msg);
         if (msg.type === "START_ROUND") return await onStart(ws);
         if (msg.type === "SUBMIT_ANSWER") return await onAnswer(ws, msg);
         if (msg.type === "CLOSE_ROUND") return await onCloseRound(ws);
@@ -414,24 +505,27 @@ function connect(server, rooms) {
     // Snapshot perquè el frontend pugui reprendre la pantalla correcta
     // després d'un F5: pregunta oberta, resultats o classificació final.
     const rondaOberta = sala.estat === "en curs" && !sala.rondaTancada;
+    const impostor = esImpostor(sala, jugador);
     const pregunta =
       rondaOberta && rondaActual
-        ? {
-            id_pregunta: rondaActual.id_pregunta,
-            enunciat: rondaActual.enunciat,
-            // PREGUNTA.minimo/maximo són BIGINT: amb bigNumberStrings poden
-            // arribar com a cadena i trencar l'aritmètica del client.
-            minimo: valorEstimatPublic(rondaActual.minimo),
-            maximo: valorEstimatPublic(rondaActual.maximo),
-            unitat: rondaActual.unitat,
-            imagen_url: rondaActual.imagen_url ?? null,
-            imagen_alt: rondaActual.imagen_alt ?? null,
-          }
+        ? impostor
+          ? preguntaImpostor(rondaActual)
+          : {
+              id_pregunta: rondaActual.id_pregunta,
+              enunciat: rondaActual.enunciat,
+              // PREGUNTA.minimo/maximo són BIGINT: amb bigNumberStrings poden
+              // arribar com a cadena i trencar l'aritmètica del client.
+              minimo: valorEstimatPublic(rondaActual.minimo),
+              maximo: valorEstimatPublic(rondaActual.maximo),
+              unitat: rondaActual.unitat,
+              imagen_url: rondaActual.imagen_url ?? null,
+              imagen_alt: rondaActual.imagen_alt ?? null,
+            }
         : null;
 
     const resultats =
       sala.estat === "en curs" && sala.rondaTancada
-        ? sala.ultimsResultats
+        ? resultatsPer(sala.ultimsResultats, impostor)
         : null;
 
     const classificacioFinal =
@@ -474,6 +568,8 @@ function connect(server, rooms) {
         estat: sala.estat,
         ronda: sala.estat === "en curs" ? sala.ronda + 1 : 0,
         num_rondas: sala.preguntes.length,
+        mode: modeDeLaSala(sala),
+        ...dadesImpostor(sala, jugador),
         pregunta,
         jaHaRespost: sala.respostes.has(jugador.id),
         resultats,
@@ -506,6 +602,33 @@ function connect(server, rooms) {
     }
   }
 
+  // Configuració de la partida: només l'amfitrió, només a la sala d'espera.
+  function onSetMode(ws, msg) {
+    const { sala, jugador } = ws;
+
+    if (!sala || !jugador) {
+      return error(ws, "MUST_ROOM", "Has d'unir-te a una sala");
+    }
+    if (jugador.role !== "host") {
+      return error(ws, "NOT_HOST", "Només l'amfitrió pot canviar el mode");
+    }
+    if (sala.estat !== "esperant") {
+      return error(ws, "MODE_LOCKED", "El mode només es pot canviar a la sala");
+    }
+
+    const mode = msg.mode ?? msg.payload?.mode;
+
+    if (!esModeValid(mode)) {
+      return error(ws, "MODE_INVALID", "Mode de joc no vàlid");
+    }
+
+    if (modeDeLaSala(sala) !== mode) {
+      sala.mode = mode;
+      sala.impostorId = null;
+      avisar(sala, estat(sala));
+    }
+  }
+
   // Tancament manual de la ronda per part de l'amfitrió. No rep cap payload.
   async function onCloseRound(ws) {
     const { sala, jugador } = ws;
@@ -524,43 +647,44 @@ function connect(server, rooms) {
   }
 
   function onNewGame(ws, msg) {
-  const salaAnterior = ws.sala;
-  const jugador = ws.jugador;
+    const salaAnterior = ws.sala;
+    const jugador = ws.jugador;
 
-  if (!salaAnterior || !jugador) {
-    return error(ws, "NOT_IN_ROOM", "No estàs dins cap sala");
+    if (!salaAnterior || !jugador) {
+      return error(ws, "NOT_IN_ROOM", "No estàs dins cap sala");
+    }
+
+    if (jugador.role !== "host") {
+      return error(ws, "NOT_HOST", "Només l'amfitrió pot crear una nova partida");
+    }
+
+    const nuevoCodigo = String(msg.codi_partida || "").toUpperCase();
+    const nuevaSala = rooms.get(nuevoCodigo);
+
+    if (!nuevaSala || nuevaSala.estat !== "esperant") {
+      return error(ws, "NEW_ROOM_NOT_FOUND", "La nova sala no existeix");
+    }
+
+    // Cada jugador rep el codi de la sala nova. L'id i el token del host
+    // només s'envien al host: la resta no els necessita ni els ha de veure.
+    for (const j of salaAnterior.jugadors.values()) {
+      const esHost = j.role === "host";
+
+      enviar(j.ws, {
+        type: "NEW_GAME",
+        payload: {
+          codi_partida: nuevoCodigo,
+          id_participant_host: esHost ? nuevaSala.hostParticipantId : null,
+          token: esHost ? nuevaSala.hostToken : null,
+          mode: modeDeLaSala(nuevaSala),
+        },
+      });
+    }
+
+    console.log(
+      `[${salaAnterior.codi_partida}] nova partida creada: ${nuevoCodigo}`
+    );
   }
-
-  if (jugador.role !== "host") {
-    return error(ws, "NOT_HOST", "Només l'amfitrió pot crear una nova partida");
-  }
-
-  const nuevoCodigo = String(msg.codi_partida || "").toUpperCase();
-  const nuevaSala = rooms.get(nuevoCodigo);
-
-  if (!nuevaSala || nuevaSala.estat !== "esperant") {
-    return error(ws, "NEW_ROOM_NOT_FOUND", "La nova sala no existeix");
-  }
-
-  // Cada jugador rep el codi de la sala nova. L'id i el token del host
-  // només s'envien al host: la resta no els necessita ni els ha de veure.
-  for (const j of salaAnterior.jugadors.values()) {
-    const esHost = j.role === "host";
-
-    enviar(j.ws, {
-      type: "NEW_GAME",
-      payload: {
-        codi_partida: nuevoCodigo,
-        id_participant_host: esHost ? nuevaSala.hostParticipantId : null,
-        token: esHost ? nuevaSala.hostToken : null,
-      },
-    });
-  }
-
-  console.log(
-    `[${salaAnterior.codi_partida}] nova partida creada: ${nuevoCodigo}`
-  );
-}
 
   async function onReady(ws, msg) {
     const { sala, jugador } = ws;
@@ -644,6 +768,10 @@ function connect(server, rooms) {
 
     for (const j of sala.jugadors.values()) j.resposta = null;
 
+    // Cada ronda es tria un impostor nou entre els connectats. En mode
+    // clàssic no n'hi ha cap i el protocol no porta cap camp especial.
+    triarImpostor(sala);
+
     // Avisem al front que tornem a estar en "pendents" abans de la nova pregunta
     avisar(sala, estat(sala));
 
@@ -684,7 +812,7 @@ function connect(server, rooms) {
     // `ROUND_STARTED` porta el termini complet i coincideix amb el timer.
     programarTancamentVot(sala, true);
 
-    avisar(sala, {
+    avisarRonda(sala, {
       type: "ROUND_STARTED",
       payload: {
         nombre_ronda: sala.ronda + 1,
@@ -729,6 +857,8 @@ function connect(server, rooms) {
       return error(ws, "TYPE_NUM", "Valor no numèric");
     }
 
+    // L'impostor veu el mateix rang que tothom, així que la validació i la
+    // puntuació són exactament les mateixes per a tots els jugadors.
     const valor_estimat = validacio.data.valor_estimat;
     const valorBig = aBigInt(valor_estimat);
     const minim = aBigInt(p.minimo);
@@ -895,10 +1025,7 @@ function connect(server, rooms) {
     // durant els segons que els resultats són a la pantalla.
     sala.ultimsResultats = payloadResultats;
 
-    avisar(sala, {
-      type: "ROUND_RESULTS",
-      payload: payloadResultats,
-    });
+    avisarResultats(sala, payloadResultats);
 
     sala.timer = setTimeout(() => {
       seguentRonda(sala).catch((e) =>
@@ -919,6 +1046,7 @@ function connect(server, rooms) {
     sala.deadlineResultats = null;
     sala.duradaResultats = null;
     sala.ultimsResultats = null;
+    sala.impostorId = null;
 
     try {
       await partidaService.actualitzarEstat(sala.id_partida, "acabada");
