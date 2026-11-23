@@ -110,7 +110,8 @@ Variables opcionals per al registre al gestor:
 | `SERVICE_HEALTH` | `/health` | Ruta de salut |
 | `HEARTBEAT_MS` | `15000` | Interval de re-registre |
 | `WS_ALLOWED_ORIGINS` | — | Origens extra permesos al handshake `/ws`, separats per comes; també s'accepten origen absent i mateix hostname. Loopback (`localhost`, `127.0.0.1`, `::1`) només s'accepta automàticament si `NODE_ENV !== 'production'`; en producció cal same-host o llistar-ho aquí |
-| `VOTE_TIMEOUT_MS` | `60000` | Timeout de votació en ms; el temporitzador és en memòria (no sobreviu a un reinici) |
+| `VOTE_TIMEOUT_MS` | `60000` | Timeout de votació en ms per als modes `clasic` i `impostor`; el temporitzador és en memòria (no sobreviu a un reinici) |
+| `CONTRARELLOTGE_TIMEOUT_MS` | `8000` | Termini de cada pregunta en ms al mode `contrarellotge`; també en memòria. El client rep el valor a `durada_vot_ms` |
 
 ### 4.3. Gestor de microserveis
 

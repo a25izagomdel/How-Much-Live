@@ -76,7 +76,7 @@ Aquests missatges són **plans**: el `type` i els camps conviuen al mateix objec
 | `JOIN_ROOM` | `codi_partida`, `nom`, `id_participant?`, `token?` | Tothom | Amb `id_participant` **cal** el `token` privat per reprendre aquell participant; sense, alta pel nom, només si la partida és `esperant`. Si el nom ja existeix sense token → `NAME_IN_USE` |
 | `ready` / `READY` | `ready: boolean` | Jugadors | Marca *listo* al lobby |
 | `START_ROUND` | — | Amfitrió | Inicia la partida si és `esperant` |
-| `SET_MODE` | `mode: "clasic" \| "impostor"` | Amfitrió | Només a la sala (`esperant`); canvia el mode i ho difon amb un `ROOM_STATE`. Si no és host → `NOT_HOST`, si ja ha començat → `MODE_LOCKED`, si el valor no és conegut → `MODE_INVALID` |
+| `SET_MODE` | `mode: "clasic" \| "impostor" \| "contrarellotge"` | Amfitrió | Només a la sala (`esperant`); canvia el mode i ho difon amb un `ROOM_STATE`. Si no és host → `NOT_HOST`, si ja ha començat → `MODE_LOCKED`, si el valor no és conegut → `MODE_INVALID` |
 | `SUBMIT_ANSWER` | `valor_estimat: number` | Jugadors | Enter dins de `[minimo, maximo]`; una sola vegada per ronda. L'impostor envia un valor dins del mateix `[minimo, maximo]` que els altres jugadors |
 | `NEW_GAME` | `codi_partida` (sala nova) | Amfitrió | Redirigeix tots els jugadors de la sala anterior |
 | `CLOSE_ROUND` | — | Amfitrió | Tanca la ronda oberta abans que tothom respongui; si no és host → `NOT_HOST`, si no hi ha ronda activa → `ROUND_NOT_ACTIVE` |
@@ -107,7 +107,8 @@ poder mostrar-la i dibuixar el gràfic (vegeu `00-auditoria-i-pla.md` §3.2, pun
 reenvia un `ROOM_STATE` amb els punts acumulats ja actualitzats per si algun client perd el missatge
 de resultats.
 
-**Modes de joc.** El mode (`clasic` per defecte o `impostor`) és configuració de la sala en memòria:
+**Modes de joc.** El mode (`clasic` per defecte, `impostor` o `contrarellotge`) és configuració de la
+sala en memòria:
 no es desa a BD perquè les sales ja no sobreviuen a un reinici del procés. El host el tria en crear
 la sala (`POST /api/rooms`) o al lobby amb `SET_MODE`, i tothom rep el valor al `ROOM_STATE`. En mode
 `impostor`, a l'obrir cada ronda el servidor tria un dels jugadors connectats amb `crypto.randomInt`
@@ -118,6 +119,13 @@ per a tothom; als resultats de l'impostor s'hi censuren l'enunciat, la unitat, l
 i la `distancia` de cada jugador (que podria revelar la resposta). La identitat de l'impostor no
 s'envia a la resta. En `NEW_GAME` el client Vue repassa el mode a `POST /api/rooms`, de manera que
 la sala nova manté la configuració i no té impostor fins a la primera ronda.
+
+En mode `contrarellotge`, cada pregunta té un termini propi més curt
+(`CONTRARELLOTGE_TIMEOUT_MS`, 8 000 ms per defecte), mentre `clasic` i `impostor` continuen amb
+`VOTE_TIMEOUT_MS` (60 000 ms). El valor es congela en obrir la ronda a `sala.duradaVot` i ja es
+difon amb el camp existent `durada_vot_ms`: no hi ha missatges WS nous, no es desa res a BD i el
+servidor continua sent l'únic que tanca la ronda en vèncer el termini. És un mode únic, no
+combinable amb `impostor`.
 
 Els camps de temps són additius i només informatius: `deadline_vot` i `deadline_resultats` són
 epoch-ms absoluts, `durada_*_ms` és la durada configurada i `ara_servidor_ms` és l'hora del
@@ -151,8 +159,8 @@ reprograma el termini, el servidor reenvia `VOTE_PROGRESS` amb el deadline nou.
 Cada participant rep un `token` privat (UUID generat pel servidor) en crear-se: a la resposta de
 `POST /api/rooms` per a l'amfitrió i al `joined` per a la resta. El token el genera sempre el
 servidor (no el pot triar el client) i no surt als `GET` ni a l'alta REST de participants.
-`POST /api/rooms` accepta un camp opcional `mode` (`clasic` o `impostor`) i el retorna a la
-resposta; `GET /api/rooms/:id` també l'inclou. Per
+`POST /api/rooms` accepta un camp opcional `mode` (`clasic`, `impostor` o `contrarellotge`) i el
+retorna a la resposta; `GET /api/rooms/:id` també l'inclou. Per
 reprendre una partida, el client envia
 `JOIN_ROOM` amb `id_participant` **i** `token`:
 
@@ -184,7 +192,8 @@ Hi ha tres vies per tancar una ronda, i totes criden `finalitzarRonda(sala)`:
 2. **Manual**: `CLOSE_ROUND` de l'amfitrió amb la ronda activa (`sala.estat === 'en curs'`, sense
    `rondaTancada` ni `tancantRonda`).
 3. **Timeout**: `programarTancamentVot()` amb `VOTE_TIMEOUT_MS` (60 000 ms per defecte,
-   configurable). El termini absolut (`deadlineVot`) es desa a la sala: en obrir ronda s'inicia
+   configurable) o, en mode `contrarellotge`, amb `CONTRARELLOTGE_TIMEOUT_MS` (8 000 ms per
+   defecte). El termini absolut (`deadlineVot`) es desa a la sala: en obrir ronda s'inicia
    un termini nou, i si la sala queda buida s'atura el `setTimeout` sense allargar el termini; en
    reconnectar es reprèn el temps restant. Els resultats avancen a la ronda següent al cap de 8 s
    (`TEMPS_RESULTATS`).

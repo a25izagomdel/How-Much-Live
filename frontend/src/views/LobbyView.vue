@@ -36,7 +36,8 @@ watch(
 
 const modes = [
   { value: 'clasic', label: 'Clàssic' },
-  { value: 'impostor', label: 'Impostor' }
+  { value: 'impostor', label: 'Impostor' },
+  { value: 'contrarellotge', label: 'Contrarellotge' }
 ]
 
 const esHost = computed(() => game.partida.role === 'host')

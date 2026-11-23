@@ -444,7 +444,7 @@ const salirSala = async () => {
 // Només el host pot canviar el mode, i només a la sala. El servidor torna a
 // difondre'n el valor a tothom mitjançant ROOM_STATE.
 const canviarMode = (nouMode) => {
-  if (!['clasic', 'impostor'].includes(nouMode)) return
+  if (!['clasic', 'impostor', 'contrarellotge'].includes(nouMode)) return
   if (!socket || socket.readyState !== WebSocket.OPEN) return
 
   mode.value = nouMode

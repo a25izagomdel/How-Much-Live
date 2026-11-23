@@ -3,6 +3,7 @@
 const MODES = Object.freeze({
   CLASIC: "clasic",
   IMPOSTOR: "impostor",
+  CONTRARELLOTGE: "contrarellotge",
 });
 
 const MODE_PER_DEFECTE = MODES.CLASIC;
