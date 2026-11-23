@@ -3,6 +3,7 @@ import { ref, computed, watch, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { useGameStore } from '../stores/game'
 import { API_BASE } from '../config'
+import AdminDialog from '../components/admin/AdminDialog.vue'
 
 const router = useRouter()
 const game = useGameStore()
@@ -11,6 +12,7 @@ const name = ref('')
 const code = ref('')
 const mostrarUnirse = ref(false)
 const mostrarCrear = ref(false)
+const mostrarAdmin = ref(false)
 const potReprendre = ref(false)
 
 const categories = ref([])
@@ -46,10 +48,7 @@ watch([idCategoria, rondesOptions], () => {
   }
 })
 
-onMounted(async () => {
-  // Si aquesta pestanya té una partida guardada, oferim tornar-hi.
-  potReprendre.value = game.hiHaSessio()
-
+const carregarCategories = async () => {
   try {
     const res = await fetch(`${API_BASE}/categoria`)
     if (res.ok) categories.value = await res.json()
@@ -61,6 +60,12 @@ onMounted(async () => {
   if (!categories.value.some(c => c.id_categoria === 8)) {
     categories.value.push({ id_categoria: 8, nom_categoria: 'General' })
   }
+}
+
+onMounted(async () => {
+  // Si aquesta pestanya té una partida guardada, oferim tornar-hi.
+  potReprendre.value = game.hiHaSessio()
+  await carregarCategories()
 })
 
 const reprendre = async () => {
@@ -189,10 +194,27 @@ const unirse = async () => {
                 Unir-se a Sala
               </button>
             </div>
+
+            <div class="admin-trigger">
+              <v-btn
+                variant="outlined"
+                color="#c5a059"
+                block
+                class="admin-trigger__btn"
+                @click="mostrarAdmin = true"
+              >
+                Administración
+              </v-btn>
+            </div>
           </div>
         </div>
       </div>
     </div>
+
+    <AdminDialog
+      v-model="mostrarAdmin"
+      @updated="carregarCategories"
+    />
   </div>
 </template>
 
@@ -215,6 +237,17 @@ const unirse = async () => {
   text-align: center;
   font-weight: 600;
   color: var(--color-text);
+}
+
+.admin-trigger {
+  padding-top: var(--space-2);
+  border-top: 1px solid rgba(197, 160, 89, 0.22);
+}
+
+.admin-trigger__btn {
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
 }
 
 @media (max-width: 480px) {

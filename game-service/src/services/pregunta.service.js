@@ -118,6 +118,40 @@ class PreguntaService {
         return this._importar({ categories, preguntes, rutaFitxer, format: 'json' });
     }
 
+    // Importació JSON directa des del cos HTTP (un objecte, un array o { categories, preguntes }).
+    async importarJSONDades(dades) {
+        let categories = [];
+        let preguntes = [];
+
+        if (Array.isArray(dades)) {
+            preguntes = dades;
+        } else if (dades && typeof dades === 'object' && Array.isArray(dades.preguntes)) {
+            preguntes = dades.preguntes;
+            categories = Array.isArray(dades.categories) ? dades.categories : [];
+        } else if (dades && typeof dades === 'object' && Object.keys(dades).length > 0) {
+            preguntes = [dades];
+        } else {
+            throw new AppError(400, 'El JSON ha de ser una pregunta, un array de preguntes o un objecte amb "preguntes".');
+        }
+
+        const normalitzades = preguntes.map((item) => {
+            if (!item || typeof item !== 'object' || Array.isArray(item)) return item;
+            return {
+                enunciat: item.enunciat ?? item.pregunta ?? null,
+                resposta_correcta: buitANull(item.resposta_correcta ?? item.respuesta_correcta),
+                unitat: buitANull(item.unitat ?? item.unidad ?? item.unit),
+                minimo: buitANull(item.minimo ?? item.min),
+                maximo: buitANull(item.maximo ?? item.max),
+                id_categoria: buitANull(item.id_categoria ?? item.categoria),
+                imagen_url: buitANull(item.imagen_url),
+                imagen_keyword: buitANull(item.imagen_keyword),
+                imagen_alt: buitANull(item.imagen_alt)
+            };
+        });
+
+        return this._importar({ categories, preguntes: normalitzades, rutaFitxer: null, format: 'json' });
+    }
+
     // Importació CSV: mateixes validacions i mateixa transacció que el JSON.
     async importarCSV(rutaFitxer) {
         let preguntes;
@@ -305,7 +339,9 @@ class PreguntaService {
             });
         } finally {
             // El fitxer pujat és temporal tant si la importació acaba bé com malament.
-            await fs.rm(rutaFitxer, { force: true }).catch(() => {});
+            if (rutaFitxer) {
+                await fs.rm(rutaFitxer, { force: true }).catch(() => {});
+            }
         }
     }
 

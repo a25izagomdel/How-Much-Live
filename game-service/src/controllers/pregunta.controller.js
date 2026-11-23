@@ -93,6 +93,15 @@ class PreguntaController {
         }
     }
 
+    async importarJSONBody(req, res) {
+        try {
+            const informe = await preguntaService.importarJSONDades(req.body);
+            return res.status(200).json(informe);
+        } catch (error) {
+            return enviarError(res, error);
+        }
+    }
+
     async importarCSV(req, res) {
         try {
             exigirFitxer(req, 'CSV');
