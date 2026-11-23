@@ -24,6 +24,7 @@ const AppError = require("./utils/app-error.js");
 const { adminConfigured } = require("./middleware/admin.js");
 const { CrearPartidaDTO, PartidaResponseDTO } = require("./dtos/partida.dto.js");
 const { RondaResponseDTO } = require("./dtos/ronda.dto.js");
+const { MODE_PER_DEFECTE, esModeValid } = require("./utils/modes.js");
 
 // Categoria comodí creada a database/init.sql: qualsevol pregunta és vàlida.
 const CATEGORIA_GENERAL = 8;
@@ -45,6 +46,8 @@ function crearSala(rooms) {
     num_rondas: 5,
     preguntes: [],
     respostes: new Map(),
+    mode: MODE_PER_DEFECTE,
+    impostorId: null,
     config: { category: null },
     hostId: null,
     hostParticipantId: null,
@@ -82,6 +85,17 @@ async function crearPartida(body = {}, sala) {
   if (!nom) {
     throw errorValidacio("Cal indicar un nom d'amfitrió", "nom");
   }
+
+  const mode = body.mode ?? MODE_PER_DEFECTE;
+
+  if (!esModeValid(mode)) {
+    throw errorValidacio("Mode de joc no vàlid", "mode");
+  }
+
+  // El mode és configuració de la sala en memòria, igual que la categoria;
+  // no es desa a BD perquè les sales tampoc sobreviuen a un reinici.
+  sala.mode = mode;
+  sala.impostorId = null;
 
   const partidaData = {
     estat: "esperant",
@@ -216,6 +230,7 @@ function createRouter(rooms) {
         id_participant: host?.id_participant ?? null,
         // Token privat per reconnectar-se com a host.
         token: host?.rejoin_token ?? null,
+        mode: sala.mode,
         partida,
       });
     } catch (error) {
@@ -238,6 +253,7 @@ function createRouter(rooms) {
       estat: sala.estat,
       count: sala.jugadors.size,
       hostId: sala.hostId,
+      mode: sala.mode,
     });
   });
   return router;

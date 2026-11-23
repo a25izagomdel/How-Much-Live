@@ -18,7 +18,8 @@ watch(
   () => game.preguntaActual,
   (pregunta) => {
     if (pregunta) {
-      respuesta.value = pregunta.minimo
+      // Tothom rep el mateix rang real; no ens fiem de valors absents.
+      respuesta.value = Number.isFinite(pregunta.minimo) ? pregunta.minimo : 0
       // Si ja havia respost abans de recarregar, el botó queda desactivat.
       respuestaEnviada.value = Boolean(game.partida.jaHaRespost)
       errorVisible.value = false
@@ -35,6 +36,11 @@ watch(
     // reintentar, però no reactiva el botó si aquesta ronda ja està resposta.
     respuestaEnviada.value = Boolean(game.partida.jaHaRespost)
   }
+)
+
+// Les unitats reals no s'envien mai a l'impostor: l'etiqueta visible és buida.
+const unitatVisible = computed(() =>
+  game.esImpostor ? '' : (game.preguntaActual?.unitat ?? '')
 )
 
 // Només l'amfitrió veu el botó de tancament, i només el pot fer servir
@@ -146,13 +152,20 @@ const tancarRonda = () => {
             >
               <div class="question-content">
                 <!-- 1. A DALT: El text de la pregunta -->
-                <h2 class="text-pregunta question-card__text">
+                <h2 v-if="!game.esImpostor" class="text-pregunta question-card__text">
                   {{ game.preguntaActual?.enunciat }}
                 </h2>
+                <h2 v-else class="text-pregunta question-card__text text-pregunta--impostor">
+                  ERES EL IMPOSTOR
+                </h2>
+
+                <div v-if="game.esImpostor" class="panell-impostor" role="status">
+                  No veus la pregunta ni les unitats. Adivínala o segueix la teva intuïció.
+                </div>
 
                 <!-- 2. AL MIG: Imatge relacionada (s'oculta si no hi ha fotografia) -->
                 <div
-                  v-if="game.preguntaActual?.imagen_url || game.preguntaActual?.imatge"
+                  v-if="!game.esImpostor && (game.preguntaActual?.imagen_url || game.preguntaActual?.imatge)"
                   class="contenidor-imatge question-image question-card__image"
                 >
                   <img
@@ -185,13 +198,13 @@ const tancarRonda = () => {
               <div class="zona-resposta">
                 <!-- Respuesta actual arriba -->
                 <strong class="valor-respuesta">
-                  {{ respuesta }} {{ game.preguntaActual?.unitat }}
+                  {{ respuesta }} {{ unitatVisible }}
                 </strong>
 
                 <!-- Mínimo, barra y máximo -->
                 <div class="contenidor-slider">
                   <span class="valor-minim">
-                    {{ game.preguntaActual?.minimo }} {{ game.preguntaActual?.unitat }}
+                    {{ game.preguntaActual?.minimo }} {{ unitatVisible }}
                   </span>
 
                   <input
@@ -205,7 +218,7 @@ const tancarRonda = () => {
                   />
 
                   <span class="valor-maxim">
-                    {{ game.preguntaActual?.maximo }} {{ game.preguntaActual?.unitat }}
+                    {{ game.preguntaActual?.maximo }} {{ unitatVisible }}
                   </span>
                 </div>
 
@@ -357,6 +370,24 @@ const tancarRonda = () => {
   border-color: var(--color-success-border);
   color: var(--color-surface);
   opacity: 0.9;
+}
+
+/* L'impostor veu aquest avís en lloc de l'enunciat real. */
+.text-pregunta--impostor {
+  color: var(--color-error, #b3261e);
+  letter-spacing: 0.04em;
+}
+
+.panell-impostor {
+  max-width: 440px;
+  margin: 0 auto var(--space-4);
+  padding: var(--space-3);
+  text-align: center;
+  font-size: var(--text-sm);
+  color: var(--color-text-dark);
+  background-color: var(--color-surface-alt);
+  border: 1.5px dashed var(--color-primary);
+  border-radius: var(--radius-md);
 }
 
 /* Comptador de votació, just sota l'enunciat */

@@ -1,5 +1,5 @@
 <script setup>
-import { ref, computed, watch, onMounted } from 'vue'
+import { ref, computed, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { useGameStore } from '../stores/game'
 
@@ -34,23 +34,25 @@ watch(
     }
 );
 
-const categories = ref([])
-const idCategoria = ref(8) // General
-const numRondas = ref(5)
-const rondesOptions = [5, 10, 15, 20]
+const modes = [
+  { value: 'clasic', label: 'Clàssic' },
+  { value: 'impostor', label: 'Impostor' }
+]
 
-onMounted(async () => {
-  try {
-    const res = await fetch('/api/categoria')
-    if (res.ok) categories.value = await res.json()
-  } catch (e) {
-    console.error('No s\'han pogut carregar les categories', e)
-  }
+const esHost = computed(() => game.partida.role === 'host')
+const modeSeleccionat = computed({
+  get: () => game.mode,
+  set: (valor) => game.canviarMode(valor)
+})
+const etiquetaMode = computed(() =>
+  modes.find(m => m.value === game.mode)?.label ?? game.mode
+)
 
-  // La categoria General sempre ha d'estar disponible.
-  if (!categories.value.some(c => c.id_categoria === 8)) {
-    categories.value.push({ id_categoria: 8, nom_categoria: 'General' })
-  }
+// Mostra els errors del servidor (per exemple, NOT_HOST o MODE_LOCKED)
+// sense alert() i sense deixar un missatge vell enganxat a la pantalla.
+const errorModeVisible = ref(false)
+watch(() => game.errorSeq, () => {
+  errorModeVisible.value = Boolean(game.error)
 })
 
 const salir = async () => {
@@ -77,6 +79,42 @@ const salir = async () => {
         <div class="bubble-body">
           <!-- Contenidor de 2 columnes -->
           <div class="contingut-lobby">
+            <!-- COLUMNA ESQUERRA: Configuració del mode de joc -->
+            <div class="columna-esquerra">
+              <div class="form__field">
+                <label class="etiqueta" for="mode-partida">Mode de joc</label>
+                <select
+                  id="mode-partida"
+                  v-model="modeSeleccionat"
+                  class="camp-select"
+                  :disabled="!esHost"
+                  :aria-readonly="!esHost"
+                >
+                  <option v-for="mode in modes" :key="mode.value" :value="mode.value">
+                    {{ mode.label }}
+                  </option>
+                </select>
+                <p class="mode-pista">
+                  {{
+                    esHost
+                      ? 'Pots canviar-lo fins que comenci la partida.'
+                      : `Mode triat per l'amfitrió: ${etiquetaMode}`
+                  }}
+                </p>
+              </div>
+
+              <v-alert
+                v-if="errorModeVisible"
+                type="error"
+                variant="tonal"
+                density="compact"
+                role="alert"
+                class="alerta-mode"
+              >
+                {{ game.error }}
+              </v-alert>
+            </div>
+
             <!-- COLUMNA DRETA: Llista de jugadors -->
             <div class="columna-dreta">
               <div
@@ -129,8 +167,19 @@ const salir = async () => {
   max-width: 560px;
 }
 
+.columna-esquerra,
 .columna-dreta {
   gap: var(--space-3);
+}
+
+.mode-pista {
+  margin: var(--space-2) 0 0;
+  font-size: var(--text-sm);
+  color: var(--color-text-dark-muted);
+}
+
+.alerta-mode {
+  margin-top: var(--space-3);
 }
 
 .targeta-jugador--ready {

@@ -1,0 +1,52 @@
+/* ============================================================================
+ * scroll.uss — desplaçament vertical sense cap barra visible
+ * ----------------------------------------------------------------------------
+ * Les quatre pantalles porten el contingut dins d'un ScrollView vertical. Les
+ * barres s'amaguen tant al UXML (horizontal-scroller-visibility i
+ * vertical-scroller-visibility = Hidden) com aquí amb display:none, per si el
+ * tema per defecte les torna a mostrar. El desplaçament amb dit o roda segueix
+ * actiu: ScrollerVisibility.Hidden només amaga la barra, no el scroll.
+ * ==========================================================================*/
+
+/* Recorta qualsevol desbordament: així cap barra ni cap contingut pot sortir
+ * del marc de la pantalla. */
+.screen {
+    align-items: stretch;
+    justify-content: flex-start;
+    overflow: hidden;
+}
+
+.screen-scroll {
+    flex-grow: 1;
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+}
+
+/* La barra inferior i la dreta no es dibuixen ni reserven espai. */
+.screen-scroll .unity-scroll-view__horizontal-scroller,
+.screen-scroll .unity-scroll-view__vertical-scroller {
+    display: none;
+}
+
+/* El viewport també retalla: evita que un camp ample generi scroll horitzontal. */
+.screen-scroll .unity-scroll-view__content-viewport,
+.screen-scroll .unity-scroll-view__content-container {
+    overflow: hidden;
+}
+
+/* El content container no creix en alçada (per detectar el desbordament) però
+ * sí que ocupa tot l'amplada: el contingut interior té una mida finita on
+ * ajustar el text. */
+.screen-scroll .unity-scroll-view__content-container {
+    flex-grow: 0;
+    width: 100%;
+}
+
+/* El contingut comença a dalt i creix cap avall; sense centrat. */
+.screen-content {
+    width: 100%;
+    flex-shrink: 0;
+    align-items: center;
+    justify-content: flex-start;
+}

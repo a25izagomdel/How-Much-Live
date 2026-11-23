@@ -149,7 +149,7 @@ Unity/My project/Assets/
 ├── UI/                         ✅ UXML + USS + NetworkConfig.asset
 │   ├── Screens/                AccessScreen, LobbyScreen, QuestionScreen, ResultsScreen (.uxml)
 │   ├── Components/             PlayerCard, PlayerCardHost, LeaderboardRow, ResultRow (.uxml)
-│   ├── Styles/                 main.uss, theme.uss, components.uss, screens.uss, status.uss
+│   ├── Styles/                 main.uss, theme.uss, components.uss, screens.uss, status.uss, responsive.uss, scroll.uss
 │   ├── Textures/               bg-gradient.png (radial #18283a → #0d1622)
 │   ├── NetworkConfig.asset     Local / Remot (HTTP i WS)
 │   └── README.md               guia d'ús, arquitectura i taula UXML → backend
@@ -179,6 +179,18 @@ Cada pantalla és una rèplica del Vue corresponent (`HomeView`, `LobbyView`, `Q
 `ResultsView` + `Leaderboard.vue`). USS no suporta gradients, `box-shadow`, `gap` ni
 `border-style: dashed`, així que el fons radial és un PNG i la costura de les targetes es
 dibuixa amb un fill de 1 px (vegeu la taula de diferències a `Assets/UI/README.md`).
+
+**Maquetació vertical (responsive)**: sense detecció de pantalla ni classes dinàmiques,
+`Styles/responsive.uss` defineix una única maquetació per a totes les mides: contingut alineat a
+dalt, codi de sala al flux (no absolut, per evitar superposicions), targetes i camps a l'amplada
+disponible i botons/slider apilats en columna amb àrees tàctils més grans. Les quatre pantalles
+porten el contingut dins d'un `ScrollView` vertical amb les dues barres amagades
+(`horizontal-scroller-visibility` i `vertical-scroller-visibility = Hidden`, més `display: none`
+a `styles/scroll.uss`) i `touch-scroll-type="Clamped"`: si no caben els camps es pot baixar fins
+al botó amb roda o dit sense que cap barra ocupi espai ni el desplaçament es senti trabat. Les
+targetes del lobby s'han passat a columna perquè el nom i el *toggle* LISTO no surtin del recuadre.
+Els `Q("...")` segueixen trobant els elements perquè la cerca és recurrent. És un canvi només de
+maquetació: no modifica ids, esdeveniments ni estat del joc, i `ScreenManager.cs` resta intacte.
 
 Comunicació implementada:
 

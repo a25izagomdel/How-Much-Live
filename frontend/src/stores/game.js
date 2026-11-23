@@ -37,6 +37,10 @@ export const useGameStore = defineStore('game', () => {
     idCategoria: 8,
     numQuestions: 5
   })
+  // Mode de joc triat pel host a la sala. `esImpostor` només és cert al
+  // jugador que el servidor ha triat per a la ronda actual.
+  const mode = ref('clasic')
+  const esImpostor = ref(false)
   const respuestaJugador = ref(null)
   const guardarRespuesta = (valor) => {
     respuestaJugador.value = Number(valor)
@@ -168,6 +172,8 @@ const salirSala = async () => {
     preguntas.value = []
     preguntaActual.value = null
     respuestaJugador.value = null
+    mode.value = 'clasic'
+    esImpostor.value = false
     resultadosRonda.value = null
     progresoRespuestas.value = {
       answered: 0,
@@ -195,6 +201,8 @@ const salirSala = async () => {
       partida.value.rejoin_token = data.token ?? null
       configuracio.value.numQuestions = data.partida?.num_rondas ?? configuracio.value.numQuestions
       configuracio.value.idCategoria = options.id_categoria ?? configuracio.value.idCategoria
+      mode.value = data.mode ?? options.mode ?? mode.value
+      esImpostor.value = false
       return data
     }catch (err) {
       error.value = err.message
@@ -241,6 +249,7 @@ const salirSala = async () => {
     resultadosRonda.value = null
     preguntaActual.value = null
     jugadores.value = []
+    esImpostor.value = false
     progresoRespuestas.value = { answered: 0, total: 0 }
     temporitzadorVot.value = null
     temporitzadorResultats.value = null
@@ -276,6 +285,8 @@ const salirSala = async () => {
 
         partida.value.num_rondas = payload.num_rondas ?? partida.value.num_rondas
         configuracio.value.numQuestions = payload.num_rondas ?? configuracio.value.numQuestions
+        mode.value = payload.mode ?? mode.value
+        esImpostor.value = Boolean(payload.es_impostor)
 
         // Snapshot per reprendre la pantalla correcta després d'un F5.
         preguntaActual.value = payload.pregunta ?? null
@@ -298,6 +309,7 @@ const salirSala = async () => {
         resoldre()
       } else if (msg.type === 'ROOM_STATE') {
         jugadores.value = msg.payload.jugadors
+        mode.value = msg.payload.mode ?? mode.value
 
         progresoRespuestas.value = {
           answered: msg.payload.answered ?? progresoRespuestas.value.answered,
@@ -324,6 +336,7 @@ const salirSala = async () => {
         configuracio.value.numQuestions = msg.payload.num_rondas ?? configuracio.value.numQuestions
         partida.value.estat = 'en curs'
         partida.value.jaHaRespost = false
+        esImpostor.value = Boolean(msg.payload.es_impostor)
         resultadosRonda.value = null
         partidaFinalizada.value = false
         progresoRespuestas.value = {
@@ -364,11 +377,14 @@ const salirSala = async () => {
         preguntaActual.value = null
         resultadosRonda.value = null
         partidaFinalizada.value = true
+        esImpostor.value = false
         clasificacionFinal.value = msg.payload.classificacio
         temporitzadorVot.value = null
         temporitzadorResultats.value = null
       }else if (msg.type === 'NEW_GAME') {
         const nuevoCodigo = msg.payload.codi_partida
+        mode.value = msg.payload.mode ?? mode.value
+        esImpostor.value = false
         const nombreActual = partida.value.nom
         const nuevoIdParticipant = partida.value.role === 'host'
           ? msg.payload.id_participant_host
@@ -424,6 +440,20 @@ const salirSala = async () => {
         ready: listo
     }))
 }
+
+// Només el host pot canviar el mode, i només a la sala. El servidor torna a
+// difondre'n el valor a tothom mitjançant ROOM_STATE.
+const canviarMode = (nouMode) => {
+  if (!['clasic', 'impostor'].includes(nouMode)) return
+  if (!socket || socket.readyState !== WebSocket.OPEN) return
+
+  mode.value = nouMode
+  socket.send(JSON.stringify({
+    type: 'SET_MODE',
+    mode: nouMode
+  }))
+}
+
 const iniciarPartida = () => {
     if (!socket || socket.readyState !== WebSocket.OPEN) return;
 
@@ -502,6 +532,8 @@ const restaurarSession = async () => {
     errorSeq,
     preguntaActual,
     configuracio,
+    mode,
+    esImpostor,
     respuestaJugador, 
     resultadosRonda,
     progresoRespuestas,
@@ -513,7 +545,8 @@ const restaurarSession = async () => {
     crearSala, 
     carregarPreguntes, 
     unirseSala,
-    cambiarListo, 
+    cambiarListo,
+    canviarMode,
     iniciarPartida,
     cerrarRonda,
     guardarRespuesta,
