@@ -30,12 +30,18 @@ async function registerService() {
     health: HEALTH_PATH
   };
 
+  const headers = {
+    "Content-Type": "application/json"
+  };
+  const managerPassword = process.env.SERVICE_MANAGER_PASSWORD;
+  if (managerPassword) {
+    headers["x-manager-password"] = managerPassword;
+  }
+
   try {
     const response = await fetch(`${manager}/services/register`, {
       method: "POST",
-      headers: {
-        "Content-Type": "application/json"
-      },
+      headers,
       body: JSON.stringify(service),
       signal: AbortSignal.timeout(REGISTER_TIMEOUT_MS)
     });
@@ -73,9 +79,16 @@ async function deregisterService() {
   const manager = managerUrl();
   if (!manager) return;
 
+  const headers = {};
+  const managerPassword = process.env.SERVICE_MANAGER_PASSWORD;
+  if (managerPassword) {
+    headers["x-manager-password"] = managerPassword;
+  }
+
   try {
     await fetch(`${manager}/services/${SERVICE_NAME}`, {
       method: "DELETE",
+      headers,
       signal: AbortSignal.timeout(2000)
     });
     console.log(`Servicio "${SERVICE_NAME}" dado de baja del gestor`);
