@@ -27,7 +27,18 @@ services:
       PORT: 4000
       HEALTH_INTERVAL_MS: 15000
       HEALTH_TIMEOUT_MS: 2000
+      # Pla de control M9: obligatori en producció; /health resta públic.
+      MANAGER_PASSWORD: ${MANAGER_PASSWORD:-}
+      # Allowlist JSON de contenidors gestionables (només els autoritzats).
+      MANAGED_SERVICES_JSON: ${MANAGED_SERVICES_JSON:-}
       # CORS_ORIGIN: "http://localhost:5173"
+    volumes:
+      # Accés root-equivalent a l'host: NOMÉS el gestor, sense privileged i
+      # mai publicat. Protegit per password + allowlist; no muntar en altres
+      # serveis ni en el stack de demo (vegeu docs/06).
+      # En Docker rootless cal definir DOCKER_HOST_SOCKET al .env amb la ruta real
+      # del socket de l'usuari (per exemple /run/user/1000/docker.sock).
+      - ${DOCKER_HOST_SOCKET:-/var/run/docker.sock}:/var/run/docker.sock
     ports:
       - "127.0.0.1:4000:4000"
     expose:
@@ -58,6 +69,8 @@ services:
       NODE_ENV: production
       PORT: 3000
       SERVICE_MANAGER_URL: http://service-manager:4000
+      # El heartbeat s'autentica al gestor amb la mateixa clau secreta.
+      SERVICE_MANAGER_PASSWORD: ${MANAGER_PASSWORD:-}
       SERVICE_NAME: game
       SERVICE_URL: http://game-service:3000
       HEARTBEAT_MS: 15000

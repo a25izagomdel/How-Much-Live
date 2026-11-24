@@ -10,6 +10,9 @@
 #   - service-manager directe:         http://127.0.0.1:4000/health
 #   - service-manager a través de /manager:
 #                                      http://127.0.0.1:8080/manager/health
+#     (/health i /manager/health són públics; les rutes de control
+#     /services/:name/{start,stop,restart,status,logs,alerts} exigeixen la
+#     capçalera x-manager-password i no es comproven aquí: cap secret al script)
 #   - handshake WebSocket a /ws:       http://127.0.0.1:8080/ws -> HTTP 101,
 #     amb un Origin permès per exercitar la verificació del servidor
 #
