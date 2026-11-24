@@ -1,9 +1,10 @@
 # Auditoria de l'estat real i pla de treball
 
-Data: 22 de novembre de 2026 · Branca real: `develop` (HEAD `e27a054`); `main` (`cdc3ca5`) és
-36 commits enrere · Actualitzat el 22/11 amb la tanda fase 1+2: cinc migracions idempotents,
-token d'administració per a les escriptures de preguntes, salut amb comprovació de BD,
-classificació SQL, proves al CI i desplegament del SHA exacte.
+Data: 22 de novembre de 2026 · Actualitzat el 23/11 amb el tercer mode de joc
+(`contrarellotge`) i la suite ampliada · Branca de treball: `feature/contrarellotge`, des de
+`develop` (HEAD `43e6ac9`); `main` (`87d0224`), 224 commits enrere · La tanda fase 1+2 va afegir
+cinc migracions idempotents, token d'administració per a les escriptures de preguntes, salut amb
+comprovació de BD, classificació SQL, proves al CI i desplegament del SHA exacte.
 
 Aquest document compara l'enunciat complet amb el codi del repositori. No descriu el que
 agradaria tenir, sinó el que hi ha. Les afirmacions es poden contrastar amb l'arxiu indicat.
@@ -11,15 +12,18 @@ agradaria tenir, sinó el que hi ha. Les afirmacions es poden contrastar amb l'a
 ## 1. Veredicte
 
 El **MVP web està sòlid**: crear sala, entrar-hi, lobby, rondes, votació en temps real,
-resultats, classificació, reconnexió després d'un F5, tancament manual i per timeout, Docker +
-Nginx + Caddy i CI amb gate de deploy. Hi ha **38 proves d'integració**, **12 proves unitàries** i
+resultats, classificació, reconnexió després d'un F5, tancament manual i per timeout, tres modes
+(`clasic`, `impostor`, `contrarellotge`), Docker + Nginx + Caddy i CI amb gate de deploy. Hi ha
+**43 proves d'integració**, **12 proves unitàries** i
 **4 proves REST** (`DADES_INTEGRATION=1`, 16/16 en total), totes al CI amb MySQL 8 efímer. La capa
 Sequelize (RAD-2), la importació/exportació JSON i CSV (RAD-5) i la classificació SQL (RAD-3)
 són a `game-service/`; la classificació no es desa en cap taula, sinó que es consulta sota demanda,
 i la partida en directe manté el rànquing en memòria. Les proves de dades s'han reexecutat el 22/11
 contra l'stack local amb les cinc migracions aplicades (**12/12** unitàries i **16/16** amb REST;
-`adminConfigured:true` i `/api/health/db` → `{ok:true}`); la suite d'integració també s'ha
-reexecutat el 22/11 amb la tanda integrada: **38/38**.
+`adminConfigured:true` i `/api/health/db` → `{ok:true}`); la suite d'integració s'ha reexecutat el
+22/11 amb la tanda integrada (**38/38**) i de nou el 23/11 amb el tercer mode (**43/43**). El mode
+`contrarellotge` dóna 8 s per pregunta (configurable amb `CONTRARELLOTGE_TIMEOUT_MS`) i reutilitza
+el camp existent `durada_vot_ms`; no afegeix migracions ni missatges WS.
 Però respecte a l'abast obligatori falta encara una part important: Electron i l'eina de gestió
 de microserveis (M9) no existeixen; el client Unity ja està implementat però pendent de validar
 en Play, i continuen havent-hi buits funcionals (`CHECK`, entre d'altres).
@@ -63,7 +67,7 @@ en Play, i continuen havent-hi buits funcionals (`CHECK`, entre d'altres).
 > `/api/health/db` fa `SELECT 1`; `health-check.sh` exigeix tots dos endpoints i envia un `Origin`
 > permès al handshake `/ws`. El contracte WS és pla de client a servidor i amb `{type, payload}` de
 > servidor a client; una ruta diferent de `/ws` respon HTTP 400 i un `Origin` no permès 403.
-> `ci.yml` executa 38 proves d'integració, 12 d'unitàries i 4 de REST amb MySQL 8 efímer i un smoke
+> `ci.yml` executa 43 proves d'integració, 12 d'unitàries i 4 de REST amb MySQL 8 efímer i un smoke
 > del proxy Nginx quan és possible; `deploy.yml` desplega el SHA exacte `workflow_run.head_sha`,
 > no un `main` mòbil.
 
@@ -75,7 +79,8 @@ en Play, i continuen havent-hi buits funcionals (`CHECK`, entre d'altres).
 | **DI — Electron** | ❌ | No hi ha `electron/` ni dependència `electron` a `frontend/package.json`. |
 | **Unity + UI Toolkit** | 🟡 | Client implementat a `Unity/My project/` (**Unity 6.3 LTS `6000.3.28f1`**): `Assets/UI/` (4 pantalles UXML + 4 components + 5 USS), `Assets/Scripts/` (HTTP `UnityWebRequest`, WS `NativeWebSocket` amb token de reconnexió, `GameManager`, `GameState`, controladors), `NetworkConfig.asset` i `SampleScene.unity` connectada. Pendent de provar en Play dins d'Unity Hub. |
 | **M9 — API REST** | ✅ | `game-service/src/routes.js` + `src/routes/*.js`, validació zod, `enviarError` amb errors 500 opacs. L'alta de participant comprova `estat === 'esperant'` sota `FOR UPDATE` i no exposa token; `PATCH`/`DELETE` exigeixen `x-rejoin-token`. |
-| **M9 — WebSocket** | ✅ | `game-service/src/websockets.js` amb `ws` a `/ws`, verificació d'Origen, sales aïllades, broadcast per sala, reconnexió amb token i snapshot d'estat. `CLOSE_ROUND` (només host) i timeout `VOTE_TIMEOUT_MS`; les tres formes de tancament comparteixen `RondaService.tancar()`. El timer és en memòria. |
+| **M9 — WebSocket** | ✅ | `game-service/src/websockets.js` amb `ws` a `/ws`, verificació d'Origen, sales aïllades, broadcast per sala, reconnexió amb token i snapshot d'estat. `CLOSE_ROUND` (només host) i timeout per mode (`VOTE_TIMEOUT_MS`, o `CONTRARELLOTGE_TIMEOUT_MS` a `contrarellotge`); les tres formes de tancament comparteixen `RondaService.tancar()`. El timer és en memòria. |
+| **Modes de joc** | 🟡 | `clasic`, `impostor` i `contrarellotge` a `utils/modes.js`, `POST /api/rooms`, `SET_MODE` i selectors Vue; el tercer mode és seleccionable des del 23/11 amb termini propi de 8 s per pregunta i no és combinable amb `impostor`. El client Unity no s'ha actualitzat. |
 | **M9 — Microserveis** | 🟡 | `game-service/` + `service-manager/`, però només **un** servei de negoci. L'enunciat en demana diversos amb criteri semàntic. |
 | **M9 — Eina de gestió** | ❌ | El gestor només registra serveis i comprova salut. No arrenca/atura, no mostra logs, no alerta d'errors i no té password. Ho admet `doc/gestor_microservicios_cambios.md` §7. |
 | **RAD-1 — Model i scripts** | 🟡 | `database/init.sql` crea 6 taules amb PK/FK/UNIQUE, però **cap `CHECK`** i amb noms no canònics (`schema.sql`, `dades-inicials.sql`). `datos_prueba.sql` i `script_BBDD.sql` són obsolets i segueixen versionats. |
@@ -87,17 +92,18 @@ en Play, i continuen havent-hi buits funcionals (`CHECK`, entre d'altres).
 | **Docker + Nginx + Caddy + desplegament** | ✅ | `docker-compose.yml`, `frontend/nginx.conf` (`/api`, `/ws`, `/manager`), `Caddyfile` (TLS i `reverse_proxy frontend:80`). `ci.yml` compila i executa les proves i un smoke del proxy Nginx quan és possible; `deploy.yml` corre amb `workflow_run` de CI exitós a `main`, aprovació de `production`, SHA exacte `workflow_run.head_sha` i `scripts/health-check.sh`. URL amb fallback i secret `PRODUCTION_URL`. |
 | **Documentació kick-off** | ✅ | Aquest `docs/` conté visió, UX/UI, arquitectura i protocol, accés a dades, backlog i auditoria; `doc/` té les guies operatives. |
 | **Seguretat d'administració** | 🟡 | GET públics de preguntes sense `resposta_correcta`; CRUD i import/export darrere `x-admin-token` (`ADMIN_TOKEN`; `dev-admin-token` només en desenvolupament; fail-closed en producció). `/api/health` exposa `adminConfigured` i `/api/health/db` fa `SELECT 1`. |
-| **Proves** | 🟡 | 38 proves d'integració a `game-service/tests/microservices.test.js`, 12 proves unitàries i 4 proves REST a `game-service/tests/dades.test.js` (`DADES_INTEGRATION=1`, 16/16 en total). Totes s'executen a `ci.yml`. Passades locals documentades: 38/38 el 18/11 i de nou **38/38 el 22/11** amb la tanda fase 1+2; 12/12 unitàries i 16/16 amb REST el 22/11, amb les cinc migracions aplicades. |
+| **Proves** | 🟡 | 43 proves d'integració a `game-service/tests/microservices.test.js`, 12 proves unitàries i 4 proves REST a `game-service/tests/dades.test.js` (`DADES_INTEGRATION=1`, 16/16 en total). Totes s'executen a `ci.yml`. Passades locals documentades: 38/38 el 18/11, 38/38 el 22/11 amb la tanda fase 1+2 i **43/43 el 23/11** amb el tercer mode; 12/12 unitàries i 16/16 amb REST el 22/11 i 12/12 de nou el 23/11, amb les cinc migracions aplicades. |
 
 Llegenda: ✅ complert · 🟡 parcial · ❌ absent.
 
 ## 3. Bugs i forats funcionals
 
-### 3.1 Resolts (B01–B05 i tanda del 22/11)
+### 3.1 Resolts (B01–B05, tanda del 22/11 i mode del 23/11)
 
 1. **~~La ronda es pot quedar penjada~~ → resolt.** Ara es tanca de tres maneres: quan tothom ha
    respost, amb `CLOSE_ROUND` de l'amfitrió (`NOT_HOST` / `ROUND_NOT_ACTIVE` si no procedeix) i amb
-   el timeout `VOTE_TIMEOUT_MS` (60 s per defecte). Les tres passen per `finalitzarRonda()`, que usa
+   el timeout del mode (`VOTE_TIMEOUT_MS`, 60 s; `CONTRARELLOTGE_TIMEOUT_MS`, 8 s a
+   `contrarellotge`). Les tres passen per `finalitzarRonda()`, que usa
    `sala.tancantRonda` per evitar tancaments duplicats i reprograma el timeout si la BD falla. El
    `setTimeout` s'atura amb la sala buida i en reconnectar es reprèn el temps restant del termini
    (`deadlineVot`); els resultats continuen avançant als 8 s (`TEMPS_RESULTATS`). El timer és en
@@ -119,16 +125,23 @@ Llegenda: ✅ complert · 🟡 parcial · ❌ absent.
    la classificació amb `JOIN`/`SUM`/`GROUP BY` sota demanda; no es desa en cap taula, i el WS en
    directe continua fent servir el rànquing en memòria de la sala.
 6. **~~Sense proves al CI ni verificació post-desplegament~~ → resolt.** `ci.yml` fa `node --check`,
-   `npm run build`, 38 proves d'integració, 12 proves unitàries i 4 proves REST amb MySQL 8 efímer,
+   `npm run build`, 43 proves d'integració, 12 proves unitàries i 4 proves REST amb MySQL 8 efímer,
    i un smoke del proxy Nginx quan és possible. `deploy.yml` s'enganxa amb `workflow_run` de CI
    exitós a `main`, amb `environment: production`, `concurrency` i `timeout-minutes`, desplega el SHA
    exacte `workflow_run.head_sha` i acaba amb `sh scripts/health-check.sh`: `/api/health`
    (`adminConfigured`), `/api/health/db` (`SELECT 1`), `/health`, `/manager/health` i handshake
-   `/ws` amb un `Origin` permès. Suite reexecutada el 22/11 amb la tanda integrada: **38/38**.
+   `/ws` amb un `Origin` permès. Suite reexecutada el 22/11 amb la tanda integrada (**38/38**) i el
+   23/11 amb el tercer mode (**43/43**).
 7. **~~Migracions automàtiques insuficients~~ → resolt.** `db-compat.sh` aplica cinc migracions
    idempotents, en ordre i amb fail-fast; `init.sql` ja les conté totes. Les cinc s'han aplicat i
    verificat en local el 22/11 (índex únic i `valor_estimat` `BIGINT`, sense col·lisions de prefix).
    Els altres fitxers de `database/migrations/` són històrics i no s'han d'aplicar amb aquest codi.
+
+El 23/11 s'ha convertit el contrarellotge en un **mode seleccionable** (`contrarellotge`) al costat
+de `clasic` i `impostor`: es tria en crear la sala o al lobby amb `SET_MODE` i `NEW_GAME` el conserva.
+El termini de cada pregunta és `CONTRARELLOTGE_TIMEOUT_MS` (8 s per defecte) en lloc de
+`VOTE_TIMEOUT_MS` (60 s), es congela a `sala.duradaVot` en obrir la ronda i ja es difon amb
+`durada_vot_ms`. No hi ha columnes noves, missatges WS nous ni canvis al client Unity.
 
 ### 3.2 Forats que continuen oberts
 
@@ -165,15 +178,16 @@ Llegenda: ✅ complert · 🟡 parcial · ❌ absent.
 - Classificació SQL sota demanda amb `GET /api/partidas/:id/classificacio`, sense taula de
   classificació persistent.
 - Cinc migracions idempotents aplicades per `db-compat.sh` i ja reflectides a `init.sql`.
-- Les 38 proves d'integració, 12 proves unitàries i 4 proves REST (`DADES_INTEGRATION=1`, 16/16),
-  reexecutades el 22/11 amb la tanda fase 1+2.
+- Les 43 proves d'integració, 12 proves unitàries i 4 proves REST (`DADES_INTEGRATION=1`, 16/16),
+  reexecutades el 22/11 amb la tanda fase 1+2 i el 23/11 amb el tercer mode (43/43 i 12/12).
 
 ## 5. Pla per blocs
 
-Estat a 22/11 (`develop` @ `e27a054`; `main` `cdc3ca5`, 36 commits enrere): B00 (documentació),
+Estat a 23/11 (`develop` @ `43e6ac9`; `main` `87d0224`, 224 commits enrere): B00 (documentació),
 B01 (RAD-4), B02 (REST/WS segurs), B03 (client Unity), B04 (tancament de ronda) i B05 (CI/deploy)
 són al codi, igual que la tanda del 22/11 (cinc migracions, token d'administració, `/api/health/db`
-i classificació SQL). La resta del pla —de B06 a B15— continua pendent: Electron, eina de gestió
+i classificació SQL) i el tercer mode del 23/11. La resta del pla —de B06 a B15— continua pendent:
+Electron, eina de gestió
 M9, `CHECK`, BIGINT/SliderInt a Unity, validació en Play i neteja de fitxers morts. Les línies
 següents conserven el pla original amb els elements ja fets marcats com a tals.
 
@@ -214,9 +228,9 @@ següents conserven el pla original amb els elements ja fets marcats com a tals.
 
 ### Bloc E — Documentació i entrega
 
-13. ✅ **Fet (B00/B05 i 22/11):** documentació actualitzada, README al dia, 38 + 9 + 3 proves al
-    CI amb gate de deploy i desplegament del SHA exacte. Falta la integració de `develop` a `main`
-    (`cdc3ca5`, 36 commits enrere) i registrar la reejecució de la suite un cop inclosa la tanda.
+13. ✅ **Fet (B00/B05, 22/11 i 23/11):** documentació actualitzada, README al dia, 43 + 12 + 4
+    proves al CI amb gate de deploy i desplegament del SHA exacte. Falta la integració de `develop` a
+    `main` (`87d0224`, 224 commits enrere); les reexecucions del 22/11 i 23/11 ja estan registrades.
 
 ## 6. Verificació
 
@@ -230,7 +244,7 @@ DADES_INTEGRATION=1 npm run test:dades            # +4 proves REST (16/16 en tot
 API_BASE_TEST=http://localhost:5173 \
 WS_URL_TEST=ws://localhost:5173/ws \
 MANAGER_VIA_NGINX=http://localhost:5173/manager \
-npm test                                          # 38 proves d'integració; cal el stack en marxa
+npm test                                          # 43 proves d'integració; cal el stack en marxa
 
 git diff --check
 ```
@@ -239,8 +253,11 @@ Les proves d'integració es van executar el 18/11 contra el stack de desenvolupa
 (`docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d --build`, MySQL al volum
 `xampp_mysql`, `service-manager` a `:4000` i Vite a `:5173` fent de proxy): **38/38**. El 22/11,
 amb la tanda fase 1+2 integrada i les cinc migracions aplicades a `xampp_mysql`, s'han reexecutat
-les proves de dades (**12/12** unitàries i **16/16** amb REST) i la suite d'integració
-(**38/38**). `/api/health` retorna `adminConfigured:true` i `/api/health/db` retorna `{ok:true}`.
+les proves de dades (**12/12** unitàries i **16/16** amb REST) i la suite d'integració (**38/38**).
+El 23/11, amb el mode `contrarellotge` i després de reiniciar `game_service` perquè `node --watch`
+no havia recarregat `websockets.js`, s'han reexecutat la suite d'integració (**43/43**) i les
+proves unitàries (**12/12**). `/api/health` retorna `adminConfigured:true` i `/api/health/db`
+retorna `{ok:true}`.
 El CI les executa amb MySQL 8 efímer i un smoke del proxy Nginx;
 **no s'ha verificat producció, l'URL/secrets del workflow ni Unity Play**. La verificació manual
 completa del joc necessita dues pestanyes (amfitrió i jugador), i el traspàs complet d'host als 60 s

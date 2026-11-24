@@ -61,6 +61,13 @@ function assertTimer(payload, deadlineKey, duradaKey) {
   );
 }
 
+// El servidor lee estas variables al arrancar. La suite se ejecuta con las
+// mismas variables para poder comprobar el valor exacto de cada modo.
+function expectedTimeout(envName, fallback) {
+  const value = Number(process.env[envName]);
+  return Number.isFinite(value) && value > 0 ? value : fallback;
+}
+
 async function crearSala(nom, numRondas = 1, extra = {}) {
   const res = await http('POST', `${API}/api/rooms`, {
     nom,
@@ -1059,6 +1066,11 @@ async function main() {
     const impostora = await crearSala('mode-impostor', 1, { mode: 'impostor' });
     assert.equal(impostora.mode, 'impostor');
 
+    const contrarellotge = await crearSala('mode-contrarellotge', 1, { mode: 'contrarellotge' });
+    assert.equal(contrarellotge.mode, 'contrarellotge');
+    const consultaCrono = await http('GET', `${API}/api/rooms/${contrarellotge.codi_partida}`);
+    assert.equal(consultaCrono.body.mode, 'contrarellotge');
+
     const invalida = await http('POST', `${API}/api/rooms`, {
       nom: 'mode-invalid',
       id_categoria: 8,
@@ -1090,6 +1102,12 @@ async function main() {
       const invalid = await host.waitFor('ERROR', (m) => m.payload.code === 'MODE_INVALID');
       assert.ok(invalid);
 
+      host.send({ type: 'SET_MODE', mode: 'contrarellotge' });
+      const estatCronoHost = await host.waitFor('ROOM_STATE', (m) => m.payload.mode === 'contrarellotge');
+      const estatCronoPlayer = await player.waitFor('ROOM_STATE', (m) => m.payload.mode === 'contrarellotge');
+      assert.equal(estatCronoHost.payload.mode, 'contrarellotge');
+      assert.equal(estatCronoPlayer.payload.mode, 'contrarellotge');
+
       host.send({ type: 'SET_MODE', mode: 'impostor' });
       const estadoHost = await host.waitFor('ROOM_STATE', (m) => m.payload.mode === 'impostor');
       const estadoPlayer = await player.waitFor('ROOM_STATE', (m) => m.payload.mode === 'impostor');
@@ -1108,6 +1126,56 @@ async function main() {
     } finally {
       host.close();
       player.close();
+    }
+  });
+
+  await test('WS: contrarellotge té durada pròpia i tanca la ronda sense respostes', async () => {
+    const sala = await crearSala('mode-cronometre', 1, { mode: 'contrarellotge' });
+    const host = new Client('mode-cronometre-host');
+    let hostClasic = null;
+
+    try {
+      await host.connect();
+      const joined = await joinRoom(host, sala, 'mode-cronometre-host', sala.id_participant, sala.token);
+      assert.equal(joined.payload.mode, 'contrarellotge');
+
+      host.send({ type: 'ready', ready: true });
+      const ronda = await host.waitFor('ROUND_STARTED');
+      assertTimer(ronda.payload, 'deadline_vot', 'durada_vot_ms');
+      assert.equal(
+        ronda.payload.durada_vot_ms,
+        expectedTimeout('CONTRARELLOTGE_TIMEOUT_MS', 8_000),
+        'la durada ha de ser la del mode contrarellotge'
+      );
+      assert.equal(ronda.payload.es_impostor, undefined, 'el cronòmetre no censura la pregunta');
+      assert.ok(ronda.payload.question.enunciat);
+
+      // El clàssic conserva el seu termini de 60 s (o el de VOTE_TIMEOUT_MS).
+      const classica = await crearSala('mode-cronometre-clasic', 1);
+      hostClasic = new Client('mode-cronometre-clasic-host');
+      await hostClasic.connect();
+      const joinedClasic = await joinRoom(
+        hostClasic, classica, 'mode-cronometre-clasic-host', classica.id_participant, classica.token
+      );
+      assert.equal(joinedClasic.payload.mode, 'clasic');
+      hostClasic.send({ type: 'ready', ready: true });
+      const rondaClasica = await hostClasic.waitFor('ROUND_STARTED');
+      assert.equal(
+        rondaClasica.payload.durada_vot_ms,
+        expectedTimeout('VOTE_TIMEOUT_MS', 60_000)
+      );
+
+      // Ningú respon: el servidor ha de tancar la ronda en vèncer el termini.
+      const resultats = await host.waitFor(
+        'ROUND_RESULTS', undefined, ronda.payload.durada_vot_ms + 6000
+      );
+      assert.equal(resultats.payload.nombre_ronda, 1);
+      assert.ok(Array.isArray(resultats.payload.results));
+      assert.equal(resultats.payload.es_impostor, undefined);
+      assert.equal(host.count('ROUND_RESULTS'), 1, 'un sol tancament de la ronda');
+    } finally {
+      host.close();
+      if (hostClasic) hostClasic.close();
     }
   });
 

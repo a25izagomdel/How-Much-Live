@@ -21,7 +21,8 @@ const numRondas = ref(5)
 const modeCrear = ref('clasic')
 const modes = [
   { value: 'clasic', label: 'Clàssic' },
-  { value: 'impostor', label: 'Impostor' }
+  { value: 'impostor', label: 'Impostor' },
+  { value: 'contrarellotge', label: 'Contrarellotge' }
 ]
 const rondesDisponibles = [1, 3, 5, 10, 15, 20]
 
