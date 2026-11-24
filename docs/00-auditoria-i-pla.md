@@ -3,7 +3,7 @@
 Data: 22 de novembre de 2026 · Actualitzat el 24/11 amb la integració M9 del gestor i del client
 Unity administratiu · Estat a 24/11: el treball M9 s'ha commiteat a
 `feature/m9-control-plane-unity-admin` i, després d'integrar els 8 commits de deploy/CI que `main`
-tenia, `develop` i `main` queden alineats; el 22/11 la tanda fase 1+2 va afegir cinc migracions idempotents, token d'administració
+tenia (fusió `12f184c`), `develop` i `main` queden alineats; el 22/11 la tanda fase 1+2 va afegir cinc migracions idempotents, token d'administració
 per a les escriptures de preguntes, salut amb comprovació de BD, classificació SQL, proves al CI i
 desplegament del SHA exacte.
 

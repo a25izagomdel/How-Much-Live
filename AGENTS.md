@@ -11,8 +11,8 @@ the file you edit.
 
 - Source of truth for scope and state: `docs/00-auditoria-i-pla.md` (dated 22 November 2026).
   The M9/Unity work is committed on `feature/m9-control-plane-unity-admin`; after the port
-  `develop` and `main` point to the same commit. The old `e27a054` / `cdc3ca5` references in
-  historical notes are stale.
+  `develop` and `main` point to the same commit (integration `12f184c`). The old `e27a054` /
+  `cdc3ca5` references in historical notes are stale.
   The 13 November work was reverted on 15 November (`86cce07`) and then reimplemented on
   17 November: reconnection with a private token (`PARTICIPANTS.rejoin_token`), `sessionStorage`,
   `router.beforeEach`, the snapshot on `joined` and the 60 s room grace period are **committed on
