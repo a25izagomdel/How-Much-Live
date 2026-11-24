@@ -3,7 +3,8 @@
 Documento de lectura técnica: **qué código hay, dónde está y con qué tecnologías está hecho**.
 Describe el estado real del repositorio a 22 de noviembre de 2026, tras integrar `develop` en
 `integration/cambios-varios` (podio y gráfico final, imágenes por pregunta y capa visual `app-bubble`),
-no el estado deseado.
+no el estado deseado. El plano de control REST de `service-manager` y el recuento real de pruebas se
+actualizan a 24 de noviembre de 2026 (sección 6 y §9.4).
 
 > **State of truth:** [`00-auditoria-i-pla.md`](00-auditoria-i-pla.md) — matriz de cumplimiento, bugs
 > conocidos y prioridades. Cuando este documento y la auditoría discrepen, manda la auditoría.
@@ -57,12 +58,12 @@ ronda y final.
              └──────┬──────────────────────────┬─────────┘
                     │                          │
      ┌──────────────▼───────┐      ┌───────────▼──────────────┐
-     │ game-service/        │      │ service-manager/         │
-     │ Express 5 + ws /ws   │      │ Express 5 (registro)     │
-     │ rooms Map (memoria)  │<---->│ registry Map + health    │
+     │ game-service/        │      │ service-manager/         │◀── REST /manager
+     │ Express 5 + ws /ws   │      │ Express 5 (registro +    │
+     │ rooms Map (memoria)  │<---->│ registry + control +     │    (app admin Unity)
      │ CLOSE_ROUND + timeout│      └───────────▲──────────────┘
      └──────────┬───────────┘                  │ POST /services/register
-                │ mysql2 (FOR UPDATE)          │ + heartbeat ~15 s
+                │ mysql2 (FOR UPDATE)          │ + heartbeat ~15 s (autenticado)
      ┌──────────▼───────────┐                  │
      │ MySQL / XAMPP 8      │                  │
      │ HowMuch (6 tablas)   │                  │
@@ -87,9 +88,14 @@ ronda y final.
    `JOIN_ROOM`; el cliente nunca puede elegir el token.
 4. **Dos clientes, un mismo protocolo.** Vue y Unity consumen exactamente los mismos endpoints y
    mensajes. Unity no tiene servidor propio.
-5. **El gestor no es un proxy.** `service-manager` solo mantiene un registro en memoria y comprueba
-   `/health`. Caddy termina TLS y hace `reverse_proxy frontend:80`; Nginx, dentro del contenedor
-   `frontend`, es el único proxy de aplicación (`/api`, `/ws`, `/manager`).
+5. **El gestor no es un proxy del juego, pero sí un plano de control.** `service-manager` mantiene
+   el registro en memoria, comprueba `/health` y ofrece una REST protegida para arrancar, parar,
+   reiniciar, consultar estado, logs y alertas de los contenedores de una allowlist, usando el
+   socket Docker montado solo en ese servicio. Caddy termina TLS y hace `reverse_proxy frontend:80`;
+   Nginx, dentro del contenedor `frontend`, es el único proxy de aplicación (`/api`, `/ws`,
+   `/manager`). La app admin Unity (`Unity/node_docker/unity`) usa esa REST con `UnityWebRequest`;
+   su protocolo no es el del juego y la adaptación antigua de `Assets/Admin/NodeDocker/` queda como
+   referencia histórica.
 6. **Cierre de ronda transaccional.** Las tres vías de cierre (todos han respondido, `CLOSE_ROUND`
    del host y timeout de `VOTE_TIMEOUT_MS`) pasan por `RondaService.tancar()`, con bloqueo
    `RONDA → PARTIDA → RESPUESTA`. El temporizador de voto vive en memoria y se reprograma si falla
@@ -132,9 +138,11 @@ CommonJS, sin `"type": "module"`. Arranca con `node src/server.js`; `npm run dev
 
 | Tecnología | Versión declarada | Para qué sirve aquí |
 |---|---|---|
-| Express | `^5.0.0` | API del registro (`/services/*`) y `/health` |
+| Express | `^5.0.0` | API del registro (`/services/*`), plano de control REST y `/health` |
 
-CommonJS. Usa `fetch` y `AbortSignal.timeout` nativos de Node (sin dependencias HTTP extra).
+CommonJS. Usa `fetch` y `AbortSignal.timeout` nativos de Node (sin dependencias HTTP extra). Las
+órdenes Docker pasan por una capa adaptadora con un Docker falso en las pruebas unitarias, así que
+`npm --prefix service-manager test` no necesita Docker real.
 
 ### Datos
 
@@ -166,7 +174,8 @@ CommonJS. Usa `fetch` y `AbortSignal.timeout` nativos de Node (sin dependencias 
 | Nginx `alpine` | Sirve el build estático y hace de proxy `/api`, `/ws`, `/manager` |
 | Caddy `2-alpine` | Reverse proxy HTTPS delante del frontend |
 | GitHub Actions | Dos workflows: `ci.yml` (comprobaciones + pruebas) y `deploy.yml` (`workflow_run` de CI + SSH) |
-| Pruebas de integración | 38 pruebas en `game-service/tests/microservices.test.js`, `npm test`; `ci.yml` las ejecuta con MySQL 8 efímero en cada push/PR a `main`/`develop` (38/38 OK en la verificación local del stack de desarrollo) |
+| Pruebas de integración | 42 `await test(` en `game-service/tests/microservices.test.js`, `npm test`; `ci.yml` las ejecuta con MySQL 8 efímero en cada push/PR a `main`/`develop` |
+| Pruebas del gestor | `npm --prefix service-manager test` (Node `node:test` con Docker falso; sin Docker real), también en `ci.yml` |
 
 > El `package.json` de la raíz solo contiene una dependencia `zod` suelta; **cada subproyecto
 > tiene su propio `npm install`**. No hay linter, formatter ni typecheck.
@@ -205,10 +214,11 @@ tr1-dam-equip2/
 │   │   ├── data/questions.json  Preguntas estáticas de /api/preguntes
 │   │   ├── websockets.js        Motor de salas, rondas y reconexión
 │   │   └── register.js          Alta y heartbeat en service-manager
-│   ├── tests/microservices.test.js   38 pruebas de integración
+│   ├── tests/microservices.test.js   42 pruebas de integración
 │   └── Dockerfile / Dockerfile.dev
-├── service-manager/             Registro de microservicios
-│   └── src/{index.js,routes,controllers,registry,health}
+├── service-manager/             Registro + plano de control REST
+│   ├── src/                    Arranque, rutas, registro, health, control y Docker
+│   └── tests/                   Pruebas con Docker falso (node:test)
 ├── database/
 │   ├── init.sql                 Esquema + categorías + 15 preguntas con imagen
 │   │                            (imagen_url/keyword/alt; fuente de verdad)
@@ -219,14 +229,17 @@ tr1-dam-equip2/
 │   ├── Assets/Scripts/          Network/, Models/, Services/, Managers/, Controllers/, UI/
 │   ├── Assets/Scenes/SampleScene.unity   Escena con GameObject GameApp
 │   ├── Packages/manifest.json   Dependencias (NativeWebSocket, Newtonsoft.Json…)
+│   ├── Assets/Admin/NodeDocker/ Referencia histórica local, no versionada en este port
 │   └── ProjectSettings/         ProjectVersion.txt (6000.3.28f1)
+├── Unity/node_docker/           Copia de referencia + app admin integrada con REST
+│   └── unity/                   Proyecto Unity del panel de control (/manager)
 ├── docs/                        Entregables y auditoría (esta carpeta)
 ├── doc/                         Documentación operativa anterior y wireframes
 ├── scripts/
 │   ├── db-compat.sh             Migraciones automáticas en deploy (5: token, 2× BIGINT, imágenes, UNIQUE)
 │   └── health-check.sh          Verificación post-deploy (/api, /manager, /ws)
 ├── .github/workflows/
-│   ├── ci.yml                   node --check, build y 38 pruebas con MySQL efímero
+│   ├── ci.yml                   node --check, build, pruebas del gestor y 42 pruebas con MySQL efímero
 │   └── deploy.yml               workflow_run de CI + SSH + environment production
 ├── docker-compose.yml / docker-compose.dev.yml
 ├── Caddyfile                    reverse_proxy frontend:80
@@ -451,29 +464,69 @@ exacta: +2.
 ### 5.5 Registro en el gestor (`src/register.js`)
 
 Si `SERVICE_MANAGER_URL` existe, envía `POST {name, url, health}` a `/services/register` al arrancar
-y repite el registro cada `HEARTBEAT_MS` (15 000 ms). Al apagarse limpiamente hace `DELETE` de su
-entrada. Si la variable no está definida, el registro se desactiva con un aviso en consola.
+y repite el registro cada `HEARTBEAT_MS` (15 000 ms). Compose le pasa la misma clave del gestor como
+`SERVICE_MANAGER_PASSWORD` (`${MANAGER_PASSWORD}`) para que el heartbeat pueda autenticarse con
+`x-manager-password`. Al apagarse limpiamente hace `DELETE` de su entrada. Si `SERVICE_MANAGER_URL`
+no está definida, el registro se desactiva con un aviso en consola.
 
 ---
 
 ## 6. Gestor de microservicios: `service-manager/`
 
-Pequeño servicio Express en el puerto 4000 con cuatro piezas:
+Servicio Express en el puerto 4000: registro en memoria, monitorización y, desde el plano de control
+M9, gestión de los contenedores autorizados. Sigue sin ser un proxy del tráfico del juego.
 
-| Archivo | Responsabilidad |
+| Pieza | Responsabilidad |
 |---|---|
 | `src/index.js` | Arranque, `express.json()`, CORS opcional (`CORS_ORIGIN`), rutas y 404 en JSON |
-| `src/routes/service.routes.js` | Mapeo de los endpoints |
-| `src/controllers/service.controller.js` | Validación y respuestas |
+| `src/routes/service.routes.js` | Mapeo de los endpoints de registro y de control |
+| `src/controllers/service.controller.js` | Validación, autenticación y respuestas |
 | `src/registry/service.registry.js` | `Map` en memoria: `registerService`, `setStatus`, `getService`, `getAllServices`, `removeService` |
 | `src/health/health-checker.js` | `fetch(`${base}${health}`)` con `AbortSignal.timeout`, cada 15 s |
+| Capa de control y adaptador Docker (en `src/`) | `x-manager-password`, allowlist, órdenes al socket y alertas; las pruebas sustituyen el adaptador por un Docker falso |
 
-API: `POST /services/register`, `GET /services`, `GET /services/:name`,
-`DELETE /services/:name`, `GET /health`.
+API de registro: `GET /services`, `GET /services/:name` y `GET /health` son públicos;
+`POST /services/register` y `DELETE /services/:name` también exigen `x-manager-password`. Sin la clave
+y con `NODE_ENV=production` responden 503; el Compose base fija ese `NODE_ENV`, así que el stack de
+desarrollo que lo hereda necesita `MANAGER_PASSWORD` para que `game-service` pueda registrarse. La CI
+no define `NODE_ENV` y usa el *fallback* de desarrollo.
 
-Es un **registro con monitorización básica**, no la herramienta de gestión que pide M9: no tiene
-contraseña, no arranca ni para contenedores, no consulta logs ni lanza alertas. Para ello necesitaría
-el montaje del socket de Docker, que hoy no está configurado.
+API de control (protegida con la cabecera **`x-manager-password`**):
+
+| Método | Ruta | Acción |
+|---|---|---|
+| `POST` | `/services/:name/start` | Arranca el contenedor |
+| `POST` | `/services/:name/stop` | Lo para |
+| `POST` | `/services/:name/restart` | Lo reinicia |
+| `GET` | `/services/:name/status` | Estado del contenedor |
+| `GET` | `/services/:name/logs` | Últimas líneas del log |
+| `GET` | `/services/:name/alerts` | Alertas registradas del servicio |
+
+El `:name` debe estar en la **allowlist** `MANAGED_SERVICES_JSON`; cualquier otro nombre se rechaza
+aunque la password sea correcta. `GET /health` (y `/manager/health` a través de Nginx) sigue siendo
+público: de los endpoints del gestor, `scripts/health-check.sh` solo comprueba las variantes de
+`/health` y nunca envía la clave.
+
+Variables del gestor:
+
+| Variable | Uso |
+|---|---|
+| `MANAGER_PASSWORD` | Clave obligatoria en producción para las rutas de control; Compose la reutiliza en `game-service` como `SERVICE_MANAGER_PASSWORD` para el heartbeat |
+| `MANAGED_SERVICES_JSON` | JSON con los contenedores que se pueden gestionar (allowlist) |
+| `DOCKER_COMMAND_TIMEOUT_MS` | Timeout opcional de las órdenes Docker (5000 ms por defecto, rango 5000–60000) |
+| `LOG_TAIL_LINES` | Número opcional de líneas devueltas por `logs` (30 por defecto, máximo 1000) |
+
+`docker-compose.yml` monta `/var/run/docker.sock` **solo** en `service-manager`, sin `privileged`,
+sin nuevos puertos publicados. El socket equivale a root del host: password + allowlist y el hecho de
+no exponerlo son parte del diseño; no se debe montar en otros contenedores. Detalles operativos y
+advertencias en [`06-desplegament-i-operacions.md`](06-desplegament-i-operacions.md#21-pla-de-control-del-gestor-m9).
+
+La app admin integrada con esta REST es el cliente Unity de `Unity/node_docker/unity` (Unity
+`6000.6.0f1`): usa `UnityWebRequest`, la configuración de entorno vive en
+`Assets/Resources/ServiceManagerConfig.asset` y la interfaz en `Assets/UI/menu.uxml`. El servidor WS
+de demostración `servidor.js` y la adaptación antigua en
+`Unity/My project/Assets/Admin/NodeDocker/` son referencia histórica: no deben arrancarse contra el
+Docker de producción ni sustituir a `service-manager/`.
 
 ---
 
@@ -603,6 +656,23 @@ Endpoints usados: `GET /api/health`, `GET /api/categoria`, `POST /api/rooms`,
 > `BIGINT`, pero `SliderInt` solo admite `int`, así que `QuestionController` recorta el
 > rango para la interfaz.
 
+### 8.4 Panel administrativo: `Unity/node_docker/unity`
+
+La app admin integrada con el gestor tiene su propia escena preparada,
+`Assets/Scenes/AdminPanel.unity` (copia de `SampleScene` con GUID propio y primera en Build
+Settings). Ya trae el `UIDocument` + `MenuController` y el cliente HTTP `WebSocketClient`
+(nombre histórico, semántica REST) cableados, `PanelSettings` vertical `1080×1920` y el
+proyecto en Portrait sin autorrotación. No se añade `EventSystem`: con UI Toolkit puro en
+Unity `6000.6.0f1` el editor crea el event system por defecto.
+
+Para arrancarla: abrir `Unity/node_docker/unity` con **Unity `6000.6.0f1`**, abrir
+`AdminPanel.unity`, poner la vista Game en 9:16 y pulsar Play. La URL sale de
+`Assets/Resources/ServiceManagerConfig.asset` (Local `http://localhost:4000`, Remot
+`https://grup2howmuch.dam.inspedralbes.cat/manager`); la contraseña se teclea en tiempo de ejecución y
+nunca se guarda en el asset. La guía completa, mensajes esperados y resolución de problemas
+están en [`INICIO_UNITY.md`](../Unity/node_docker/INICIO_UNITY.md). Pendiente de validar en
+Play: compilación, input táctil y composición real en dos proporciones de pantalla.
+
 ---
 
 ## 9. Infraestructura, proxy y despliegue
@@ -612,8 +682,8 @@ Endpoints usados: `GET /api/health`, `GET /api/categoria`, `POST /api/rooms`,
 | Servicio | Imagen / build | Red y puertos |
 |---|---|---|
 | `xampp` | `tomsik68/xampp:8` | `backend_network`; publica `127.0.0.1:3306` (MySQL) y `127.0.0.1:8081` (panel); volumen `xampp_mysql` |
-| `service-manager` | `./service-manager` (`dockerfile`, en minúsculas) | `127.0.0.1:4000`; healthcheck propio cada 10 s |
-| `game-service` | `./game-service` (`Dockerfile`) | Solo `expose: 3000`; `env_file: .env`; depende de xampp y de manager *healthy* |
+| `service-manager` | `./service-manager` (`dockerfile`, en minúsculas) | `127.0.0.1:4000`; healthcheck propio cada 10 s; **único** con `/var/run/docker.sock` montado; variables `MANAGER_PASSWORD` / `MANAGED_SERVICES_JSON` |
+| `game-service` | `./game-service` (`Dockerfile`) | Solo `expose: 3000`; `env_file: .env`; `SERVICE_MANAGER_PASSWORD` para el heartbeat; depende de xampp y de manager *healthy* |
 | `frontend` | `./frontend` (`Dockerfile`) | Publica `8080:80`; sirve SPA + Nginx proxy |
 | `reverse-proxy` | `caddy:2-alpine` | Publica `80:80` y `443:443`; monta `Caddyfile`; volúmenes `caddy_data` / `caddy_config` |
 
@@ -646,9 +716,10 @@ Los Dockerfiles usan `npm install` (no `npm ci`) para que funcionen clones sin l
 Hay **dos** workflows:
 
 - `.github/workflows/ci.yml` (`name: CI`): se dispara con `push` y `pull_request` a `main`/`develop`.
-  El job `build` pasa `node --check` a todos los `.js` de `game-service/src`, `game-service/tests` y
-  `service-manager/src`, y ejecuta `npm run build` en `frontend`. El job `integration` arranca MySQL 8
-  efímero con `database/init.sql`, `service-manager` y `game-service`, y ejecuta `npm test` (38
+  El job `build` pasa `node --check` a todos los `.js` de `game-service/src`, `game-service/tests`,
+  `service-manager/src` y `service-manager/tests`, ejecuta `npm --prefix service-manager test`
+  (Docker falso, sin Docker real) y `npm run build` en `frontend`. El job `integration` arranca MySQL 8
+  efímero con `database/init.sql`, `service-manager` y `game-service`, y ejecuta `npm test` (42
   pruebas de integración). No contiene pasos de deploy ni secretos de producción.
 - `.github/workflows/deploy.yml`: **ya no escucha `push` directo**. Usa `workflow_run` del workflow
   `CI` y solo continúa si `conclusion == success`, `event == push` y `head_branch == main`. Declara
@@ -671,9 +742,12 @@ del 17/11 (token, `BIGINT` de `PREGUNTA` e imágenes) y las dos del 22/11 (`UNIQ
 categoría y `BIGINT` de `RESPUESTA`); las dos migraciones históricas del 15/11 siguen sin aplicarse.
 `scripts/health-check.sh` verifica con reintentos `/api/health` (`adminConfigured`), `/api/health/db`
 (`SELECT 1`), `/health`, `/manager/health` y el handshake `/ws` (HTTP 101) con un `Origin` permitido;
-si falla, el deploy falla visiblemente. Las 38 pruebas de integración se ejecutaron en el stack de
-desarrollo local con **38/38 OK** el 18/11 y de nuevo el **22/11** tras la tanda fase 1+2; el CI las
-ejecuta con MySQL 8 efímero. No se ha validado el despliegue en producción.
+si falla, el deploy falla visiblemente. No comprueba las rutas de control del gestor porque exigen
+`x-manager-password` y el script no maneja secretos. El recuento actual es 42 pruebas de integración
+en `microservices.test.js`; el CI las ejecuta con MySQL 8 efímero. La última pasada completa
+documentada fue del conjunto anterior de 38 (**38/38 OK**, 18/11 y 22/11); la suite ampliada a 42
+está pendiente de una ejecución completa registrada aquí. No se ha validado el despliegue en
+producción.
 
 ### 9.5 Entornos y direcciones
 
@@ -743,10 +817,11 @@ npm run build                                  # → frontend/dist
 cd game-service && npm install
 DB_HOST=127.0.0.1 DB_PORT=3306 DB_NAME=HowMuch \
 DB_USER=node_user DB_PASSWORD=node_pass PORT=3000 npm start
-npm test                                       # 38 pruebas de integración (requiere stack + MySQL)
+npm test                                       # 42 pruebas de integración (requiere stack + MySQL)
 
 # Gestor de microservicios
 cd service-manager && npm install && npm start # http://localhost:4000
+npm --prefix service-manager test              # pruebas con Docker falso (sin Docker real)
 
 # Stack completo
 docker compose up -d --build                                                   # prod :8080
@@ -776,14 +851,14 @@ No dar por hechas estas filas. Detalle y plan en
 
 | Requisito | Estado real | Impacto |
 |---|---|---|
-| CI con pruebas y gate de deploy (B05) | ✅ | `ci.yml` ejecutará las 38 pruebas; `deploy.yml` exige CI exitoso en `main` y `health-check.sh` posterior. Aprobación manual vía *Required reviewers* (configuración de GitHub, no del YAML) |
+| CI con pruebas y gate de deploy (B05) | ✅ | `ci.yml` ejecutará las 42 pruebas de integración, las 16 de datos y las del gestor con Docker falso; `deploy.yml` exige CI exitoso en `main` y `health-check.sh` posterior. Aprobación manual vía *Required reviewers* (configuración de GitHub, no del YAML) |
 | `FOR UPDATE` al responder y orden de bloqueo (B01) | ✅ | `RONDA → PARTIDA → RESPUESTA`; `tancar()` valida la transición y devuelve las filas puntuadas |
 | REST/WS seguros (B02) | ✅ | Alta REST con `esperant` y sin token, `x-rejoin-token` en PATCH/DELETE, errores 500 opacos, `/ws` con verificación de `Origin` |
 | `CLOSE_ROUND` y timeout de voto (B04) | ✅ | Tres vías de cierre con guard `tancantRonda`; `VOTE_TIMEOUT_MS` (60 s por defecto), temporizador en memoria y compensación si falla la BD |
 | Electron (`electron/`) | ❌ | Falta el empaquetado de escritorio del frontend |
 | Sequelize (RAD-2) | 🟡 | Modelos `Categoria`/`Pregunta` sin `sync()`, CRUD, DTOs zod, asociación 1-N y borrado transaccional con `FOR UPDATE`. 12 unitarias OK (12/12); 4 REST en CI y local (16/16) |
 | Importación/exportación JSON y CSV (RAD-5) | 🟡 | `validarPregunta()`, `fs.promises`, `csv-parse`/`csv-stringify`, una transacción por importación, duplicados y errores por fila. Endpoint de partida CSV/JSON y del banco |
-| Gestor M9 completo | ❌ | Solo registro + health; faltan password, start/stop, logs y alertas |
+| Gestor M9 completo | 🟡 | Registro + health y plano de control REST: `x-manager-password`, allowlist, `start`/`stop`/`restart`/`status`/`logs`/`alerts` y socket Docker solo en el gestor; validación en producción pendiente |
 | Clasificación SQL (RAD-3) | 🟡 | `GET /api/partidas/:id/classificacio` con `JOIN`/`SUM`/`GROUP BY`; el WS sigue usando la clasificación en memoria para la partida en directo |
 | Restricciones `CHECK` (RAD-1) | ❌ | Faltan validaciones a nivel de esquema |
 | Distancia, gráfico y podio en resultados | ✅ | `ROUND_RESULTS` envía `distancia`; `ResultsView.vue` pinta barras, `puntsRonda`, podio y `FinalPointsChart` |
@@ -793,12 +868,13 @@ No dar por hechas estas filas. Detalle y plan en
 
 ✅ significa «implementado en el código», no «verificado en este entorno». Las 12 pruebas
 unitarias de `game-service/tests/dades.test.js` se ejecutaron en local (**12/12 OK**); la suite de
-38 pruebas de integración se ejecutó contra una instancia local del servicio (**38/38 OK** el
-22/11 con la tanda fase 1+2; antes, 37/38 en una pasada por el health-check del manager en Docker
-contra el host). Las 4 REST de RAD-2/3/5 (`DADES_INTEGRATION=1`) dieron **16/16** en total (12
+integración tiene **42 `await test(`**. La última pasada completa registrada fue del conjunto anterior
+de 38 (**38/38 OK** el 22/11 con la tanda fase 1+2; antes, 37/38 en una pasada por el health-check
+del manager en Docker contra el host); no hay registrada una pasada completa de los 42 actuales.
+Las 4 REST de RAD-2/3/5 (`DADES_INTEGRATION=1`) dieron **16/16** en total (12
 unitarias + 4 REST) tras aplicar las cinco migraciones al volumen local. El token de administración
 (`x-admin-token`) protege todas las escrituras y los GET públicos no filtran `resposta_correcta`.
-Orden pendiente: **Electron → gestor M9 → CHECK/validación en Play**.
+Orden pendiente: **Electron → validación del gestor M9 en producción → CHECK/validación en Play**.
 
 ---
 
@@ -811,9 +887,15 @@ Orden pendiente: **Electron → gestor M9 → CHECK/validación en Play**.
   HTTP. Los controladores son clases estáticas.
 - **Nunca registrar mensajes WebSocket completos.** `JOIN_ROOM` lleva `id_participant` y el token
   privado; solo se registran `type`, `codi_partida` e `id_participant`.
-- `.env` nunca se versiona; `.env_example` coincide con `init.sql` e incluye `UNSPLASH_ACCESS_KEY`.
-  La clave es privada del servidor: `UnsplashService` la usa con `fetch` y timeout de 4 s; sin clave
+- `.env` nunca se versiona; `.env_example` coincide con `init.sql`, incluye `UNSPLASH_ACCESS_KEY` y
+  deja `MANAGER_PASSWORD` **comentado y sin valor** (obligatorio en producción). Ninguna clave se
+  escribe en YAML ni en logs. `UnsplashService` usa su clave con `fetch` y timeout de 4 s; sin clave
   o sin red la imagen se omite y la ronda continúa. Nunca loguear la clave ni los headers.
+- El plano de control del gestor exige `x-manager-password` y una allowlist (`MANAGED_SERVICES_JSON`).
+  `/health` y `/manager/health` son públicos; `scripts/health-check.sh` no envía credenciales.
+- `/var/run/docker.sock` se monta solo en `service-manager`, sin `privileged` ni puertos nuevos:
+  equivale a root del host. Nunca montarlo en `game-service`, el frontend ni la demo, ni usar el
+  servidor WS de `Unity/node_docker/` contra el Docker de producción.
 - Migraciones idempotentes; `db-compat.sh` aplica en deploy las cinco vigentes (token y `BIGINT`
   del 17/11, imágenes del 19/11, `UNIQUE` de pregunta y `BIGINT` de respuesta del 22/11). No aplicar
   la migración de *rollback* del 15/11.
@@ -824,10 +906,11 @@ Orden pendiente: **Electron → gestor M9 → CHECK/validación en Play**.
 - No usar `docker compose down -v` salvo que se quiera borrar el volumen `xampp_mysql`.
 - Verificación disponible aquí: `npm run build` (frontend, ejecutado en el contenedor),
   `node --check <archivo>` o `node -e "require('./src/routes.js')"` (servicios), `npm test`
-  (38 pruebas con el stack en marcha; **38/38 OK** el 18/11 y el 22/11 en desarrollo local),
-  `npm run test:dades` (12 unitarias, **12/12**) y con `DADES_INTEGRATION=1` (**16/16**, 4 REST).
-  El CI ejecuta todas con MySQL 8 efímero. Unity y Electron no se pueden construir ni probar en
-  este entorno.
+  (42 pruebas con el stack en marcha; la pasada completa registrada del conjunto anterior de 38 fue
+  **38/38 OK** el 18/11 y el 22/11 en desarrollo local), `npm --prefix service-manager test`
+  (Docker falso, sin Docker real), `npm run test:dades` (12 unitarias, **12/12**) y con
+  `DADES_INTEGRATION=1` (**16/16**, 4 REST). El CI ejecuta todas con MySQL 8 efímero. Unity y
+  Electron no se pueden construir ni probar en este entorno.
 
 ---
 

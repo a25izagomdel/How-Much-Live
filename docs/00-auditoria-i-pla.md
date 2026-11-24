@@ -1,9 +1,11 @@
 # Auditoria de l'estat real i pla de treball
 
-Data: 22 de novembre de 2026 · Branca real: `develop` (HEAD `e27a054`); `main` (`cdc3ca5`) és
-36 commits enrere · Actualitzat el 22/11 amb la tanda fase 1+2: cinc migracions idempotents,
-token d'administració per a les escriptures de preguntes, salut amb comprovació de BD,
-classificació SQL, proves al CI i desplegament del SHA exacte.
+Data: 22 de novembre de 2026 · Actualitzat el 24/11 amb la integració M9 del gestor i del client
+Unity administratiu · Estat a 24/11: el treball M9 s'ha commiteat a
+`feature/m9-control-plane-unity-admin` i, després d'integrar els 8 commits de deploy/CI que `main`
+tenia, `develop` i `main` queden alineats; el 22/11 la tanda fase 1+2 va afegir cinc migracions idempotents, token d'administració
+per a les escriptures de preguntes, salut amb comprovació de BD, classificació SQL, proves al CI i
+desplegament del SHA exacte.
 
 Aquest document compara l'enunciat complet amb el codi del repositori. No descriu el que
 agradaria tenir, sinó el que hi ha. Les afirmacions es poden contrastar amb l'arxiu indicat.
@@ -12,17 +14,21 @@ agradaria tenir, sinó el que hi ha. Les afirmacions es poden contrastar amb l'a
 
 El **MVP web està sòlid**: crear sala, entrar-hi, lobby, rondes, votació en temps real,
 resultats, classificació, reconnexió després d'un F5, tancament manual i per timeout, Docker +
-Nginx + Caddy i CI amb gate de deploy. Hi ha **38 proves d'integració**, **12 proves unitàries** i
-**4 proves REST** (`DADES_INTEGRATION=1`, 16/16 en total), totes al CI amb MySQL 8 efímer. La capa
+Nginx + Caddy i CI amb gate de deploy. Hi ha **42 proves d'integració** definides, **12 proves
+unitàries**, **4 proves REST** (`DADES_INTEGRATION=1`, 16/16 en total) i **10 proves del gestor** amb
+un Docker fals; totes al CI (les d'integració amb MySQL 8 efímer). La capa
 Sequelize (RAD-2), la importació/exportació JSON i CSV (RAD-5) i la classificació SQL (RAD-3)
 són a `game-service/`; la classificació no es desa en cap taula, sinó que es consulta sota demanda,
 i la partida en directe manté el rànquing en memòria. Les proves de dades s'han reexecutat el 22/11
 contra l'stack local amb les cinc migracions aplicades (**12/12** unitàries i **16/16** amb REST;
 `adminConfigured:true` i `/api/health/db` → `{ok:true}`); la suite d'integració també s'ha
-reexecutat el 22/11 amb la tanda integrada: **38/38**.
-Però respecte a l'abast obligatori falta encara una part important: Electron i l'eina de gestió
-de microserveis (M9) no existeixen; el client Unity ja està implementat però pendent de validar
-en Play, i continuen havent-hi buits funcionals (`CHECK`, entre d'altres).
+reexecutat el 22/11 amb la tanda integrada: **38/38** (aleshores n'hi havia 38; les 42 actuals
+encara no tenen una passada completa registrada aquí). El 24/11 s'han executat les **10/10** proves
+del gestor amb Docker fals, sense Docker ni BD reals.
+Però respecte a l'abast obligatori falta encara una part important: Electron no existeix; el pla de
+control M9 ja està implementat al gestor però pendent de validar en producció, i el client Unity
+administratiu està adaptat però requereix Play dins d'Unity Hub. Continuen havent-hi buits
+funcionals (`CHECK`, entre d'altres).
 
 > **Nota de reversió (15/11/2026).** Els canvis funcionals i d'infra del 13 de novembre es van
 > revertir perquè el joc no acabava de funcionar: reconnexió amb token privat, traspàs d'amfitrió,
@@ -63,9 +69,9 @@ en Play, i continuen havent-hi buits funcionals (`CHECK`, entre d'altres).
 > `/api/health/db` fa `SELECT 1`; `health-check.sh` exigeix tots dos endpoints i envia un `Origin`
 > permès al handshake `/ws`. El contracte WS és pla de client a servidor i amb `{type, payload}` de
 > servidor a client; una ruta diferent de `/ws` respon HTTP 400 i un `Origin` no permès 403.
-> `ci.yml` executa 38 proves d'integració, 12 d'unitàries i 4 de REST amb MySQL 8 efímer i un smoke
-> del proxy Nginx quan és possible; `deploy.yml` desplega el SHA exacte `workflow_run.head_sha`,
-> no un `main` mòbil.
+> `ci.yml` executa les proves del gestor amb Docker fals, 42 proves d'integració, 12 d'unitàries i
+> 4 de REST amb MySQL 8 efímer i un smoke del proxy Nginx quan és possible; `deploy.yml` desplega
+> el SHA exacte `workflow_run.head_sha`, no un `main` mòbil.
 
 ## 2. Matriu de compliment
 
@@ -77,17 +83,17 @@ en Play, i continuen havent-hi buits funcionals (`CHECK`, entre d'altres).
 | **M9 — API REST** | ✅ | `game-service/src/routes.js` + `src/routes/*.js`, validació zod, `enviarError` amb errors 500 opacs. L'alta de participant comprova `estat === 'esperant'` sota `FOR UPDATE` i no exposa token; `PATCH`/`DELETE` exigeixen `x-rejoin-token`. |
 | **M9 — WebSocket** | ✅ | `game-service/src/websockets.js` amb `ws` a `/ws`, verificació d'Origen, sales aïllades, broadcast per sala, reconnexió amb token i snapshot d'estat. `CLOSE_ROUND` (només host) i timeout `VOTE_TIMEOUT_MS`; les tres formes de tancament comparteixen `RondaService.tancar()`. El timer és en memòria. |
 | **M9 — Microserveis** | 🟡 | `game-service/` + `service-manager/`, però només **un** servei de negoci. L'enunciat en demana diversos amb criteri semàntic. |
-| **M9 — Eina de gestió** | ❌ | El gestor només registra serveis i comprova salut. No arrenca/atura, no mostra logs, no alerta d'errors i no té password. Ho admet `doc/gestor_microservicios_cambios.md` §7. |
+| **M9 — Eina de gestió** | 🟡 | `service-manager/` conserva el registre i el health-check i afegeix un pla de control REST amb `x-manager-password`, allowlist de contenidors, `start`/`stop`/`restart`/`status`/`logs`/`alerts`, timeout, cola per servei i redacció de secrets als logs; el socket Docker es munta només en aquest servei. Fail-closed en producció sense `MANAGER_PASSWORD`. El client Unity de `Unity/node_docker/unity` parla aquesta REST sota `/manager` amb `UnityWebRequest`. Pendent de validar en Play i en producció. L'adaptació antiga de `Unity/My project/Assets/Admin/NodeDocker/` i el servidor de demo del repo extern resten com a referència històrica, no com a gestor. |
 | **RAD-1 — Model i scripts** | 🟡 | `database/init.sql` crea 6 taules amb PK/FK/UNIQUE, però **cap `CHECK`** i amb noms no canònics (`schema.sql`, `dades-inicials.sql`). `datos_prueba.sql` i `script_BBDD.sql` són obsolets i segueixen versionats. |
 | **RAD-2 — Sequelize** | 🟡 | Models `Categoria`/`Pregunta` sobre `CATEGORIA`/`PREGUNTA` sense `sync()`, CRUD, DTO zod, associació 1-N, bloqueig d'esborrat de categoria amb preguntes i transaccions. Implementat a `game-service/`; proves REST validades amb `DADES_INTEGRATION=1`. |
 | **RAD-3 — Joc amb mysql2** | 🟡 | Pool únic (`utils/pool.js`), `UNIQUE (id_participant, id_ronda)`, preguntes sense repetició. A més hi ha `GET /api/partidas/:id/classificacio` amb `JOIN`/`SUM`/`GROUP BY`; el càlcul en memòria del WS es manté per al joc en directe. |
 | **RAD-4 — Transaccions** | ✅ | Crear partida, unir-se, respondre i tancar ronda són transaccionals. Ordre de bloqueig `RONDA → PARTIDA → RESPUESTA`: `findByIdAmbBloqueig()` fa `FOR UPDATE` a `RONDA` en respondre i en tancar; l'alta REST bloqueja `PARTIDA` i valida l'estat. |
 | **RAD-5 — Fitxers** | 🟡 | `validarPregunta()`, importació JSON/CSV amb `fs.promises` + `csv-parse` en una transacció, restricció UNIQUE, valors BIGINT segurs i errors per fila; exportació JSON/CSV del banc i de la partida amb `csv-stringify`. Totes les escriptures exigeixen `x-admin-token`. |
 | **RAD-6 — Capa de dades** | ✅ | `routes → controllers → services → repositories`, `AppError`, errors MySQL traduïts. Restes mortes: `utils/db.js`, `utils/errors.js`, `diagnostic.js`, `backend/`. |
-| **Docker + Nginx + Caddy + desplegament** | ✅ | `docker-compose.yml`, `frontend/nginx.conf` (`/api`, `/ws`, `/manager`), `Caddyfile` (TLS i `reverse_proxy frontend:80`). `ci.yml` compila i executa les proves i un smoke del proxy Nginx quan és possible; `deploy.yml` corre amb `workflow_run` de CI exitós a `main`, aprovació de `production`, SHA exacte `workflow_run.head_sha` i `scripts/health-check.sh`. URL amb fallback i secret `PRODUCTION_URL`. |
+| **Docker + Nginx + Caddy + desplegament** | ✅ | `docker-compose.yml`, `frontend/nginx.conf` (`/api`, `/ws`, `/manager`), `Caddyfile` (TLS i `reverse_proxy frontend:80`). `ci.yml` compila i executa les proves i un smoke del proxy Nginx quan és possible; `deploy.yml` corre amb `workflow_run` de CI exitós a `main`, aprovació de `production`, SHA exacte `workflow_run.head_sha` i `scripts/health-check.sh`. URL literal a l'environment del workflow; el secret `PRODUCTION_URL` no és vàlid a `environment.url`. |
 | **Documentació kick-off** | ✅ | Aquest `docs/` conté visió, UX/UI, arquitectura i protocol, accés a dades, backlog i auditoria; `doc/` té les guies operatives. |
 | **Seguretat d'administració** | 🟡 | GET públics de preguntes sense `resposta_correcta`; CRUD i import/export darrere `x-admin-token` (`ADMIN_TOKEN`; `dev-admin-token` només en desenvolupament; fail-closed en producció). `/api/health` exposa `adminConfigured` i `/api/health/db` fa `SELECT 1`. |
-| **Proves** | 🟡 | 38 proves d'integració a `game-service/tests/microservices.test.js`, 12 proves unitàries i 4 proves REST a `game-service/tests/dades.test.js` (`DADES_INTEGRATION=1`, 16/16 en total). Totes s'executen a `ci.yml`. Passades locals documentades: 38/38 el 18/11 i de nou **38/38 el 22/11** amb la tanda fase 1+2; 12/12 unitàries i 16/16 amb REST el 22/11, amb les cinc migracions aplicades. |
+| **Proves** | 🟡 | 42 proves d'integració a `game-service/tests/microservices.test.js`, 12 proves unitàries i 4 proves REST a `game-service/tests/dades.test.js` (`DADES_INTEGRATION=1`, 16/16 en total) i 10 proves del gestor a `service-manager/tests/control.test.js` amb un Docker fals. Totes s'executen a `ci.yml`. Passades locals documentades: 38/38 el 18/11 i de nou **38/38 el 22/11** amb la tanda fase 1+2 (quan n'hi havia 38); 12/12 unitàries i 16/16 amb REST el 22/11, amb les cinc migracions aplicades; **10/10** del gestor el 24/11. Les 42 actuals i la integració amb el nou pla de control encara no tenen passada completa registrada. |
 
 Llegenda: ✅ complert · 🟡 parcial · ❌ absent.
 
@@ -119,7 +125,8 @@ Llegenda: ✅ complert · 🟡 parcial · ❌ absent.
    la classificació amb `JOIN`/`SUM`/`GROUP BY` sota demanda; no es desa en cap taula, i el WS en
    directe continua fent servir el rànquing en memòria de la sala.
 6. **~~Sense proves al CI ni verificació post-desplegament~~ → resolt.** `ci.yml` fa `node --check`,
-   `npm run build`, 38 proves d'integració, 12 proves unitàries i 4 proves REST amb MySQL 8 efímer,
+   `npm run build`, proves del gestor amb Docker fals, 42 proves d'integració, 12 proves unitàries i
+   4 proves REST amb MySQL 8 efímer,
    i un smoke del proxy Nginx quan és possible. `deploy.yml` s'enganxa amb `workflow_run` de CI
    exitós a `main`, amb `environment: production`, `concurrency` i `timeout-minutes`, desplega el SHA
    exacte `workflow_run.head_sha` i acaba amb `sh scripts/health-check.sh`: `/api/health`
@@ -134,14 +141,19 @@ Llegenda: ✅ complert · 🟡 parcial · ❌ absent.
 
 8. **Sense `CHECK` a l'esquema.** Falten `num_rondas > 0`, `num_participants > 0`,
    `minimo <= maximo`, `posicio >= 0`, `punts >= 0`, coherència de `valor_estimat`.
-9. **Gestor M9 incomplet.** Sense password, sense start/stop/restart, sense logs ni alertes.
+9. **Gestor M9 pendent de validació.** El pla de control ja existeix (password, start/stop/restart,
+   status, logs, alertes, allowlist i socket al gestor), però no s'ha provat en producció ni des
+   d'Unity en Play. Cal configurar `MANAGER_PASSWORD` al `.env` del servidor; sense ella, el gestor
+   es tanca en producció i `game-service` no pot registrar-s'hi.
 10. **Traspàs d'amfitrió diferit (limitació, no ja un forat).** Si l'amfitrió es desconnecta,
     cap jugador obre rondes durant els 60 s de `TEMPS_GRACIA`: cal donar temps a un F5 perquè
     l'host original reentri amb el seu token i conservi el rol. Passat el marge, el rol passa al
     primer connectat i la sala deixa d'estar bloquejada. La prova automatitzada cobreix el F5
     dins del marge; el traspàs complet als 60 s es verifica manualment.
-11. **Electron i validació de clients pendents.** No hi ha `electron/`; el client Unity té codi,
-    escena i UI Toolkit, però requereix validació en Play amb Unity Hub `6000.3.28f1`.
+11. **Electron i validació de clients pendents.** No hi ha `electron/`; el client Unity de joc té
+    codi, escena i UI Toolkit, i el client administratiu de `Unity/node_docker/unity` està retargetat
+    a REST, però tots dos requereixen validació en Play amb els seus editors (`6000.3.28f1` i
+    `6000.6.0f1`, respectivament).
 12. **Verificació de producció i secrets pendent.** Cal confirmar en GitHub l'URL, els secrets del
     workflow i el resultat real dels workflows; aquí no s'han executat ni producció ni Unity Play.
 
@@ -170,7 +182,7 @@ Llegenda: ✅ complert · 🟡 parcial · ❌ absent.
 
 ## 5. Pla per blocs
 
-Estat a 22/11 (`develop` @ `e27a054`; `main` `cdc3ca5`, 36 commits enrere): B00 (documentació),
+Estat a 24/11 (integració realitzada; `develop` i `main` alineats després d'incorporar els 8 commits de deploy/CI de `main`): B00 (documentació),
 B01 (RAD-4), B02 (REST/WS segurs), B03 (client Unity), B04 (tancament de ronda) i B05 (CI/deploy)
 són al codi, igual que la tanda del 22/11 (cinc migracions, token d'administració, `/api/health/db`
 i classificació SQL). La resta del pla —de B06 a B15— continua pendent: Electron, eina de gestió
@@ -202,21 +214,28 @@ següents conserven el pla original amb els elements ja fets marcats com a tals.
 
 ### Bloc C — Gestor de microserveis (M9)
 
-9. Password, start/stop/restart, endpoint de logs i alertes d'error; vista d'administració Vue.
+9. ✅ **Fet el 24/11, pendent de validar en producció:** password, start/stop/restart, status, logs i
+   alertes al `service-manager/`, amb allowlist i socket Docker només al gestor. El client Unity de
+   `Unity/node_docker/unity` consumeix la REST sota `/manager`. El servidor de demo de
+   `Unity/node_docker/servidor.js` i l'adaptació de `Assets/Admin/NodeDocker/` són només referència
+   històrica; no s'han d'arrencar contra el Docker real.
 10. Si hi ha temps, extreure un segon servei semàntic (per exemple `questions-service`).
 
 ### Bloc D — Clients
 
 11. Electron: wrapper, finestra, títol, icona i executable reutilitzant `frontend/`.
 12. Unity: projecte UI Toolkit (UXML/USS, `UnityWebRequest`, `NativeWebSocket`, controladors,
-    `SampleScene.unity` connectada). Codi C# i escena fets a `Unity/My project/` amb **Unity 6.3 LTS (`6000.3.28f1`)**;
-    pendent de validar en execució dins d'Unity Hub.
+    `SampleScene.unity` connectada) a `Unity/My project/` amb **Unity 6.3 LTS (`6000.3.28f1`)**, i
+    panell administratiu REST a `Unity/node_docker/unity` (**`6000.6.0f1`**). Ambdós pendents de
+    validar en execució dins d'Unity Hub.
 
 ### Bloc E — Documentació i entrega
 
-13. ✅ **Fet (B00/B05 i 22/11):** documentació actualitzada, README al dia, 38 + 9 + 3 proves al
-    CI amb gate de deploy i desplegament del SHA exacte. Falta la integració de `develop` a `main`
-    (`cdc3ca5`, 36 commits enrere) i registrar la reejecució de la suite un cop inclosa la tanda.
+13. ✅ **Fet (B00/B05 i 22/11, ampliat el 24/11):** documentació actualitzada, README al dia,
+    42 d'integració + 16 de dades + 10 del gestor al CI amb gate de deploy i desplegament del SHA
+    exacte. La integració de `develop` a `main` s'ha fet mitjançant
+    `feature/m9-control-plane-unity-admin`; queda pendent registrar la reejecució completa de les 42
+    proves d'integració amb el pla de control i la validació en producció i Unity Play.
 
 ## 6. Verificació
 
@@ -230,7 +249,8 @@ DADES_INTEGRATION=1 npm run test:dades            # +4 proves REST (16/16 en tot
 API_BASE_TEST=http://localhost:5173 \
 WS_URL_TEST=ws://localhost:5173/ws \
 MANAGER_VIA_NGINX=http://localhost:5173/manager \
-npm test                                          # 38 proves d'integració; cal el stack en marxa
+npm --prefix service-manager test                 # 10 proves del gestor amb Docker fals
+npm test                                          # 42 proves d'integració; cal el stack en marxa
 
 git diff --check
 ```

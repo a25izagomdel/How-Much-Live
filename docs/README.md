@@ -22,10 +22,16 @@ més l'auditoria de l'estat real i el pla de treball.
 **Client Unity:** Unity 6.3 LTS (`6000.3.28f1`), projecte a `Unity/My project/`; la interfície
 (UXML/USS) ja és a `Assets/UI/` (vegeu [`02-ux-ui.md`](02-ux-ui.md) §4).
 
+**Panel d'administració Unity:** projecte a `Unity/node_docker/unity` (Unity `6000.6.0f1`), amb
+`Assets/Scenes/AdminPanel.unity` i REST protegida contra `/manager`; guia a
+`Unity/node_docker/INICIO_UNITY.md`.
+
 ## Estat en una línia
 
 El joc web (Vue + WebSocket + MySQL) funciona de cap a cap, amb reconnexió per token i traspàs
 d'amfitrió diferit; el client Unity està implementat (pendent de validar en Play) i Electron encara
 falta. En aquesta branca s'han afegit la capa Sequelize (RAD-2), la importació/exportació de
-fitxers (RAD-5) i la classificació SQL (RAD-3) a `game-service/`; continuen pendents Electron i
-les eines del gestor de microserveis (M9). Detall i prioritats a `00-auditoria-i-pla.md`.
+fitxers (RAD-5) i la classificació SQL (RAD-3) a `game-service/`; el pla de control M9
+(`x-manager-password`, allowlist, `start`/`stop`/`restart`/`status`/`logs`/`alerts`) i el seu panel
+Unity ja són al codi, pendents de validació en producció i Unity Play. Continua pendent Electron.
+Detall i prioritats a `00-auditoria-i-pla.md`.

@@ -48,7 +48,7 @@ manual (§6); les proves les executa el workflow de CI (vegeu §1.1).
 
 | Workflow | Quan corre | Què fa |
 |---|---|---|
-| `.github/workflows/ci.yml` (`name: CI`) | `push` i `pull_request` a `main` i `develop` | Node 24.12; `node --check` de tots els `.js` de serveis i tests, `npm run build` del frontend i un job d'integració amb MySQL 8 efímer, `service-manager` i `game-service` en marxa, que executa `npm test` (38 proves d'integració), 12 proves unitàries i 4 de REST (`DADES_INTEGRATION=1`) |
+| `.github/workflows/ci.yml` (`name: CI`) | `push` i `pull_request` a `main` i `develop` | Node 24.12; `node --check` de tots els `.js` de serveis i tests (inclòs `service-manager/tests`), `npm run build` del frontend, `npm --prefix service-manager test` (gestor amb un Docker fals, sense Docker real) i un job d'integració amb MySQL 8 efímer, `service-manager` i `game-service` en marxa, que executa `npm test` (42 proves d'integració), 12 proves unitàries i 4 de REST (`DADES_INTEGRATION=1`) |
 | `.github/workflows/deploy.yml` | `workflow_run` del workflow `CI` quan acaba | Només si `conclusion == success`, `event == push` i `head_branch == main`; `environment: production`, `concurrency: production-deploy` (sense cancel·lar en curs) i `timeout-minutes: 20`; SSH, `db-compat.sh`, `up -d --build` i `health-check.sh` |
 
 El job de deploy té `environment: production` i la URL del lloc és
@@ -57,16 +57,20 @@ manual s'ha de configurar a GitHub → Settings → Environments → production 
 el YAML declara l'entorn però no pot forçar revisors; si no n'hi ha cap configurat, el desplegament
 pot continuar sense aprovació. Si un `push` a `main` falla a CI, no hi ha desplegament.
 
-Les 38 proves existeixen a `game-service/tests/microservices.test.js` i s'han executat el 18/11 i
-de nou el 22/11 contra el stack de desenvolupament local amb **38/38 OK**; també hi ha 12 proves
-unitàries i 4 de REST a `dades.test.js` (**16/16** amb `DADES_INTEGRATION=1`), totes al CI.
-Això no substitueix la validació de CI, producció ni Unity Play.
+El recompte actual de `game-service/tests/microservices.test.js` és **42 `await test(`**
+(integració, amb MySQL i els serveis en marxa). Les últimes passes documentades del conjunt anterior
+van ser el 18/11 i el 22/11 (**38/38 OK** amb 38 proves); la suite ampliada a 42 encara no té una
+passada completa registrada en aquest entorn, i el CI és qui l'ha d'executar. A banda, `dades.test.js`
+té 12 proves unitàries i 4 de REST (**16/16** amb `DADES_INTEGRATION=1`); el gestor aporta a més
+les seves proves amb un Docker fals (`npm --prefix service-manager test`). Això no substitueix la
+validació de CI, producció ni Unity Play.
 
 ## 2. Requisits previs del servidor
 
 - Directori de desplegament amb el repositori en `main` i **net** (`git status` buit).
 - `.env` propi (no versionat) amb `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`,
-  `DB_PASSWORD`, `NODE_ENV=production`.
+  `DB_PASSWORD`, `NODE_ENV=production` i **`MANAGER_PASSWORD`** (obligatori en producció per al
+  pla de control; vegeu §2.1). `.env_example` només en té la línia comentada, sense valor.
 - Variables opcionals del servei de joc: `WS_ALLOWED_ORIGINS` (llista d'orígens permesos al
   handshake `/ws`, separats per comes; per defecte s'accepten origen absent i mateix *hostname*; el
   loopback només s'accepta automàticament si `NODE_ENV !== 'production'`) i `VOTE_TIMEOUT_MS`
@@ -75,6 +79,63 @@ Això no substitueix la validació de CI, producció ni Unity Play.
 - Base de dades inicialitzada alguna vegada:
   `docker exec -i xampp_container2 /opt/lampp/bin/mysql -u root < database/init.sql`.
 - Docker i Docker Compose disponibles per a l'usuari SSH.
+
+### 2.1 Pla de control del gestor (M9)
+
+`service-manager` ja no és només un registre en memòria: afegeix un **pla de control REST** sobre
+el socket de Docker. El gestor executa el **CLI de Docker** (`docker-cli`, instal·lat a la imatge a
+partir del paquet oficial d'Alpine). `docker-compose.yml` munta
+`${DOCKER_HOST_SOCKET:-/var/run/docker.sock}` en `/var/run/docker.sock` **només** en aquest servei,
+sense `privileged`, sense publicar cap port nou (segueix a `127.0.0.1:4000` i al proxy `/manager`)
+i amb el contenidor del socket protegit per password i allowlist. En Docker **rootless** cal definir
+`DOCKER_HOST_SOCKET` al `.env` amb la ruta real de l'usuari (per exemple
+`/run/user/1000/docker.sock`); si no, el muntatge crea un directori buit i les ordres responen
+"Docker no disponible". MySQL, el panell XAMPP i el socket **no** s'exposen a Internet. No muntar
+el socket a `game-service`, al frontend ni al stack de demo.
+
+| Variable | Paper |
+|---|---|
+| `MANAGER_PASSWORD` (obligatòria en producció) | Clau del pla de control. S'envia com a capçalera `x-manager-password` a les peticions de control i també a `POST /services/register` i `DELETE /services/:name`. El mateix valor es passa a `game-service` com a `SERVICE_MANAGER_PASSWORD` per al seu heartbeat. Si falta amb `NODE_ENV=production`, aquestes rutes responen 503 (fallada tancada); `GET /health`, `GET /services` i `GET /manager/health` es mantenen públics. Fora de producció hi ha un *fallback* obert per al desenvolupament i la CI |
+| `MANAGED_SERVICES_JSON` | Allowlist JSON dels contenidors que el gestor pot manipular. Només aquests noms són acceptats per `start`/`stop`/`restart`/`status`/`logs`/`alerts`; qualsevol altre és rebutjat |
+| `DOCKER_HOST_SOCKET` | Ruta del socket a l'host muntada al gestor. Per defecte `/var/run/docker.sock`; en rootless, `/run/user/<uid>/docker.sock` |
+| `DOCKER_COMMAND_TIMEOUT_MS` | Timeout opcional de les ordres Docker (per defecte 5000 ms, dins del rang 5000–60000) |
+| `LOG_TAIL_LINES` | Nombre opcional d'últimes línies retornades per `logs` (per defecte 30, màxim 1000) |
+
+Endpoints de control (sota el prefix `/manager` quan s'hi accedeix des del navegador):
+
+| Mètode | Ruta | Acció |
+|---|---|---|
+| `POST` | `/services/:name/start` | Arrenca el contenidor de l'allowlist |
+| `POST` | `/services/:name/stop` | L'atura |
+| `POST` | `/services/:name/restart` | El reinicia |
+| `GET` | `/services/:name/status` | Estat del contenidor |
+| `GET` | `/services/:name/logs` | Últimes `LOG_TAIL_LINES` línies |
+| `GET` | `/services/:name/alerts` | Alertes del servei |
+
+Totes exigeixen la capçalera `x-manager-password` i un `:name` present a l'allowlist; el registre i
+la baixa (`POST /services/register`, `DELETE /services/:name`) també la exigeixen. `GET /health`,
+`GET /services`, `GET /manager/health` continuen sent públics; de tots els endpoints del gestor,
+aquests són els únics que `scripts/health-check.sh` comprova (variants directa i via `/manager` de
+`/health`): el script
+**no** envia la password ni cap credencial. Tampoc s'ha de registrar la capçalera en logs.
+
+El Compose base defineix `NODE_ENV=production` al gestor, així que cal `MANAGER_PASSWORD` també en el
+stack de desenvolupament que l'hereta; si no, `game-service` no pot registrar-s'hi. La CI no defineix
+`NODE_ENV` i fa servir el *fallback* de desenvolupament, sense secrets de producció.
+
+Les operacions de control s'han de fer amb `curl` des del servidor o des de l'app admin; no formen
+part del protocol del joc.
+
+L'app admin integrada amb aquesta REST és el client Unity de `Unity/node_docker/unity` (`unity/`,
+Unity `6000.6.0f1`): `UnityWebRequest`, configuració a `Assets/Resources/ServiceManagerConfig.asset`
+i interfície a `Assets/UI/menu.uxml`. El seu `servidor.js` de demostració i l'adaptació antiga de
+`Unity/My project/Assets/Admin/NodeDocker/` són referència històrica: no s'han d'arrencar contra el
+Docker de producció ni substituir `service-manager/`.
+
+> **Advertiment de seguretat.** El socket de Docker equival a root de l'host. La password,
+> l'allowlist i el fet de no publicar el port redueixen el risc, però qualsevol persona amb la clau
+> pot controlar els contenidors autoritzats. Canvia la clau si ha pogut quedar exposada i no passis
+> secrets a `scripts/health-check.sh`.
 
 ## 3. Migracions
 
@@ -175,8 +236,11 @@ curl -isS -o /dev/null -w '%{http_code}\n' \
 ```
 
 En producció, Caddy termina TLS (`Caddyfile`, `reverse_proxy frontend:80`) i Nginx, dins del
-contenidor `frontend`, és qui publica `/api`, `/ws` i `/manager`. El `health-check.sh` no envia cap
-capçalera `Origin`, cosa que el `verifyClient` del servidor accepta (clients natius i tests).
+contenidor `frontend`, és qui publica `/api`, `/ws` i `/manager`. El `health-check.sh` envia un
+`Origin` permès (`http://127.0.0.1:8080`, el mateix *hostname* de l'Host) al handshake `/ws` per
+exercitar la verificació del servidor; no canviar aquest `Origin` ni la lògica de reintents sense
+revisar el script. Les rutes de control del gestor (§2.1) no es comproven aquí perquè exigeixen
+`x-manager-password`: s'han de provar a mà amb la clau del servidor, sense deixar-la als logs.
 
 `/api/health` no toca la BD: que respongui `ok` no garanteix que l'esquema o el `.env` siguin
 correctes. Per comprovar-ho, crea una sala o mira els logs de `game-service`.
@@ -239,6 +303,8 @@ networks:
 Detalls que eviten desastres:
 
 - Noms de contenidor i volum **distints** de producció.
+- **No** muntar `/var/run/docker.sock` al stack de demo ni arrencar el servidor de
+  `Unity/node_docker/` contra el Docker de producció: és una demo independent sense autenticació.
 - **No** publica 3306, 4000 ni 8081; només `127.0.0.1:8082`, que no és accesible des de fora.
 - `COMPOSE_FILE=docker-compose.demo.yml` dins del `.env` del directori, perquè un
   `docker compose up` executat per error no arrenqui el `docker-compose.yml` de producció.
@@ -283,3 +349,6 @@ docker compose -f docker-compose.demo.yml down
 | `health-check.sh` falla però els contenidors estan up | Servei no preparat, proxy mal configurat o `/ws` no respon 101 | Revisar `docker compose ps`, `docker compose logs --tail=100 <servici>` i les capçaleres de `frontend/nginx.conf`; el job de deploy ha fallat i cal corregir-ho abans de tornar-ho a llançar |
 | La ronda no es tanca amb jugadors que no responen | `VOTE_TIMEOUT_MS` massa alt o sala sense sockets (el timer s'atura) | Comprovar el valor de la variable; si la sala està buida, en reconnectar es reprèn només el temps restant del termini. `CLOSE_ROUND` permet tancar-la manualment sent host |
 | Nginx apunta a una IP vella de `game-service` | Nginx resol el DNS en arrencar | `docker compose restart frontend` |
+| Una ruta de control del gestor respon 401 o 503 | 401: `x-manager-password` absent o incorrecta; 503: `MANAGER_PASSWORD` no definida amb `NODE_ENV=production` | Defineix la clau al `.env` del servidor, reconstrueix el stack i torna a provar; `/health` continua sent públic |
+| El gestor no pot arrencar/aturar contenidors ("Docker no disponible") | El socket muntat no existeix a l'host (típic en rootless) o el nom no és a `MANAGED_SERVICES_JSON` | Defineix `DOCKER_HOST_SOCKET` amb la ruta real del socket, recrea `service-manager` i comprova l'allowlist; no afegeixis el socket a altres serveis |
+| `logs` no retorna prou línies o les ordres Docker expiren | `LOG_TAIL_LINES` / `DOCKER_COMMAND_TIMEOUT_MS` massa ajustats | Revisa aquestes variables opcionals al `.env` i reinicia el gestor |

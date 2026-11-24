@@ -28,9 +28,9 @@ Prioritat: **P0** imprescindible per a l'MVP · **P1** ampliació o millora · *
 | US-19 | Com a administrador, vull importar preguntes des d'un JSON validat per ampliar el banc. | Accés a dades | P0 | RAD-2 | ❌ |
 | US-20 | Com a administrador, vull exportar una partida acabada a CSV per analitzar-la. | Accés a dades | P0 | US-18 | ❌ |
 | US-21 | Com a administrador, vull gestionar categories i preguntes amb Sequelize, sense poder esborrar una categoria amb preguntes. | Accés a dades | P0 | RAD-1 | ❌ |
-| US-22 | Com a operador, vull arrencar i aturar microserveis des del gestor i que els clients segueixin funcionant parcialment. | M9, Servidor | P0 | — | ❌ |
-| US-23 | Com a operador, vull veure els logs d'un microservei i rebre avís si falla. | M9 | P0 | US-22 | ❌ |
-| US-24 | Com a operador, vull protegir el gestor amb password. | M9 | P0 | US-22 | ❌ |
+| US-22 | Com a operador, vull arrencar i aturar microserveis des del gestor i que els clients segueixin funcionant parcialment. | M9, Servidor | P0 | — | 🟡 (`start`/`stop`/`restart`/`status` amb allowlist; pendent de validar en producció i des d'Unity Play) |
+| US-23 | Com a operador, vull veure els logs d'un microservei i rebre avís si falla. | M9 | P0 | US-22 | 🟡 (`logs?tail=N` i `alerts` en memòria; pendent de validació) |
+| US-24 | Com a operador, vull protegir el gestor amb password. | M9 | P0 | US-22 | 🟡 (`x-manager-password`, fail-closed en producció; cal configurar `MANAGER_PASSWORD`) |
 | US-25 | Com a jugador, vull participar des d'una aplicació d'escriptori Electron amb la mateixa experiència que el web. | DI | P0 | US-01..US-15 | ❌ |
 | US-26 | Com a jugador, vull participar des d'una aplicació Unity amb UI Toolkit. | Unity | P0 | US-01..US-15 | 🟡 (codi i escena fets; pendent de Play) |
 | US-27 | Com a jugador, vull avatars i colors per identificar-me a la partida. | DI, Unity | P1 | US-03 | ❌ |

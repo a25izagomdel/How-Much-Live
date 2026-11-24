@@ -10,7 +10,9 @@ the file you edit.
 ## Read the tree, not the README
 
 - Source of truth for scope and state: `docs/00-auditoria-i-pla.md` (dated 22 November 2026).
-  The checked-out branch is `develop` at `e27a054`; `main` (`cdc3ca5`) is 36 commits behind it.
+  The M9/Unity work is committed on `feature/m9-control-plane-unity-admin`; after the port
+  `develop` and `main` point to the same commit. The old `e27a054` / `cdc3ca5` references in
+  historical notes are stale.
   The 13 November work was reverted on 15 November (`86cce07`) and then reimplemented on
   17 November: reconnection with a private token (`PARTICIPANTS.rejoin_token`), `sessionStorage`,
   `router.beforeEach`, the snapshot on `joined` and the 60 s room grace period are **committed on
@@ -22,14 +24,14 @@ the file you edit.
 - `docs/` holds the project deliverables (vision, UX/UI, architecture and protocol, data access,
   backlog) plus the audit and roadmap in `docs/00-auditoria-i-pla.md`. `doc/` holds older
   operational docs (Docker guide, service-manager notes, Penpot wireframes, DB screenshots).
-- `.github/workflows/ci.yml` runs `node --check`, the frontend build, the 38 integration tests,
-  the 12 data-layer unit tests and 4 REST data tests (`DADES_INTEGRATION=1`, 16/16 in total) with an ephemeral
-  MySQL 8 for pushes/PRs to `main`/`develop`; where a stack is available it also smoke-checks the
-  nginx proxy. `.github/workflows/deploy.yml` is triggered by `workflow_run` after a successful CI
+- `.github/workflows/ci.yml` runs `node --check`, the frontend build, the 10 service-manager tests
+  (fake Docker, no real daemon), the 42 integration tests, the 12 data-layer unit tests and 4 REST
+  data tests (`DADES_INTEGRATION=1`, 16/16 in total) with an ephemeral MySQL 8 for pushes/PRs to
+  `main`/`develop`; where a stack is available it also smoke-checks the nginx proxy. `.github/workflows/deploy.yml` is triggered by `workflow_run` after a successful CI
   push to `main`, requires manual `production` approval and checks out the **exact**
   `workflow_run.head_sha` on the server instead of a moving `main`. It keeps `Unity/` out of the
-  production working tree with `sparse-checkout`, runs `scripts/db-compat.sh`, rebuilds the stack and
-  ends with `scripts/health-check.sh`. `db-compat.sh` is the single exception to "migrations are
+  production working tree with `sparse-checkout`, runs `scripts/db-compat.sh`, builds the stack
+  sequentially (parallel builds can hit OOM) and ends with `scripts/health-check.sh`. `db-compat.sh` is the single exception to "migrations are
   manual": it applies **five** idempotent migrations in order and fail-fast —
   `2026-11-17_rejoin_token.sql`, `2026-11-17_bigint_preguntas.sql`,
   `2026-11-19_pregunta_imagen.sql`, `2026-11-22_pregunta_duplicados_unique.sql` and
@@ -40,12 +42,13 @@ the file you edit.
 |---|---|
 | `frontend/` | Vue 3 + Vite + Vuetify + Pinia SPA. Entrypoint `src/main.js`; routes in `src/router/index.js`; all server/WebSocket integration in `src/stores/game.js`. |
 | `game-service/` | Realtime game API + WS server. Entrypoint `src/server.js`, HTTP routes in `src/routes.js`, game flow in `src/websockets.js`. CommonJS. |
-| `service-manager/` | In-memory service registry + health checks. Entrypoint `src/index.js`, HTTP on port 4000. CommonJS. **Registry only**: no auth, no start/stop, no logs, no error alerts. |
+| `service-manager/` | In-memory service registry + health checks and an authenticated control plane. Entrypoint `src/index.js`, HTTP on port 4000. CommonJS. `x-manager-password` (fail-closed in production), container allowlist, `start`/`stop`/`restart`/`status`/`logs`/`alerts`; `/var/run/docker.sock` is mounted **only** here. `/health` stays public. |
 | `database/` | MySQL schema, seed data and migrations. `init.sql` is the source of truth. |
 | `scripts/` | `db-compat.sh` (five idempotent migrations, run by the deploy workflow) and `health-check.sh` (post-deploy checks, including `/api/health/db` and an allowed `Origin` in the WS handshake). |
 | `docs/` | Kick-off deliverables and project audit/roadmap. |
 | `doc/` | Pre-existing operational docs, Penpot wireframes and DB diagrams. |
 | `Unity/My project/` | Unity 6.3 LTS (**`6000.3.28f1`**, see `ProjectSettings/ProjectVersion.txt`) + UI Toolkit client (`Assets/UI/` 4 screens, 4 components, 5 USS files) + full C# client (`Assets/Scripts/` with `UnityWebRequest`, `NativeWebSocket`, `GameManager`, `GameState`, screen controllers) + `GameApp` wired in `Assets/Scenes/SampleScene.unity` and `Assets/UI/NetworkConfig.asset`. Needs manual Play verification inside Unity Hub `6000.3.28f1`. Setup and UXML/protocol mapping in `Assets/UI/README.md`. `Library/`, `Temp/`, `Logs/`, `UserSettings/` and generated `.slnx`/`.csproj` are gitignored (`.gitignore`, Unity block). |
+| `Unity/node_docker/` | Copy of external repo `Draco544/node_docker` at fixed SHA `4110f940` and the integrated admin Unity app (`unity/`, Unity `6000.6.0f1`). Its C# client uses `UnityWebRequest` REST against `/manager` with a runtime `x-manager-password`; config in `Assets/Resources/ServiceManagerConfig.asset`, UI in `Assets/UI/menu.uxml`. The demo `servidor.js` (`{servei, accio}`) is historical reference only, never started against production Docker. Needs manual Play verification. |
 | `electron/` | **Absent.** Electron wrapper for `frontend/` (window, title, icon, executable). Mandatory. |
 | `prueba/` | Legacy DB diagnostic scripts, outside the app; not runnable as-is. |
 
@@ -65,12 +68,13 @@ DB_HOST=127.0.0.1 DB_PORT=3306 DB_NAME=HowMuch DB_USER=node_user DB_PASSWORD=nod
 # ADMIN_TOKEN=<secret> enables question admin writes; without it only the development fallback applies
 # npm run dev == node --watch src/server.js
 
-# Service registry
-cd service-manager && npm start   # PORT defaults to 4000
+# Service registry + control plane
+cd service-manager && npm start   # PORT defaults to 4000; MANAGER_PASSWORD required in production
+npm --prefix service-manager test # 10 unit/contract tests with a fake docker on PATH
 
 # Integration tests (need MySQL + the running stack)
 cd game-service
-npm test          # 38 integration tests; defaults to API_BASE_TEST=http://localhost:8080
+npm test          # 42 integration tests; defaults to API_BASE_TEST=http://localhost:8080
 npm run test:dades # 12 data-layer unit tests (no DB); DADES_INTEGRATION=1 adds 4 REST cases (16/16 total)
 # If :8080 is not serving, use the Vite proxy:
 API_BASE_TEST=http://localhost:5173 WS_URL_TEST=ws://localhost:5173/ws \
@@ -113,6 +117,10 @@ docker exec -i xampp_container2 /opt/lampp/bin/mysql -u root < database/init.sql
   hand if needed.
 - `DB_HOST=xampp_container` inside Compose; `DB_HOST=127.0.0.1` when running `game-service` on the
   host (MySQL is published on `127.0.0.1:3306`).
+- `MANAGER_PASSWORD` (commented in `.env_example`) is required in production for the manager's
+  control routes and is passed to `game-service` as `SERVICE_MANAGER_PASSWORD` for its heartbeat.
+  `MANAGED_SERVICES_JSON`, `DOCKER_COMMAND_TIMEOUT_MS` and `LOG_TAIL_LINES` tune the allowlist and
+  the Docker commands. Never put the password in Unity assets, CI logs or `health-check.sh`.
 - Ignore `database/datos_prueba.sql` (stale columns `num_ronda_total`, `num_ronda`) and
   `database/script_BBDD.sql` (older duplicate schema). Only `init.sql` is runnable; `migrations/`
   holds manual, historical scripts.
@@ -202,14 +210,14 @@ Do not claim any of the ❌ rows exists. Source of truth: `docs/00-auditoria-i-p
 | Unity + UI Toolkit | 🟡 UI Toolkit + C# HTTP/WS client (`NativeWebSocket`) + `SampleScene.unity` wired; pending manual Play verification in Unity Hub `6000.3.28f1` |
 | M9 — REST + native WS | 🟡 Works; host `CLOSE_ROUND`, `VOTE_TIMEOUT_MS`, `FOR UPDATE` and token header implemented |
 | M9 — Microservices | 🟡 Only one business service (`game-service`) |
-| M9 — Manager tool (password, start/stop, logs, alerts) | ❌ Registry + health only |
+| M9 — Manager tool (password, start/stop, logs, alerts) | 🟡 Implemented in `service-manager/` (REST control plane, allowlist, socket only in manager); production and Unity Play validation pending |
 | RAD-1 — ER + `schema.sql` + `dades-inicials.sql` + `CHECK` | 🟡 Schema exists as `init.sql`; no `CHECK`, non-canonical filenames |
 | RAD-2 — Sequelize models/CRUD/validations/association | 🟡 Models/CRUD/DTOs/1-N association on `game-service`, no `sync()`; transactional category delete |
 | RAD-3 — `mysql2` game + SQL ranking | 🟡 Live ranking in memory; `GET /api/partidas/:id/classificacio` uses `JOIN`/`SUM`/`GROUP BY`, on demand (not persisted) |
 | RAD-4 — Three transactional operations | ✅ `FOR UPDATE` on join, answer and round close; lock order `RONDA → PARTIDA → RESPUESTA` |
 | RAD-5 — `fs.promises` JSON/CSV import + `validarPregunta()` + JSON/CSV export | 🟡 Implemented on `game-service` with transaction, unique constraint, BIGINT-safe values and per-row errors; admin token required |
 | RAD-6 — Data layer separated, typed errors | ✅ With dead leftovers (`utils/db.js`, `utils/errors.js`, `diagnostic.js`) |
-| Docker Compose + Nginx + deploy | 🟡 CI runs 38 tests with a gate on deploy; production URL and Unity Play still need manual verification |
+| Docker Compose + Nginx + deploy | 🟡 CI runs 42 integration + 16 data + 10 manager tests with a gate on deploy; production URL, control plane and Unity Play still need manual verification |
 | Kick-off docs (vision, UX, architecture, data, backlog) | ✅ Now in `docs/` |
 
 ## Known gaps and bugs
@@ -226,9 +234,13 @@ Do not claim any of the ❌ rows exists. Source of truth: `docs/00-auditoria-i-p
    classification with `JOIN`/`SUM`/`GROUP BY` on demand; it is not persisted as a table, and the
    live WS ranking still uses the in-memory `rooms` state.
 6. **No `CHECK` constraints** (`num_rondas > 0`, `minimo <= maximo`, `posicio >= 0`, …).
-7. **Manager is not the M9 tool** (no password, start/stop, logs, alerts).
-8. **~~The tests do not run in CI~~ → resolved.** `ci.yml` runs 38 integration, 9 unit and 3 REST
-   data tests (plus an nginx proxy smoke where possible) with an ephemeral MySQL 8 and gates
+7. **Manager control plane pending validation.** Password, start/stop/restart/status, logs, alerts,
+   allowlist and Docker socket now exist, but production and Unity Play are unverified; without
+   `MANAGER_PASSWORD` in production the manager fails closed and `game-service` cannot register.
+8. **~~The tests do not run in CI~~ → resolved.** `ci.yml` runs 42 integration, 12 unit, 4 REST
+   and 10 manager tests with fake Docker; the last fully documented integration run was 38/38
+   (when there were 38). The manager tests use a fake `docker` on `PATH` and need no real daemon.
+   The integration job uses an ephemeral MySQL 8 (plus an nginx proxy smoke where possible) and gates
    `deploy.yml`, which checks out `workflow_run.head_sha` and ends with `scripts/health-check.sh`.
    The health script now checks `/api/health` (`adminConfigured`), `/api/health/db` (`SELECT 1`),
    `/manager/health` and sends an allowed `Origin` in the WS handshake. Production CI/secrets and
@@ -249,11 +261,13 @@ Do not claim any of the ❌ rows exists. Source of truth: `docs/00-auditoria-i-p
   HTTP statuses. Controllers are static classes.
 - **Never log full WebSocket messages.** `JOIN_ROOM` carries `id_participant` and the private
   `token`; log only `type`, `codi_partida`, and `id_participant` (see `websockets.js`).
-- Tests: `game-service/tests/microservices.test.js` (38 integration tests, `npm test`) and
+- Tests: `game-service/tests/microservices.test.js` (42 integration tests, `npm test`),
   `game-service/tests/dades.test.js` (12 data-layer unit tests, `npm run test:dades`, 12/12; 4 REST
-  cases gated by `DADES_INTEGRATION=1`, 16/16 in total). All of them run in `ci.yml`. Last full run
-  on 22/11 after the phase 1+2 changes: 38/38 integration and 16/16 data tests with the five
-  migrations applied locally. There is no linter,
+  cases gated by `DADES_INTEGRATION=1`, 16/16 in total) and `service-manager/tests/control.test.js`
+  (10 tests with a fake Docker, `npm --prefix service-manager test`, 10/10 on 24/11). All run in
+  `ci.yml`. Last fully documented integration run on 22/11: 38/38 (when there were 38) and 16/16
+  data tests with the five migrations applied locally; the current 42-test suite has no recorded
+  full run here. There is no linter,
   formatter, or typecheck config. Verify frontend changes with
   `npm run build`, service modules with `node --check <file>` or
   `node -e "require('./src/routes.js')"`. Full game verification needs MySQL, both services, and
@@ -284,5 +298,7 @@ Do not claim any of the ❌ rows exists. Source of truth: `docs/00-auditoria-i-p
 - Leftovers still tracked/present: empty `backend/`, `prueba/`, `game-service/src/utils/db.js`,
   `game-service/src/utils/errors.js`, `game-service/src/diagnostic.js`, and unused Vue starter
   components under `frontend/src/components/`.
-- The service-manager needs access to the Docker socket to start/stop containers; that mount is not
-  configured yet.
+- The Docker socket is mounted **only** in `service-manager` via
+  `${DOCKER_HOST_SOCKET:-/var/run/docker.sock}`; rootless hosts must set the real path in `.env`.
+  Treat it as root-equivalent: it is protected by `x-manager-password` and a container allowlist,
+  and production requires `MANAGER_PASSWORD`.

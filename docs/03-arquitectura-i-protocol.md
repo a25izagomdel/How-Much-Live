@@ -45,7 +45,19 @@ Components:
 - **game-service/**: API REST + servidor WS natiu (`ws`). CommonJS. Capes
   `routes → controllers → services → repositories → MySQL`. Les GET públiques de preguntes no
   exposen `resposta_correcta`; les escriptures de preguntes exigeixen `x-admin-token`.
-- **service-manager/**: registre en memòria de serveis amb comprovació de salut periòdica.
+- **service-manager/**: registre en memòria de serveis amb comprovació de salut periòdica i,
+  des del 24/11, pla de control REST autenticat (`x-manager-password`, allowlist de contenidors,
+  `start`/`stop`/`restart`/`status`/`logs`/`alerts`) sobre el socket Docker muntat només en aquest
+  servei. No enruta tràfic del joc.
+- **Unity/node_docker/**: còpia del repo extern `Draco544/node_docker` (commit `4110f940`) i,
+  des del 24/11, **app administrativa Unity integrada** (`unity/`, Unity `6000.6.0f1`). El seu client
+  (`Assets/Scripts/WebSocketClient.cs`, nom conservat per GUID de l'escena, semàntica HTTP) parla
+  REST amb `/manager` mitjançant `UnityWebRequest`; la configuració d'entorn és a
+  `Assets/Resources/ServiceManagerConfig.asset` i la interfície a `Assets/UI/menu.uxml`. El
+  `servidor.js` de la còpia i el protocol `{ "servei", "accio" }` són només referència històrica:
+  no s'arrenquen ni substitueixen `service-manager/`. L'adaptació antiga a
+  `Unity/My project/Assets/Admin/NodeDocker/` també resta com a referència, sense formar part del
+  gestor.
 - **database/**: esquema i dades inicials. `init.sql` és la font de veritat.
 - **Caddy 2**: termina TLS segons `Caddyfile` i fa `reverse_proxy frontend:80`; no enruta `/api`,
   `/ws` ni `/manager` directament.
@@ -65,6 +77,9 @@ el mateix host o estar a `WS_ALLOWED_ORIGINS`.
 (`{ "type": "JOIN_ROOM", "codi_partida": "…", "nom": "…" }`). Mai es registren missatges WS complets:
 el `JOIN_ROOM` de reconnexió inclou el token privat. Els noms de camps són en català quan formen part
 del contracte de dades (`codi_partida`, `punts`, `valor_estimat`).
+El pla de control del gestor **no** parla aquest protocol: és REST sota `/manager` amb la capçalera
+`x-manager-password`. El servidor WS de demo de `Unity/node_docker/servidor.js` feia servir ordres
+planes `{ "servei", "accio" }`, però no s'arrenca ni toca `/ws`; l'app Unity integrada ja no l'usa.
 
 ### 2.1 Client → servidor
 
@@ -283,14 +298,23 @@ Gestor (via Nginx a `/manager/...` o directe al port 4000):
 
 | Mètode | Ruta | Funció |
 |---|---|---|
-| `POST` | `/services/register` | Registra o refresca un servei |
+| `POST` | `/services/register` | Registra o refresca un servei (exigeix `x-manager-password`) |
 | `GET` | `/services` | Llista serveis amb `status` i `lastSeen` |
 | `GET` | `/services/:name` | Consulta un servei |
-| `DELETE` | `/services/:name` | Elimina un servei |
+| `DELETE` | `/services/:name` | Elimina un servei (exigeix `x-manager-password`) |
 | `GET` | `/health` | Salut del propi gestor |
+| `POST` | `/services/:name/start` | Arrenca el contenidor de l'allowlist |
+| `POST` | `/services/:name/stop` | L'atura |
+| `POST` | `/services/:name/restart` | El reinicia |
+| `GET` | `/services/:name/status` | Estat real del contenidor (`running`, `exited`, …) |
+| `GET` | `/services/:name/logs?tail=N` | Últimes línies (acotades) amb secrets redactats |
+| `GET` | `/services/:name/alerts` | Transicions de salut en un buffer en memòria |
 
-Pendent (bloc C): `POST /services/:name/start`, `POST /services/:name/stop`,
-`GET /services/:name/logs` i autenticació per password.
+Les rutes d'escriptura i totes les de control exigeixen la capçalera `x-manager-password`; sense
+`MANAGER_PASSWORD` amb `NODE_ENV=production` responen 503 (fail-closed). `GET /health`, `/services`
+i `/manager/health` continuen sent públics. El client Unity administratiu envia la capçalera només
+després que l'operador la teclegi a la interfície: cap secret a l'asset, a la URL ni als logs.
+Pendent de validació: execució real des d'Unity en Play i en producció.
 
 ## 5. Decisions d'arquitectura
 
