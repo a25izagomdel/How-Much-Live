@@ -1,10 +1,25 @@
-const { getAllServices, setStatus } = require('../registry/service.registry');
+const {
+    getAllServices,
+    getService,
+    setStatus
+} = require('../registry/service.registry');
+const { registrarTransicion } = require('../control/alerts');
 
 const INTERVAL_MS = Number(process.env.HEALTH_INTERVAL_MS || 15000);
 const TIMEOUT_MS = Number(process.env.HEALTH_TIMEOUT_MS || 2000);
 
 let timer = null;
 let ejecutando = false;
+
+function aplicarEstado(service, estado) {
+    const actual = getService(service.name);
+    if (!actual || actual.generation !== service.generation) return;
+
+    setStatus(service.name, estado, service.generation);
+    if (service.status !== estado) {
+        registrarTransicion(service.name, service.status, estado);
+    }
+}
 
 async function comprobar(service) {
     const base = String(service.url).replace(/\/$/, '');
@@ -14,9 +29,9 @@ async function comprobar(service) {
         const response = await fetch(`${base}${health}`, {
             signal: AbortSignal.timeout(TIMEOUT_MS)
         });
-        setStatus(service.name, response.ok ? 'online' : 'offline');
+        aplicarEstado(service, response.ok ? 'online' : 'offline');
     } catch {
-        setStatus(service.name, 'offline');
+        aplicarEstado(service, 'offline');
     }
 }
 

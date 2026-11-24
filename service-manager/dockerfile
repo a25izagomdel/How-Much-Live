@@ -2,6 +2,10 @@ FROM node:24-alpine
 
 WORKDIR /app
 
+# El pla de control ejecuta el CLI de Docker contra el socket muntat; la imatge
+# node:24-alpine no l'inclou. Paquet oficial d'Alpine, sense scripts externs.
+RUN apk add --no-cache docker-cli
+
 COPY package*.json ./
 
 RUN npm install --omit=dev

@@ -1,6 +1,7 @@
 const express = require('express');
 
 const serviceRoutes = require('./routes/service.routes');
+const controlRoutes = require('./routes/control.routes');
 const {
     startHealthChecks,
     stopHealthChecks
@@ -16,13 +17,14 @@ if (corsOrigin) {
     app.use((req, res, next) => {
         res.setHeader('Access-Control-Allow-Origin', corsOrigin);
         res.setHeader('Access-Control-Allow-Methods', 'GET,POST,DELETE,OPTIONS');
-        res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
+        res.setHeader('Access-Control-Allow-Headers', 'Content-Type, x-manager-password');
         if (req.method === 'OPTIONS') return res.sendStatus(204);
         next();
     });
 }
 
-// Rutas del gestor
+// Rutas del gestor: el plano de control va antes de /:name para no ser capturado por él.
+app.use('/services', controlRoutes);
 app.use('/services', serviceRoutes);
 
 // Comprobar estado del gestor
