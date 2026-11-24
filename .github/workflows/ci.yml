@@ -43,9 +43,14 @@ jobs:
 
       - name: node --check (serveis CommonJS i tests)
         run: |
-          find game-service/src game-service/tests service-manager/src \
+          find game-service/src game-service/tests service-manager/src service-manager/tests \
             -type f -name '*.js' -print0 \
             | xargs -0 -r -n 1 node --check
+
+      - name: Proves del gestor (docker fals, sense Docker real)
+        run: |
+          npm --prefix service-manager install --no-audit --no-fund
+          npm --prefix service-manager test
 
       - name: Proves unitaries de dades (sense BD)
         working-directory: game-service
