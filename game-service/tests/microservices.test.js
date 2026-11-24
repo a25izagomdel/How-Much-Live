@@ -2,8 +2,13 @@ const assert = require('node:assert/strict');
 const WebSocket = require('ws');
 
 const API = process.env.API_BASE_TEST || 'http://localhost:8080';
-const MANAGER = 'http://127.0.0.1:4000';
+const MANAGER = process.env.MANAGER_TEST_URL || 'http://127.0.0.1:4000';
 const MANAGER_VIA_NGINX = process.env.MANAGER_VIA_NGINX || 'http://localhost:8080/manager';
+// El gestor puede exigir x-manager-password (M9). En CI se arranca sin password
+// y las variables quedan sin definir, así que el comportamiento no cambia.
+const MANAGER_TEST_HEADERS = process.env.MANAGER_TEST_PASSWORD
+  ? { 'x-manager-password': process.env.MANAGER_TEST_PASSWORD }
+  : {};
 const WS_URL = process.env.WS_URL_TEST || 'ws://localhost:8080/ws';
 const { verificarOrigen } = require('../src/websockets');
 
@@ -204,7 +209,7 @@ async function main() {
   });
 
   await test('POST register sin name → 400', async () => {
-    const res = await http('POST', `${MANAGER}/services/register`, { url: 'http://x' });
+    const res = await http('POST', `${MANAGER}/services/register`, { url: 'http://x' }, MANAGER_TEST_HEADERS);
     assert.equal(res.status, 400);
     assert.ok(res.body.error);
   });
@@ -213,7 +218,7 @@ async function main() {
     const res = await http('POST', `${MANAGER}/services/register`, {
       name: 'MAL Nombre',
       url: 'http://game-service:3000'
-    });
+    }, MANAGER_TEST_HEADERS);
     assert.equal(res.status, 400);
     assert.match(res.body.error, /Nombre inválido/);
   });
@@ -222,7 +227,7 @@ async function main() {
     const res = await http('POST', `${MANAGER}/services/register`, {
       name: 'test-url',
       url: 'ftp://game-service'
-    });
+    }, MANAGER_TEST_HEADERS);
     assert.equal(res.status, 400);
     assert.match(res.body.error, /URL inválida/);
   });
@@ -234,7 +239,7 @@ async function main() {
       name: nombre,
       url: 'http://game-service:3000',
       health: '/health'
-    });
+    }, MANAGER_TEST_HEADERS);
     assert.equal(primero.status, 201);
     assert.equal(primero.body.service.status, 'online');
 
@@ -243,7 +248,7 @@ async function main() {
       name: nombre,
       url: 'http://game-service:3000',
       health: '/health'
-    });
+    }, MANAGER_TEST_HEADERS);
     assert.equal(segundo.status, 201);
     assert.equal(
       segundo.body.service.registeredAt,
@@ -255,7 +260,7 @@ async function main() {
     const consulta = await http('GET', `${MANAGER}/services/${nombre}`);
     assert.equal(consulta.status, 200);
 
-    const borrado = await http('DELETE', `${MANAGER}/services/${nombre}`);
+    const borrado = await http('DELETE', `${MANAGER}/services/${nombre}`, undefined, MANAGER_TEST_HEADERS);
     assert.equal(borrado.status, 200);
 
     const despues = await http('GET', `${MANAGER}/services/${nombre}`);
@@ -268,7 +273,7 @@ async function main() {
       name: nombre,
       url: 'http://127.0.0.1:9',
       health: '/health'
-    });
+    }, MANAGER_TEST_HEADERS);
     assert.equal(registro.status, 201);
 
     await http('GET', `${MANAGER}/services/game`);
@@ -278,7 +283,7 @@ async function main() {
     assert.equal(res.status, 200);
     assert.equal(res.body.status, 'offline');
 
-    await http('DELETE', `${MANAGER}/services/${nombre}`);
+    await http('DELETE', `${MANAGER}/services/${nombre}`, undefined, MANAGER_TEST_HEADERS);
   });
 
   await test('heartbeat: lastSeen de game se actualiza', async () => {

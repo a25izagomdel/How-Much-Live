@@ -254,6 +254,22 @@ revisar el script. Les rutes de control del gestor (§2.1) no es comproven aquí
 `/api/health` no toca la BD: que respongui `ok` no garanteix que l'esquema o el `.env` siguin
 correctes. Per comprovar-ho, crea una sala o mira els logs de `game-service`.
 
+Si el gestor contra el qual es proven les integracions té `MANAGER_PASSWORD` (per exemple la stack
+de desenvolupament amb `NODE_ENV=production`), cal dir-li a la suite on és i quina clau de prova ha
+d'enviar a `POST/DELETE /services`:
+
+```bash
+MANAGER_TEST_URL=http://127.0.0.1:4000 \
+MANAGER_TEST_PASSWORD=<clau_de_prova> \
+API_BASE_TEST=http://localhost:5173 \
+WS_URL_TEST=ws://localhost:5173/ws \
+MANAGER_VIA_NGINX=http://localhost:5173/manager \
+npm --prefix game-service test
+```
+
+Sense `MANAGER_TEST_URL`/`MANAGER_TEST_PASSWORD` el comportament és l'habitual (el gestor obert del
+CI), així que el workflow no necessita cap canvi.
+
 Comprovacions manuals:
 
 1. Crear una sala des del navegador i veure el codi.
