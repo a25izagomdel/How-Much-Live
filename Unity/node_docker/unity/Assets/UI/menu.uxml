@@ -1,0 +1,20 @@
+<ui:UXML xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:ui="UnityEngine.UIElements" xmlns:uie="UnityEditor.UIElements" noNamespaceSchemaLocation="../../UIElementsSchema/UIElements.xsd" editor-extension-mode="False">
+    <ui:VisualElement name="root" style="flex-grow: 1; flex-direction: column; background-color: rgb(24, 28, 36);">
+        <ui:VisualElement name="safeArea" style="flex-grow: 1; flex-direction: column; padding: 16px;">
+            <ui:Label text="Gestor de serveis" style="font-size: 24px; color: rgb(255, 255, 255); margin-bottom: 4px;" />
+            <ui:Label text="Client REST del service-manager · disseny vertical" style="font-size: 13px; color: rgb(160, 170, 190); margin-bottom: 14px;" />
+
+            <ui:TextField name="managerPassword" label="Contrasenya del gestor" password="true" style="min-height: 48px; color: rgb(255, 255, 255); margin-bottom: 10px;" />
+            <ui:Button name="connectButton" text="Connectar / Actualitzar" style="min-height: 48px; background-color: rgb(60, 110, 190); color: rgb(255, 255, 255); margin-bottom: 8px;" />
+            <ui:Label name="connectionStatus" text="Carregant serveis…" style="min-height: 24px; font-size: 13px; color: rgb(165, 175, 195); margin-bottom: 12px;" />
+
+            <ui:Label text="Serveis registrats" style="font-size: 16px; color: rgb(255, 255, 255); margin-bottom: 6px;" />
+            <ui:ScrollView name="serviceList" style="flex-grow: 2; min-height: 180px; background-color: rgb(30, 35, 44); padding: 8px; margin-bottom: 14px;">
+            </ui:ScrollView>
+
+            <ui:Label name="logsTitle" text="Logs i estat" style="font-size: 16px; color: rgb(255, 255, 255); margin-bottom: 6px;" />
+            <ui:ScrollView name="logsPanel" style="flex-grow: 1; min-height: 160px; background-color: rgb(18, 21, 27); padding: 8px;">
+            </ui:ScrollView>
+        </ui:VisualElement>
+    </ui:VisualElement>
+</ui:UXML>
