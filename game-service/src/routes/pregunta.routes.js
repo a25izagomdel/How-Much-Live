@@ -33,6 +33,7 @@ const pujarFitxer = (req, res, next) => {
 router.get('/exportar', requireAdmin, preguntaController.exportarJSON);
 router.get('/exportar-csv', requireAdmin, preguntaController.exportarCSV);
 router.post('/importar', requireAdmin, pujarFitxer, preguntaController.importar);
+router.post('/importar-json', requireAdmin, preguntaController.importarJSONBody);
 router.post('/importar-csv', requireAdmin, pujarFitxer, preguntaController.importarCSV);
 
 router.get('/', preguntaController.getAll);

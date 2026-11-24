@@ -43,6 +43,10 @@ class CategoryService {
     }
 
     async delete(id_categoria) {
+        if (Number(id_categoria) === 8) {
+            throw new AppError(409, 'No es pot esborrar la categoria General del sistema.');
+        }
+
         return sequelize.transaction(async (transaccio) => {
             // FOR UPDATE sobre CATEGORIA: serialitza el buitjat amb imports concurrents.
             const categoria = await categoryRepository.findByIdAmbBloqueig(id_categoria, transaccio);

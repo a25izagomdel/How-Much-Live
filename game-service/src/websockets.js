@@ -130,6 +130,23 @@ function connect(server, rooms) {
   const VOTE_TIMEOUT_MS = Number.isFinite(tempsVot) && tempsVot > 0
     ? tempsVot
     : 60_000;
+
+  // El mode contrarellotge té un termini propi més curt per pregunta. Igual que
+  // VOTE_TIMEOUT_MS, es llegeix a l'arrencada i viu en memòria: no cal cap
+  // columna nova ni cap missatge WS nou perquè el client ja rep `durada_vot_ms`.
+  const tempsContrarellotge = Number(process.env.CONTRARELLOTGE_TIMEOUT_MS);
+  const CONTRARELLOTGE_TIMEOUT_MS =
+    Number.isFinite(tempsContrarellotge) && tempsContrarellotge > 0
+      ? tempsContrarellotge
+      : 8_000;
+  const DURADA_VOT_PER_MODE = {
+    [MODES.CLASIC]: VOTE_TIMEOUT_MS,
+    [MODES.IMPOSTOR]: VOTE_TIMEOUT_MS,
+    [MODES.CONTRARELLOTGE]: CONTRARELLOTGE_TIMEOUT_MS,
+  };
+  const duradaVotPerMode = (sala) =>
+    DURADA_VOT_PER_MODE[modeDeLaSala(sala)] ?? VOTE_TIMEOUT_MS;
+
   const TEMPS_RESULTATS = 8_000; // 8 segons mostrant el resultat de la ronda
 
   const partidaService = new PartidaService();
@@ -207,7 +224,7 @@ function connect(server, rooms) {
   // El servidor continua sent l'única autoritat: això és només informació.
   const dadesVot = (sala) => ({
     deadline_vot: sala.deadlineVot ?? null,
-    durada_vot_ms: sala.duradaVot ?? VOTE_TIMEOUT_MS,
+    durada_vot_ms: sala.duradaVot ?? duradaVotPerMode(sala),
     ara_servidor_ms: Date.now(),
   });
 
@@ -625,6 +642,12 @@ function connect(server, rooms) {
     if (modeDeLaSala(sala) !== mode) {
       sala.mode = mode;
       sala.impostorId = null;
+      // Només s'arriba aquí amb la sala esperant: no pot quedar cap termini
+      // d'una ronda anterior que doni la durada vella a la partida nova.
+      clearTimeout(sala.timerVot);
+      sala.timerVot = null;
+      sala.deadlineVot = null;
+      sala.duradaVot = null;
       avisar(sala, estat(sala));
     }
   }
@@ -1065,15 +1088,21 @@ function connect(server, rooms) {
 
   const TEMPS_GRACIA = 60_000; // 60 segons per reconnectar-se a una sala buida
 
-  // Temps límit de votació (VOTE_TIMEOUT_MS, 60 s per defecte). El termini es
-  // desa a la sala: si la sala es buida, el comptador s'atura i en reconnectar
-  // només es reprèn el temps restant (nouTermini = true obre un termini nou).
+  // Temps límit de votació (60 s per defecte, 8 s en contrarellotge). El
+  // termini es desa a la sala: si la sala es buida, el comptador s'atura i en
+  // reconnectar només es reprèn el temps restant (nouTermini = true obre un
+  // termini nou i agafa la durada del mode vigent).
   function programarTancamentVot(sala, nouTermini = false) {
     clearTimeout(sala.timerVot);
 
     if (nouTermini || !sala.deadlineVot) {
-      sala.deadlineVot = Date.now() + VOTE_TIMEOUT_MS;
-      sala.duradaVot = VOTE_TIMEOUT_MS;
+      // La durada es congela en obrir la ronda: reanudacions i compensacions
+      // no poden canviar el límit a mitja ronda.
+      const durada = nouTermini
+        ? duradaVotPerMode(sala)
+        : (sala.duradaVot ?? duradaVotPerMode(sala));
+      sala.duradaVot = durada;
+      sala.deadlineVot = Date.now() + durada;
     }
     const restant = Math.max(0, sala.deadlineVot - Date.now());
 

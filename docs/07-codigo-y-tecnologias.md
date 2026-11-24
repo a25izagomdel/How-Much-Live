@@ -44,7 +44,7 @@ ronda y final.
 
 ```text
    Navegador (Vue 3 SPA)  ──┐
-   Electron (pendiente)    ──┼── HTTPS + WSS
+   Electron                ──┼── HTTPS + WSS
    Unity 6000.3.28f1       ──┘        │
                                       ▼
              ┌───────────────────────────────────────────┐
@@ -123,6 +123,20 @@ ronda y final.
 Requisito declarado: Node `^22.18.0 || >=24.12.0`. El CI usa **Node 24.12** para alinearse con las
 imágenes `node:24-alpine` de los Dockerfiles.
 
+### Cliente Electron (`electron/`)
+
+| Tecnología | Versión declarada | Para qué sirve aquí |
+|---|---|---|
+| Electron Forge | `^8.0.1` | CLI, empaquetado (`package`, `make`) y plugin de fuses |
+| Electron | `^45.4.1` | `BrowserWindow` que carga la SPA con `loadURL(APP_URL)` |
+| `electron-squirrel-startup` | `^1.0.1` | Arranque en Windows |
+
+`main.js` no incluye UI propia: mantiene `webSecurity`, `contextIsolation` y `sandbox` activados y
+carga la SPA servida por Vite/Nginx. `HOW_MUCH_URL` elige el origen (`:5173` en desarrollo, URL
+pública en producción); así se evitan CORS, `file://` y cambios en Vue. `forge.config.js` activa
+`asar` y `maker-zip` solo para `darwin`/`win32`. Pendiente: `assets/icon.png` y validar el
+instalador.
+
 ### Servicio de juego (`game-service/`)
 
 | Tecnología | Versión declarada | Para qué sirve aquí |
@@ -174,7 +188,7 @@ CommonJS. Usa `fetch` y `AbortSignal.timeout` nativos de Node (sin dependencias 
 | Nginx `alpine` | Sirve el build estático y hace de proxy `/api`, `/ws`, `/manager` |
 | Caddy `2-alpine` | Reverse proxy HTTPS delante del frontend |
 | GitHub Actions | Dos workflows: `ci.yml` (comprobaciones + pruebas) y `deploy.yml` (`workflow_run` de CI + SSH) |
-| Pruebas de integración | 42 `await test(` en `game-service/tests/microservices.test.js`, `npm test`; `ci.yml` las ejecuta con MySQL 8 efímero en cada push/PR a `main`/`develop` |
+| Pruebas de integración | 43 `await test(` en `game-service/tests/microservices.test.js`, `npm test`; `ci.yml` las ejecuta con MySQL 8 efímero en cada push/PR a `main`/`develop` |
 | Pruebas del gestor | `npm --prefix service-manager test` (Node `node:test` con Docker falso; sin Docker real), también en `ci.yml` |
 
 > El `package.json` de la raíz solo contiene una dependencia `zod` suelta; **cada subproyecto
@@ -214,7 +228,7 @@ tr1-dam-equip2/
 │   │   ├── data/questions.json  Preguntas estáticas de /api/preguntes
 │   │   ├── websockets.js        Motor de salas, rondas y reconexión
 │   │   └── register.js          Alta y heartbeat en service-manager
-│   ├── tests/microservices.test.js   42 pruebas de integración
+│   ├── tests/microservices.test.js   43 pruebas de integración
 │   └── Dockerfile / Dockerfile.dev
 ├── service-manager/             Registro + plano de control REST
 │   ├── src/                    Arranque, rutas, registro, health, control y Docker
@@ -239,14 +253,14 @@ tr1-dam-equip2/
 │   ├── db-compat.sh             Migraciones automáticas en deploy (5: token, 2× BIGINT, imágenes, UNIQUE)
 │   └── health-check.sh          Verificación post-deploy (/api, /manager, /ws)
 ├── .github/workflows/
-│   ├── ci.yml                   node --check, build, pruebas del gestor y 42 pruebas con MySQL efímero
+│   ├── ci.yml                   node --check, build, pruebas del gestor y 43 pruebas con MySQL efímero
 │   └── deploy.yml               workflow_run de CI + SSH + environment production
 ├── docker-compose.yml / docker-compose.dev.yml
 ├── Caddyfile                    reverse_proxy frontend:80
 ├── README.md / EXPLICACION_PROYECTO.md
 ├── backend/                     Vacío, resto del refactor a microservicios
 ├── prueba/                      Scripts de diagnóstico antiguos (fuera de la app)
-└── electron/                    ❌ No existe (cliente de escritorio pendiente)
+└── electron/                    Cliente de escritorio: abre la SPA por HTTP con HOW_MUCH_URL
 ```
 
 ---
@@ -719,7 +733,7 @@ Hay **dos** workflows:
   El job `build` pasa `node --check` a todos los `.js` de `game-service/src`, `game-service/tests`,
   `service-manager/src` y `service-manager/tests`, ejecuta `npm --prefix service-manager test`
   (Docker falso, sin Docker real) y `npm run build` en `frontend`. El job `integration` arranca MySQL 8
-  efímero con `database/init.sql`, `service-manager` y `game-service`, y ejecuta `npm test` (42
+  efímero con `database/init.sql`, `service-manager` y `game-service`, y ejecuta `npm test` (43
   pruebas de integración). No contiene pasos de deploy ni secretos de producción.
 - `.github/workflows/deploy.yml`: **ya no escucha `push` directo**. Usa `workflow_run` del workflow
   `CI` y solo continúa si `conclusion == success`, `event == push` y `head_branch == main`. Declara
@@ -743,9 +757,9 @@ categoría y `BIGINT` de `RESPUESTA`); las dos migraciones históricas del 15/11
 `scripts/health-check.sh` verifica con reintentos `/api/health` (`adminConfigured`), `/api/health/db`
 (`SELECT 1`), `/health`, `/manager/health` y el handshake `/ws` (HTTP 101) con un `Origin` permitido;
 si falla, el deploy falla visiblemente. No comprueba las rutas de control del gestor porque exigen
-`x-manager-password` y el script no maneja secretos. El recuento actual es 42 pruebas de integración
+`x-manager-password` y el script no maneja secretos. El recuento actual es 43 pruebas de integración
 en `microservices.test.js`; el CI las ejecuta con MySQL 8 efímero. La última pasada completa
-documentada fue del conjunto anterior de 38 (**38/38 OK**, 18/11 y 22/11); la suite ampliada a 42
+documentada fue del conjunto anterior de 38 (**38/38 OK**, 18/11 y 22/11); la suite ampliada a 43
 está pendiente de una ejecución completa registrada aquí. No se ha validado el despliegue en
 producción.
 
@@ -758,6 +772,7 @@ producción.
 | Compose producción local | `http://localhost:8080/api` | `ws://localhost:8080/ws` |
 | `game-service` directo | `http://localhost:3000/api` | `ws://localhost:3000/ws` |
 | Servidor desplegado | URL de `secrets.PRODUCTION_URL` (fallback: `https://grup2howmuch.dam.inspedralbes.cat`) + `/api` | `wss://<mismo host>/ws` |
+| Electron (mismo origen) | `APP_URL + /api`, donde `APP_URL = HOW_MUCH_URL` o `http://localhost:5173` | El `ws://` o `wss://` correspondiente a `APP_URL` + `/ws` |
 
 ---
 
@@ -817,7 +832,7 @@ npm run build                                  # → frontend/dist
 cd game-service && npm install
 DB_HOST=127.0.0.1 DB_PORT=3306 DB_NAME=HowMuch \
 DB_USER=node_user DB_PASSWORD=node_pass PORT=3000 npm start
-npm test                                       # 42 pruebas de integración (requiere stack + MySQL)
+npm test                                       # 43 pruebas de integración (requiere stack + MySQL)
 
 # Gestor de microservicios
 cd service-manager && npm install && npm start # http://localhost:4000
@@ -851,11 +866,11 @@ No dar por hechas estas filas. Detalle y plan en
 
 | Requisito | Estado real | Impacto |
 |---|---|---|
-| CI con pruebas y gate de deploy (B05) | ✅ | `ci.yml` ejecutará las 42 pruebas de integración, las 16 de datos y las del gestor con Docker falso; `deploy.yml` exige CI exitoso en `main` y `health-check.sh` posterior. Aprobación manual vía *Required reviewers* (configuración de GitHub, no del YAML) |
+| CI con pruebas y gate de deploy (B05) | ✅ | `ci.yml` ejecutará las 43 pruebas de integración, las 16 de datos y las del gestor con Docker falso; `deploy.yml` exige CI exitoso en `main` y `health-check.sh` posterior. Aprobación manual vía *Required reviewers* (configuración de GitHub, no del YAML) |
 | `FOR UPDATE` al responder y orden de bloqueo (B01) | ✅ | `RONDA → PARTIDA → RESPUESTA`; `tancar()` valida la transición y devuelve las filas puntuadas |
 | REST/WS seguros (B02) | ✅ | Alta REST con `esperant` y sin token, `x-rejoin-token` en PATCH/DELETE, errores 500 opacos, `/ws` con verificación de `Origin` |
 | `CLOSE_ROUND` y timeout de voto (B04) | ✅ | Tres vías de cierre con guard `tancantRonda`; `VOTE_TIMEOUT_MS` (60 s por defecto), temporizador en memoria y compensación si falla la BD |
-| Electron (`electron/`) | ❌ | Falta el empaquetado de escritorio del frontend |
+| Electron (`electron/`) | 🟡 | Cliente con Forge que abre la SPA por HTTP (`HOW_MUCH_URL`); pendientes icono y validación del instalador |
 | Sequelize (RAD-2) | 🟡 | Modelos `Categoria`/`Pregunta` sin `sync()`, CRUD, DTOs zod, asociación 1-N y borrado transaccional con `FOR UPDATE`. 12 unitarias OK (12/12); 4 REST en CI y local (16/16) |
 | Importación/exportación JSON y CSV (RAD-5) | 🟡 | `validarPregunta()`, `fs.promises`, `csv-parse`/`csv-stringify`, una transacción por importación, duplicados y errores por fila. Endpoint de partida CSV/JSON y del banco |
 | Gestor M9 completo | 🟡 | Registro + health y plano de control REST: `x-manager-password`, allowlist, `start`/`stop`/`restart`/`status`/`logs`/`alerts` y socket Docker solo en el gestor; validación en producción pendiente |
@@ -868,13 +883,14 @@ No dar por hechas estas filas. Detalle y plan en
 
 ✅ significa «implementado en el código», no «verificado en este entorno». Las 12 pruebas
 unitarias de `game-service/tests/dades.test.js` se ejecutaron en local (**12/12 OK**); la suite de
-integración tiene **42 `await test(`**. La última pasada completa registrada fue del conjunto anterior
-de 38 (**38/38 OK** el 22/11 con la tanda fase 1+2; antes, 37/38 en una pasada por el health-check
-del manager en Docker contra el host); no hay registrada una pasada completa de los 42 actuales.
+integración tiene **43 `await test(`**. Las pasadas completas registradas son **38/38 OK** el 22/11
+con la tanda fase 1+2 y **43/43 OK** el 23/11 con el tercer modo (antes, 37/38 en una pasada por el
+health-check del manager en Docker contra el host); la combinación de 43 + 10 tras esta fusión no se
+ha reejecutado aquí.
 Las 4 REST de RAD-2/3/5 (`DADES_INTEGRATION=1`) dieron **16/16** en total (12
 unitarias + 4 REST) tras aplicar las cinco migraciones al volumen local. El token de administración
 (`x-admin-token`) protege todas las escrituras y los GET públicos no filtran `resposta_correcta`.
-Orden pendiente: **Electron → validación del gestor M9 en producción → CHECK/validación en Play**.
+Orden pendiente: **icono y paquete de Electron + validación del gestor M9 en producción → CHECK y validación en Play de los clientes Unity**.
 
 ---
 
@@ -906,11 +922,12 @@ Orden pendiente: **Electron → validación del gestor M9 en producción → CHE
 - No usar `docker compose down -v` salvo que se quiera borrar el volumen `xampp_mysql`.
 - Verificación disponible aquí: `npm run build` (frontend, ejecutado en el contenedor),
   `node --check <archivo>` o `node -e "require('./src/routes.js')"` (servicios), `npm test`
-  (42 pruebas con el stack en marcha; la pasada completa registrada del conjunto anterior de 38 fue
-  **38/38 OK** el 18/11 y el 22/11 en desarrollo local), `npm --prefix service-manager test`
-  (Docker falso, sin Docker real), `npm run test:dades` (12 unitarias, **12/12**) y con
-  `DADES_INTEGRATION=1` (**16/16**, 4 REST). El CI ejecuta todas con MySQL 8 efímero. Unity y
-  Electron no se pueden construir ni probar en este entorno.
+  (43 pruebas con el stack en marcha; **43/43 OK** el 23/11 con el tercer modo, además del
+  **38/38 OK** del conjunto anterior los días 18 y 22/11), `npm --prefix service-manager test`
+  (10 pruebas con Docker falso, **10/10** el 24/11), `npm run test:dades` (12 unitarias, **12/12**)
+  y con `DADES_INTEGRATION=1` (**16/16**, 4 REST). El CI ejecuta todas con MySQL 8 efímero. Unity
+  requiere validación en Play; Electron se ha arrancado contra el stack local, pero su paquete e
+  icono no se han validado aquí.
 
 ---
 

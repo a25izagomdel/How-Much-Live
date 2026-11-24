@@ -21,12 +21,12 @@ L'abast del projecte inclou **dues aplicacions client** (Unity amb UI Toolkit i 
 
 ## 3. Estat actual del desenvolupament
 
-**Estat:** En desenvolupament. El joc web funciona de cap a cap, amb reconnexió per token, traspàs d'amfitrió diferit, tancament manual i per timeout de la ronda, `FOR UPDATE` a la resposta i CI amb gate de desplegament; el client Unity ja està al repositori (pendent de validar en Play), mentre que Electron i l'eina de gestió M9 encara no existeixen. Les 38 proves d'integració es van executar el 18/11 (**38/38 OK**); les proves de dades s'han reexecutat el 22/11 amb les cinc migracions aplicades (**12/12** unitàries i **16/16** amb `DADES_INTEGRATION=1`). La suite d'integració s'ha reexecutat el 22/11 amb la tanda integrada: **38/38 OK**.
+**Estat:** En desenvolupament. El joc web funciona de cap a cap, amb reconnexió per token, traspàs d'amfitrió diferit, tancament manual i per timeout de la ronda, `FOR UPDATE` a la resposta i CI amb gate de desplegament; el client Unity ja està al repositori (pendent de validar en Play) i Electron ja existeix a `electron/`, on obre la mateixa SPA des d'un origen HTTP. Encara falta l'eina de gestió M9. Les 38 proves d'integració es van executar el 18/11 (**38/38 OK**); les proves de dades s'han reexecutat el 22/11 amb les cinc migracions aplicades (**12/12** unitàries i **16/16** amb `DADES_INTEGRATION=1`). La suite d'integració s'ha reexecutat el 22/11 amb la tanda integrada: **38/38 OK**.
 
 | Component | Estat |
 |---|---|
 | Aplicació web (Vue 3 + Vuetify + Pinia) | ✅ Funcional: crear/entrar a sala, lobby, rondes, votació en directe, resultats i classificació. Reconnexió amb token i restauració després d'un F5: fetes (17/11); traspàs d'host als 60 s si l'original no torna |
-| Aplicació Electron | ❌ Pendent: encara no hi ha carpeta `electron/` |
+| Aplicació Electron | 🟡 Client a `electron/` amb Electron Forge: obre la SPA existent amb `win.loadURL(APP_URL)` i `HOW_MUCH_URL` per apuntar a producció. Pendent d'afegir el fitxer d'icona i validar l'instal·lador |
 | Aplicació Unity + UI Toolkit | 🟡 Client implementat a `Unity/My project/` (Unity 6.3 LTS `6000.3.28f1`): UI Toolkit + capa HTTP (`UnityWebRequest`) + WebSocket (`NativeWebSocket`), controladors i escena configurada; pendent de provar en Play dins d'Unity Hub |
 | Servidor (Express + `ws`) | ✅ Funcional: `/ws` amb verificació d'Origen, `CLOSE_ROUND` (només host), timeout `VOTE_TIMEOUT_MS` (60 s per defecte, timer en memòria) i transaccions amb `FOR UPDATE`. Classificació SQL disponible a `GET /api/partidas/:id/classificacio` |
 | Gestor de microserveis | 🟡 Registre i salut; falten password, start/stop, logs i alertes |
@@ -40,7 +40,7 @@ L'abast del projecte inclou **dues aplicacions client** (Unity amb UI Toolkit i 
 | Bloc | Estat |
 |---|---|
 | DI — Vue + Vuetify + Pinia | 🟡 Falten animacions i missatges d'error no bloquejants; els resultats ja mostren diferència/gràfic |
-| DI — Electron | ❌ |
+| DI — Electron | 🟡 Embolcalla el frontend sense duplicar-lo ni canviar el protocol: en local carrega `http://localhost:5173` i en producció la URL configurada amb `HOW_MUCH_URL` |
 | Unity + UI Toolkit | 🟡 UI Toolkit + scripts C# (HTTP/WebSocket, `GameManager`, controladors) i `SampleScene.unity` configurada; pendent de validar en Play amb Unity Hub |
 | M9 — API REST + WebSocket | ✅ `CLOSE_ROUND`, timeout, Origin, errors opacs; l'alta REST valida l'estat i no exposa token |
 | M9 — Microserveis | 🟡 Només un servei de negoci |
@@ -110,7 +110,8 @@ Variables opcionals per al registre al gestor:
 | `SERVICE_HEALTH` | `/health` | Ruta de salut |
 | `HEARTBEAT_MS` | `15000` | Interval de re-registre |
 | `WS_ALLOWED_ORIGINS` | — | Origens extra permesos al handshake `/ws`, separats per comes; també s'accepten origen absent i mateix hostname. Loopback (`localhost`, `127.0.0.1`, `::1`) només s'accepta automàticament si `NODE_ENV !== 'production'`; en producció cal same-host o llistar-ho aquí |
-| `VOTE_TIMEOUT_MS` | `60000` | Timeout de votació en ms; el temporitzador és en memòria (no sobreviu a un reinici) |
+| `VOTE_TIMEOUT_MS` | `60000` | Timeout de votació en ms per als modes `clasic` i `impostor`; el temporitzador és en memòria (no sobreviu a un reinici) |
+| `CONTRARELLOTGE_TIMEOUT_MS` | `8000` | Termini de cada pregunta en ms al mode `contrarellotge`; també en memòria. El client rep el valor a `durada_vot_ms` |
 
 ### 4.3. Gestor de microserveis
 
@@ -166,15 +167,25 @@ el disseny, a [`docs/02-ux-ui.md`](docs/02-ux-ui.md).
 Carpetes com `Library/`, `Temp/`, `Logs/` i `UserSettings/` estan al `.gitignore` (es regeneren
 soles), i només es versionen `Assets/`, `Packages/` i `ProjectSettings/`.
 
-### 4.5. Aplicació Electron (planificada)
+### 4.5. Aplicació Electron
 
-Encara no hi ha cap carpeta `electron/`. Quan existeixi, embolcallarà el mateix frontend:
+El client d'escriptori és a `electron/` i no duplica la interfície: obre la SPA de `frontend/`
+servida per Vite (desenvolupament) o per Nginx/Caddy (producció) amb `win.loadURL(APP_URL)`.
+Així `/api`, `/ws` i `sessionStorage` es comporten igual que al navegador; no cal modificar Vue
+ni desactivar `webSecurity`.
 
 ```bash
 cd electron
 npm install
-npm start
+npm start                                                             # stack dev, :5173
+HOW_MUCH_URL=https://grup2howmuch.dam.inspedralbes.cat npm start      # producció
 ```
+
+`HOW_MUCH_URL` es llegeix a l'arrencada de l'app, no en compilar l'instal·lador: per a un usuari
+que obre l'executable directament cal posar la URL de producció com a valor per defecte o en un
+accés directe. `npm run package` i `npm run make` generen l'artifat amb Electron Forge; només
+s'ha configurat `maker-zip` per a `darwin`/`win32`, i el fitxer `electron/assets/icon.png` que
+referencia `main.js` encara s'ha d'afegir.
 
 ## 5. Desplegament del servidor amb Docker Compose
 
@@ -314,6 +325,10 @@ tr1-dam-equip2/
 ├── frontend/             # Client web Vue 3 + Vite + Vuetify + Pinia
 │   ├── Dockerfile
 │   └── Dockerfile.dev
+├── electron/             # Client d'escriptori: obre la mateixa SPA per HTTP
+│   ├── main.js
+│   ├── forge.config.js
+│   └── package.json
 ├── database/             # Esquema, migracions i dades de prova (MySQL)
 ├── Unity/My project/     # Client Unity 6.3 LTS (6000.3.28f1) + UI Toolkit
 ├── docs/                 # Entregables del projecte i auditoria
@@ -328,8 +343,8 @@ tr1-dam-equip2/
 └── README.md
 ```
 
-**Components planificats (encara no presents):** `electron/` (client d'escriptori). El client
-Unity + UI Toolkit és a `Unity/My project/` i consumeix el mateix protocol WebSocket documentat a
+El client Unity + UI Toolkit és a `Unity/My project/` i tots dos clients consumeixen el mateix
+protocol WebSocket documentat a
 [`docs/03-arquitectura-i-protocol.md`](docs/03-arquitectura-i-protocol.md).
 
 ---

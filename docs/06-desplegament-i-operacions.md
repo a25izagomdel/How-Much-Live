@@ -53,7 +53,7 @@ manual (§6); les proves les executa el workflow de CI (vegeu §1.1).
 
 | Workflow | Quan corre | Què fa |
 |---|---|---|
-| `.github/workflows/ci.yml` (`name: CI`) | `push` i `pull_request` a `main` i `develop` | Node 24.12; `node --check` de tots els `.js` de serveis i tests (inclòs `service-manager/tests`), `npm run build` del frontend, `npm --prefix service-manager test` (gestor amb un Docker fals, sense Docker real) i un job d'integració amb MySQL 8 efímer, `service-manager` i `game-service` en marxa, que executa `npm test` (42 proves d'integració), 12 proves unitàries i 4 de REST (`DADES_INTEGRATION=1`) |
+| `.github/workflows/ci.yml` (`name: CI`) | `push` i `pull_request` a `main` i `develop` | Node 24.12; `node --check` de tots els `.js` de serveis i tests (inclòs `service-manager/tests`), `npm run build` del frontend, `npm --prefix service-manager test` (gestor amb un Docker fals, sense Docker real) i un job d'integració amb MySQL 8 efímer, `service-manager` i `game-service` en marxa, que executa `npm test` (43 proves d'integració), 12 proves unitàries i 4 de REST (`DADES_INTEGRATION=1`) |
 | `.github/workflows/deploy.yml` | `workflow_run` del workflow `CI` quan acaba | Només si `conclusion == success`, `event == push` i `head_branch == main`; `environment: production`, `concurrency: production-deploy` (sense cancel·lar en curs) i `timeout-minutes: 20`; SSH, `db-compat.sh`, builds seqüencials de les tres imatges i `health-check.sh` |
 
 El job de deploy té `environment: production` i la URL del lloc és literal
@@ -65,10 +65,11 @@ GitHub → Settings → Environments → production → Required reviewers**: el
 no pot forçar revisors; si no n'hi ha cap configurat, el desplegament pot continuar sense aprovació.
 Si un `push` a `main` falla a CI, no hi ha desplegament.
 
-El recompte actual de `game-service/tests/microservices.test.js` és **42 `await test(`**
-(integració, amb MySQL i els serveis en marxa). Les últimes passes documentades del conjunt anterior
-van ser el 18/11 i el 22/11 (**38/38 OK** amb 38 proves); la suite ampliada a 42 encara no té una
-passada completa registrada en aquest entorn, i el CI és qui l'ha d'executar. A banda, `dades.test.js`
+El recompte actual de `game-service/tests/microservices.test.js` és **43 `await test(`**
+(integració, amb MySQL i els serveis en marxa). Les passes documentades són **38/38 OK** els dies
+18/11 i 22/11 (amb 38 proves) i **43/43 OK** el 23/11 amb el tercer mode; la combinació de 43
+proves d'integració més les 10 del gestor després d'aquesta fusió encara no s'ha reexecutat en aquest
+entorn, i el CI és qui l'ha d'executar. A banda, `dades.test.js`
 té 12 proves unitàries i 4 de REST (**16/16** amb `DADES_INTEGRATION=1`); el gestor aporta a més
 les seves proves amb un Docker fals (`npm --prefix service-manager test`). Això no substitueix la
 validació de CI, producció ni Unity Play.
@@ -341,7 +342,40 @@ docker compose -f docker-compose.demo.yml down
 # El volum es conserva; per esborrar-lo: docker volume rm howmuch_demo_mysql
 ```
 
-## 8. Problemes habituals
+## 8. Client Electron
+
+El client d'escriptori viu a `electron/` i reutilitza la SPA de `frontend/`: `main.js` fa
+`win.loadURL(APP_URL)`, on `APP_URL` és `process.env.HOW_MUCH_URL` o, si no hi ha la variable,
+`http://localhost:5173`. No cal recompilar Vue ni copiar `dist`: el renderer carrega el mateix
+origen HTTP que ja serveix Vite (desenvolupament) o Nginx/Caddy (producció), així `/api`, `/ws`,
+`createWebHistory` i `sessionStorage` funcionen igual que al navegador.
+
+### Desenvolupament
+
+```bash
+cd electron
+npm install
+npm start       # requereix el stack dev en marxa a :5173
+```
+
+### Producció
+
+```bash
+HOW_MUCH_URL=https://grup2howmuch.dam.inspedralbes.cat npm start
+```
+
+També es pot fixar la URL com a valor per defecte a `main.js` per als usuaris que obren
+l'executable directament: `HOW_MUCH_URL` es llegeix a l'arrencada, no en compilar amb
+`npm run make`. Amb HTTPS, `config.js` genera `wss://.../ws`; Caddy fa `reverse_proxy frontend:80`
+i Nginx proxya `/ws` a `game-service`. És mateix origen, per això no cal CORS ni
+`WS_ALLOWED_ORIGINS`.
+
+`npm run package` i `npm run make` empaqueten amb Electron Forge. Ara mateix només hi ha
+`maker-zip` per a `darwin`/`win32`, i `main.js` referencia `assets/icon.png`, que encara no
+existeix: tots dos punts són pendents. El client necessita el stack desplegat; si el procés de
+`game-service` reinicia, les sales en memòria es perden igual que al web.
+
+## 9. Problemes habituals
 
 | Símptoma | Causa | Solució |
 |---|---|---|
@@ -360,3 +394,6 @@ docker compose -f docker-compose.demo.yml down
 | Una ruta de control del gestor respon 401 o 503 | 401: `x-manager-password` absent o incorrecta; 503: `MANAGER_PASSWORD` no definida amb `NODE_ENV=production` | Defineix la clau al `.env` del servidor, reconstrueix el stack i torna a provar; `/health` continua sent públic |
 | El gestor no pot arrencar/aturar contenidors ("Docker no disponible") | El socket muntat no existeix a l'host (típic en rootless) o el nom no és a `MANAGED_SERVICES_JSON` | Defineix `DOCKER_HOST_SOCKET` amb la ruta real del socket, recrea `service-manager` i comprova l'allowlist; no afegeixis el socket a altres serveis |
 | `logs` no retorna prou línies o les ordres Docker expiren | `LOG_TAIL_LINES` / `DOCKER_COMMAND_TIMEOUT_MS` massa ajustats | Revisa aquestes variables opcionals al `.env` i reinicia el gestor |
+| Electron mostra `Failed to fetch` en crear sala | La finestra s'ha obert amb `loadFile`/`file://` o apunta a un origen sense stack | Comprovar que `main.js` fa `loadURL(APP_URL)` i que `HOW_MUCH_URL` sigui assolible: `http://localhost:5173` en dev, la URL HTTPS en producció |
+| Electron no connecta el WebSocket | `APP_URL` i `WS_URL` no comparteixen hostname o el stack no és accessible | Fer servir sempre la mateixa URL a `HOW_MUCH_URL`; no barrejar `localhost` amb `127.0.0.1` en producció; revisar Caddy/Nginx i `scripts/health-check.sh` |
+| L'executable obre `localhost:5173` en un altre equip | El valor per defecte de `main.js` és local i la variable no s'ha posat a l'arrencada | Posar la URL de producció com a valor per defecte o en un accés directe que defineixi `HOW_MUCH_URL` |

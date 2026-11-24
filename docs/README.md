@@ -29,9 +29,10 @@ més l'auditoria de l'estat real i el pla de treball.
 ## Estat en una línia
 
 El joc web (Vue + WebSocket + MySQL) funciona de cap a cap, amb reconnexió per token i traspàs
-d'amfitrió diferit; el client Unity està implementat (pendent de validar en Play) i Electron encara
-falta. En aquesta branca s'han afegit la capa Sequelize (RAD-2), la importació/exportació de
-fitxers (RAD-5) i la classificació SQL (RAD-3) a `game-service/`; el pla de control M9
-(`x-manager-password`, allowlist, `start`/`stop`/`restart`/`status`/`logs`/`alerts`) i el seu panel
-Unity ja són al codi, pendents de validació en producció i Unity Play. Continua pendent Electron.
-Detall i prioritats a `00-auditoria-i-pla.md`.
+d'amfitrió diferit; el client Unity està implementat (pendent de validar en Play) i Electron ja
+existeix a `electron/`: obre la mateixa SPA des d'un origen HTTP amb `HOW_MUCH_URL`, sense canviar
+el protocol ni la lògica de Vue (pendent d'afegir la icona i validar l'instal·lador). En aquesta
+branca s'han afegit la capa Sequelize (RAD-2), la importació/exportació de fitxers (RAD-5) i la
+classificació SQL (RAD-3) a `game-service/`; el pla de control M9 (`x-manager-password`, allowlist,
+`start`/`stop`/`restart`/`status`/`logs`/`alerts`) i el seu panel Unity ja són al codi, pendents de
+validació en producció i Unity Play. Detall i prioritats a `00-auditoria-i-pla.md`.

@@ -79,6 +79,13 @@ obrir ronda s'inicia un termini nou; si la BD falla en tancar, es reprograma. El
 `RESPUESTA.created_at`, la rapidesa no puntua i el timer és en memòria (es perd si el procés es
 reinicia). Els resultats segueixen avançant sols al cap de 8 s (`TEMPS_RESULTATS`).
 
+A més, des del 23/11 el contrarellotge és un **mode seleccionable** (`contrarellotge`) al costat de
+`clasic` i `impostor`: es pot triar en crear la sala o al lobby amb `SET_MODE`, i `NEW_GAME` el
+conserva. En aquest mode el termini de cada pregunta és `CONTRARELLOTGE_TIMEOUT_MS` (8 000 ms per
+defecte) en lloc de `VOTE_TIMEOUT_MS` (60 000 ms); el valor es congela en obrir la ronda i el client
+el rep amb el camp existent `durada_vot_ms`. El servidor segueix sent l'únic que tanca la ronda. No
+és combinable amb `impostor` i no afegeix cap columna ni missatge nou.
+
 Motius:
 
 - És l'ampliació que més valor aporta al joc, perquè elimina el bloqueig quan algú no respon.
