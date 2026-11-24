@@ -4,6 +4,16 @@ game-service/package-lock.json
 frontend/node_modules
 frontend/package-lock.json
 frontend/dist
+
+# Electron — client d'escriptori (només es versiona codi font i configuració)
+electron/node_modules
+electron/package-lock.json
+electron/dist
+electron/out
+electron/*.log
+electron/.DS_Store
+electron/Thumbs.db
+
 .env
 backend/.env
 node_modules/zod

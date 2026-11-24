@@ -267,7 +267,40 @@ docker compose -f docker-compose.demo.yml down
 # El volum es conserva; per esborrar-lo: docker volume rm howmuch_demo_mysql
 ```
 
-## 8. Problemes habituals
+## 8. Client Electron
+
+El client d'escriptori viu a `electron/` i reutilitza la SPA de `frontend/`: `main.js` fa
+`win.loadURL(APP_URL)`, on `APP_URL` és `process.env.HOW_MUCH_URL` o, si no hi ha la variable,
+`http://localhost:5173`. No cal recompilar Vue ni copiar `dist`: el renderer carrega el mateix
+origen HTTP que ja serveix Vite (desenvolupament) o Nginx/Caddy (producció), així `/api`, `/ws`,
+`createWebHistory` i `sessionStorage` funcionen igual que al navegador.
+
+### Desenvolupament
+
+```bash
+cd electron
+npm install
+npm start       # requereix el stack dev en marxa a :5173
+```
+
+### Producció
+
+```bash
+HOW_MUCH_URL=https://grup2howmuch.dam.inspedralbes.cat npm start
+```
+
+També es pot fixar la URL com a valor per defecte a `main.js` per als usuaris que obren
+l'executable directament: `HOW_MUCH_URL` es llegeix a l'arrencada, no en compilar amb
+`npm run make`. Amb HTTPS, `config.js` genera `wss://.../ws`; Caddy fa `reverse_proxy frontend:80`
+i Nginx proxya `/ws` a `game-service`. És mateix origen, per això no cal CORS ni
+`WS_ALLOWED_ORIGINS`.
+
+`npm run package` i `npm run make` empaqueten amb Electron Forge. Ara mateix només hi ha
+`maker-zip` per a `darwin`/`win32`, i `main.js` referencia `assets/icon.png`, que encara no
+existeix: tots dos punts són pendents. El client necessita el stack desplegat; si el procés de
+`game-service` reinicia, les sales en memòria es perden igual que al web.
+
+## 9. Problemes habituals
 
 | Símptoma | Causa | Solució |
 |---|---|---|
@@ -283,3 +316,6 @@ docker compose -f docker-compose.demo.yml down
 | `health-check.sh` falla però els contenidors estan up | Servei no preparat, proxy mal configurat o `/ws` no respon 101 | Revisar `docker compose ps`, `docker compose logs --tail=100 <servici>` i les capçaleres de `frontend/nginx.conf`; el job de deploy ha fallat i cal corregir-ho abans de tornar-ho a llançar |
 | La ronda no es tanca amb jugadors que no responen | `VOTE_TIMEOUT_MS` massa alt o sala sense sockets (el timer s'atura) | Comprovar el valor de la variable; si la sala està buida, en reconnectar es reprèn només el temps restant del termini. `CLOSE_ROUND` permet tancar-la manualment sent host |
 | Nginx apunta a una IP vella de `game-service` | Nginx resol el DNS en arrencar | `docker compose restart frontend` |
+| Electron mostra `Failed to fetch` en crear sala | La finestra s'ha obert amb `loadFile`/`file://` o apunta a un origen sense stack | Comprovar que `main.js` fa `loadURL(APP_URL)` i que `HOW_MUCH_URL` sigui assolible: `http://localhost:5173` en dev, la URL HTTPS en producció |
+| Electron no connecta el WebSocket | `APP_URL` i `WS_URL` no comparteixen hostname o el stack no és accessible | Fer servir sempre la mateixa URL a `HOW_MUCH_URL`; no barrejar `localhost` amb `127.0.0.1` en producció; revisar Caddy/Nginx i `scripts/health-check.sh` |
+| L'executable obre `localhost:5173` en un altre equip | El valor per defecte de `main.js` és local i la variable no s'ha posat a l'arrencada | Posar la URL de producció com a valor per defecte o en un accés directe que defineixi `HOW_MUCH_URL` |

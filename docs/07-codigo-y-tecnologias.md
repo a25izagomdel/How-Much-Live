@@ -43,7 +43,7 @@ ronda y final.
 
 ```text
    Navegador (Vue 3 SPA)  ──┐
-   Electron (pendiente)    ──┼── HTTPS + WSS
+   Electron                ──┼── HTTPS + WSS
    Unity 6000.3.28f1       ──┘        │
                                       ▼
              ┌───────────────────────────────────────────┐
@@ -116,6 +116,20 @@ ronda y final.
 
 Requisito declarado: Node `^22.18.0 || >=24.12.0`. El CI usa **Node 24.12** para alinearse con las
 imágenes `node:24-alpine` de los Dockerfiles.
+
+### Cliente Electron (`electron/`)
+
+| Tecnología | Versión declarada | Para qué sirve aquí |
+|---|---|---|
+| Electron Forge | `^8.0.1` | CLI, empaquetado (`package`, `make`) y plugin de fuses |
+| Electron | `^45.4.1` | `BrowserWindow` que carga la SPA con `loadURL(APP_URL)` |
+| `electron-squirrel-startup` | `^1.0.1` | Arranque en Windows |
+
+`main.js` no incluye UI propia: mantiene `webSecurity`, `contextIsolation` y `sandbox` activados y
+carga la SPA servida por Vite/Nginx. `HOW_MUCH_URL` elige el origen (`:5173` en desarrollo, URL
+pública en producción); así se evitan CORS, `file://` y cambios en Vue. `forge.config.js` activa
+`asar` y `maker-zip` solo para `darwin`/`win32`. Pendiente: `assets/icon.png` y validar el
+instalador.
 
 ### Servicio de juego (`game-service/`)
 
@@ -233,7 +247,7 @@ tr1-dam-equip2/
 ├── README.md / EXPLICACION_PROYECTO.md
 ├── backend/                     Vacío, resto del refactor a microservicios
 ├── prueba/                      Scripts de diagnóstico antiguos (fuera de la app)
-└── electron/                    ❌ No existe (cliente de escritorio pendiente)
+└── electron/                    Cliente de escritorio: abre la SPA por HTTP con HOW_MUCH_URL
 ```
 
 ---
@@ -684,6 +698,7 @@ ejecuta con MySQL 8 efímero. No se ha validado el despliegue en producción.
 | Compose producción local | `http://localhost:8080/api` | `ws://localhost:8080/ws` |
 | `game-service` directo | `http://localhost:3000/api` | `ws://localhost:3000/ws` |
 | Servidor desplegado | URL de `secrets.PRODUCTION_URL` (fallback: `https://grup2howmuch.dam.inspedralbes.cat`) + `/api` | `wss://<mismo host>/ws` |
+| Electron (mismo origen) | `APP_URL + /api`, donde `APP_URL = HOW_MUCH_URL` o `http://localhost:5173` | El `ws://` o `wss://` correspondiente a `APP_URL` + `/ws` |
 
 ---
 
@@ -780,7 +795,7 @@ No dar por hechas estas filas. Detalle y plan en
 | `FOR UPDATE` al responder y orden de bloqueo (B01) | ✅ | `RONDA → PARTIDA → RESPUESTA`; `tancar()` valida la transición y devuelve las filas puntuadas |
 | REST/WS seguros (B02) | ✅ | Alta REST con `esperant` y sin token, `x-rejoin-token` en PATCH/DELETE, errores 500 opacos, `/ws` con verificación de `Origin` |
 | `CLOSE_ROUND` y timeout de voto (B04) | ✅ | Tres vías de cierre con guard `tancantRonda`; `VOTE_TIMEOUT_MS` (60 s por defecto), temporizador en memoria y compensación si falla la BD |
-| Electron (`electron/`) | ❌ | Falta el empaquetado de escritorio del frontend |
+| Electron (`electron/`) | 🟡 | Cliente con Forge que abre la SPA por HTTP (`HOW_MUCH_URL`); pendientes icono y validación del instalador |
 | Sequelize (RAD-2) | 🟡 | Modelos `Categoria`/`Pregunta` sin `sync()`, CRUD, DTOs zod, asociación 1-N y borrado transaccional con `FOR UPDATE`. 12 unitarias OK (12/12); 4 REST en CI y local (16/16) |
 | Importación/exportación JSON y CSV (RAD-5) | 🟡 | `validarPregunta()`, `fs.promises`, `csv-parse`/`csv-stringify`, una transacción por importación, duplicados y errores por fila. Endpoint de partida CSV/JSON y del banco |
 | Gestor M9 completo | ❌ | Solo registro + health; faltan password, start/stop, logs y alertas |
@@ -798,7 +813,7 @@ unitarias de `game-service/tests/dades.test.js` se ejecutaron en local (**12/12 
 contra el host). Las 4 REST de RAD-2/3/5 (`DADES_INTEGRATION=1`) dieron **16/16** en total (12
 unitarias + 4 REST) tras aplicar las cinco migraciones al volumen local. El token de administración
 (`x-admin-token`) protege todas las escrituras y los GET públicos no filtran `resposta_correcta`.
-Orden pendiente: **Electron → gestor M9 → CHECK/validación en Play**.
+Orden pendiente: **gestor M9 → CHECK/validación en Play → icono y paquete de Electron**.
 
 ---
 
@@ -826,8 +841,8 @@ Orden pendiente: **Electron → gestor M9 → CHECK/validación en Play**.
   `node --check <archivo>` o `node -e "require('./src/routes.js')"` (servicios), `npm test`
   (38 pruebas con el stack en marcha; **38/38 OK** el 18/11 y el 22/11 en desarrollo local),
   `npm run test:dades` (12 unitarias, **12/12**) y con `DADES_INTEGRATION=1` (**16/16**, 4 REST).
-  El CI ejecuta todas con MySQL 8 efímero. Unity y Electron no se pueden construir ni probar en
-  este entorno.
+  El CI ejecuta todas con MySQL 8 efímero. Unity requiere validación en Play; Electron se ha
+  arrancado contra el stack local, pero su paquete e icono no se han validado aquí.
 
 ---
 

@@ -31,7 +31,7 @@ Prioritat: **P0** imprescindible per a l'MVP · **P1** ampliació o millora · *
 | US-22 | Com a operador, vull arrencar i aturar microserveis des del gestor i que els clients segueixin funcionant parcialment. | M9, Servidor | P0 | — | ❌ |
 | US-23 | Com a operador, vull veure els logs d'un microservei i rebre avís si falla. | M9 | P0 | US-22 | ❌ |
 | US-24 | Com a operador, vull protegir el gestor amb password. | M9 | P0 | US-22 | ❌ |
-| US-25 | Com a jugador, vull participar des d'una aplicació d'escriptori Electron amb la mateixa experiència que el web. | DI | P0 | US-01..US-15 | ❌ |
+| US-25 | Com a jugador, vull participar des d'una aplicació d'escriptori Electron amb la mateixa experiència que el web. | DI | P0 | US-01..US-15 | 🟡 (client a `electron/`, obre la SPA per HTTP; pendents icona i validar instal·lador en producció) |
 | US-26 | Com a jugador, vull participar des d'una aplicació Unity amb UI Toolkit. | Unity | P0 | US-01..US-15 | 🟡 (codi i escena fets; pendent de Play) |
 | US-27 | Com a jugador, vull avatars i colors per identificar-me a la partida. | DI, Unity | P1 | US-03 | ❌ |
 | US-28 | Com a jugador, vull comodins (pista, interval, doblar punts) per tenir avantatges limitats. | Servidor, DI, Unity | P1 | US-07 | ❌ |

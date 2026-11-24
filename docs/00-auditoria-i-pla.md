@@ -1,7 +1,7 @@
 # Auditoria de l'estat real i pla de treball
 
-Data: 22 de novembre de 2026 · Actualitzat el 23/11 amb el tercer mode de joc
-(`contrarellotge`) i la suite ampliada · Branca de treball: `feature/contrarellotge`, des de
+Data: 22 de novembre de 2026 · Actualitzat el 24/11 amb el client Electron (`electron/`) i el tercer
+mode de joc (`contrarellotge`) i la suite ampliada · Branca de treball: `electron`, des de
 `develop` (HEAD `43e6ac9`); `main` (`87d0224`), 224 commits enrere · La tanda fase 1+2 va afegir
 cinc migracions idempotents, token d'administració per a les escriptures de preguntes, salut amb
 comprovació de BD, classificació SQL, proves al CI i desplegament del SHA exacte.
@@ -24,8 +24,8 @@ contra l'stack local amb les cinc migracions aplicades (**12/12** unitàries i *
 22/11 amb la tanda integrada (**38/38**) i de nou el 23/11 amb el tercer mode (**43/43**). El mode
 `contrarellotge` dóna 8 s per pregunta (configurable amb `CONTRARELLOTGE_TIMEOUT_MS`) i reutilitza
 el camp existent `durada_vot_ms`; no afegeix migracions ni missatges WS.
-Però respecte a l'abast obligatori falta encara una part important: Electron i l'eina de gestió
-de microserveis (M9) no existeixen; el client Unity ja està implementat però pendent de validar
+Però respecte a l'abast obligatori falta encara una part important: l'eina de gestió
+de microserveis (M9) no existeix; Electron ja està a `electron/` i el client Unity està implementat però pendent de validar
 en Play, i continuen havent-hi buits funcionals (`CHECK`, entre d'altres).
 
 > **Nota de reversió (15/11/2026).** Els canvis funcionals i d'infra del 13 de novembre es van
@@ -76,7 +76,7 @@ en Play, i continuen havent-hi buits funcionals (`CHECK`, entre d'altres).
 | Àrea | Estat | Evidència / forat |
 |---|---|---|
 | **DI — Vue + Vuetify + Pinia** | 🟡 | `frontend/src/views/{Home,Lobby,Question,Results}View.vue` i `components/Leaderboard.vue` funcionen; estat centralitzat a `stores/game.js`. Forats: UI barreja HTML/CSS propi amb Vuetify, sense transicions/animacions, errors amb `alert()`. |
-| **DI — Electron** | ❌ | No hi ha `electron/` ni dependència `electron` a `frontend/package.json`. |
+| **DI — Electron** | 🟡 | `electron/` amb Electron Forge: `main.js` obre la SPA amb `win.loadURL(APP_URL)` i `HOW_MUCH_URL` per a producció. Sense canvis a Vue ni al protocol; pendents icona i validació de l'instal·lador. |
 | **Unity + UI Toolkit** | 🟡 | Client implementat a `Unity/My project/` (**Unity 6.3 LTS `6000.3.28f1`**): `Assets/UI/` (4 pantalles UXML + 4 components + 5 USS), `Assets/Scripts/` (HTTP `UnityWebRequest`, WS `NativeWebSocket` amb token de reconnexió, `GameManager`, `GameState`, controladors), `NetworkConfig.asset` i `SampleScene.unity` connectada. Pendent de provar en Play dins d'Unity Hub. |
 | **M9 — API REST** | ✅ | `game-service/src/routes.js` + `src/routes/*.js`, validació zod, `enviarError` amb errors 500 opacs. L'alta de participant comprova `estat === 'esperant'` sota `FOR UPDATE` i no exposa token; `PATCH`/`DELETE` exigeixen `x-rejoin-token`. |
 | **M9 — WebSocket** | ✅ | `game-service/src/websockets.js` amb `ws` a `/ws`, verificació d'Origen, sales aïllades, broadcast per sala, reconnexió amb token i snapshot d'estat. `CLOSE_ROUND` (només host) i timeout per mode (`VOTE_TIMEOUT_MS`, o `CONTRARELLOTGE_TIMEOUT_MS` a `contrarellotge`); les tres formes de tancament comparteixen `RondaService.tancar()`. El timer és en memòria. |
@@ -153,14 +153,19 @@ El termini de cada pregunta és `CONTRARELLOTGE_TIMEOUT_MS` (8 s per defecte) en
     l'host original reentri amb el seu token i conservi el rol. Passat el marge, el rol passa al
     primer connectat i la sala deixa d'estar bloquejada. La prova automatitzada cobreix el F5
     dins del marge; el traspàs complet als 60 s es verifica manualment.
-11. **Electron i validació de clients pendents.** No hi ha `electron/`; el client Unity té codi,
-    escena i UI Toolkit, però requereix validació en Play amb Unity Hub `6000.3.28f1`.
+11. **Electron implementat; validació de clients pendent.** `electron/` conté el wrapper amb
+    Electron Forge que obre la SPA per HTTP (`HOW_MUCH_URL`, per defecte `http://localhost:5173`).
+    Queden pendents el fitxer d'icona, validar l'instal·lador i la comprovació final en producció;
+    el client Unity requereix validació en Play amb Unity Hub `6000.3.28f1`.
 12. **Verificació de producció i secrets pendent.** Cal confirmar en GitHub l'URL, els secrets del
     workflow i el resultat real dels workflows; aquí no s'han executat ni producció ni Unity Play.
 
 ## 4. El que ja està bé i no s'ha de refer
 
 - Preguntes sense repetició per partida i rebuig de categories amb menys preguntes que rondes.
+- Client Electron a `electron/`: obre la mateixa SPA per HTTP amb `loadURL(APP_URL)` i
+  `HOW_MUCH_URL`, sense duplicar la UI ni canviar el protocol REST/WS; pendent d'icona i de validar
+  l'instal·lador.
 - Reconexió amb token privat: `JOIN_ROOM` exigeix `id_participant` + `token`, el `joined` porta
   la snapshot de l'estat i el frontend (i el client Unity) restauren la sessió amb el token desat.
   Les sales buides esperen 60 s abans d'esborrar-se; un jugador que marxa a mitja ronda conserva la
@@ -187,7 +192,7 @@ Estat a 23/11 (`develop` @ `43e6ac9`; `main` `87d0224`, 224 commits enrere): B00
 B01 (RAD-4), B02 (REST/WS segurs), B03 (client Unity), B04 (tancament de ronda) i B05 (CI/deploy)
 són al codi, igual que la tanda del 22/11 (cinc migracions, token d'administració, `/api/health/db`
 i classificació SQL) i el tercer mode del 23/11. La resta del pla —de B06 a B15— continua pendent:
-Electron, eina de gestió
+Eina de gestió
 M9, `CHECK`, BIGINT/SliderInt a Unity, validació en Play i neteja de fitxers morts. Les línies
 següents conserven el pla original amb els elements ja fets marcats com a tals.
 
@@ -221,7 +226,8 @@ següents conserven el pla original amb els elements ja fets marcats com a tals.
 
 ### Bloc D — Clients
 
-11. Electron: wrapper, finestra, títol, icona i executable reutilitzant `frontend/`.
+11. 🟡 Electron: wrapper i finestra a `electron/` reutilitzant `frontend/` via `loadURL(APP_URL)`;
+    executable amb Forge pendent de validar i icona pendent d'afegir.
 12. Unity: projecte UI Toolkit (UXML/USS, `UnityWebRequest`, `NativeWebSocket`, controladors,
     `SampleScene.unity` connectada). Codi C# i escena fets a `Unity/My project/` amb **Unity 6.3 LTS (`6000.3.28f1`)**;
     pendent de validar en execució dins d'Unity Hub.
@@ -262,5 +268,5 @@ El CI les executa amb MySQL 8 efímer i un smoke del proxy Nginx;
 **no s'ha verificat producció, l'URL/secrets del workflow ni Unity Play**. La verificació manual
 completa del joc necessita dues pestanyes (amfitrió i jugador), i el traspàs complet d'host als 60 s
 és manual. Si el volum MySQL és antic, `db-compat.sh` aplica automàticament les cinc migracions
-vigents abans de reconstruir el stack. Unity i Electron no es poden compilar ni validar aquí;
-cal fer-ho a Unity Hub `6000.3.28f1`.
+vigents abans de reconstruir el stack. Unity s'ha de validar a Unity Hub `6000.3.28f1`; Electron
+s'ha provat arrencant contra el stack local, però el paquetat i la icona no s'han validat aquí.

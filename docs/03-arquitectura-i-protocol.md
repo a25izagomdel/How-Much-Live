@@ -5,7 +5,7 @@
 ```text
 +-------------------+        +-------------------+        +--------------------+
 |  Unity + UITK     |        |  Vue + Vuetify    |        |  Navegador (dev)   |
-|  (escriptori)     |        |  Electron (previst)|       |                    |
+|  (escriptori)     |        |  Electron         |        |                    |
 +---------+---------+        +---------+---------+        +---------+----------+
           |  HTTPS/WS                  |  HTTPS/WS                  |
           +----------------------------+----------------------------+
@@ -41,7 +41,12 @@
 Components:
 
 - **frontend/**: SPA Vue 3 + Vite + Vuetify + Pinia. Tot el contacte amb el servidor
-  (fetch + WebSocket) és a `src/stores/game.js`. L'Electron previst l'embolcalla sense canvis.
+  (fetch + WebSocket) és a `src/stores/game.js`. El client Electron obre aquesta mateixa SPA amb
+  `win.loadURL(APP_URL)`; per això no cal canviar ni el protocol ni la lògica de Vue. En local
+  carrega `http://localhost:5173` i en producció la URL definida amb `HOW_MUCH_URL`.
+- **electron/**: wrapper d'Electron Forge amb `main.js` i `forge.config.js`. No serveix cap build
+  propi: carrega la SPA des d'un origen HTTP perquè `/api`, `/ws`, `createWebHistory` i
+  `sessionStorage` es comportin com al navegador. Necessita el stack en marxa.
 - **game-service/**: API REST + servidor WS natiu (`ws`). CommonJS. Capes
   `routes → controllers → services → repositories → MySQL`. Les GET públiques de preguntes no
   exposen `resposta_correcta`; les escriptures de preguntes exigeixen `x-admin-token`.

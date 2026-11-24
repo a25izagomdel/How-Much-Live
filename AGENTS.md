@@ -46,7 +46,7 @@ the file you edit.
 | `docs/` | Kick-off deliverables and project audit/roadmap. |
 | `doc/` | Pre-existing operational docs, Penpot wireframes and DB diagrams. |
 | `Unity/My project/` | Unity 6.3 LTS (**`6000.3.28f1`**, see `ProjectSettings/ProjectVersion.txt`) + UI Toolkit client (`Assets/UI/` 4 screens, 4 components, 5 USS files) + full C# client (`Assets/Scripts/` with `UnityWebRequest`, `NativeWebSocket`, `GameManager`, `GameState`, screen controllers) + `GameApp` wired in `Assets/Scenes/SampleScene.unity` and `Assets/UI/NetworkConfig.asset`. Needs manual Play verification inside Unity Hub `6000.3.28f1`. Setup and UXML/protocol mapping in `Assets/UI/README.md`. `Library/`, `Temp/`, `Logs/`, `UserSettings/` and generated `.slnx`/`.csproj` are gitignored (`.gitignore`, Unity block). |
-| `electron/` | **Absent.** Electron wrapper for `frontend/` (window, title, icon, executable). Mandatory. |
+| `electron/` | Electron Forge wrapper (`main.js`, `forge.config.js`, `package.json`). Loads the existing Vue SPA over HTTP with `win.loadURL(APP_URL)`; `HOW_MUCH_URL` selects the origin (`:5173` in dev, deployed HTTPS URL in production). No Vue/protocol changes. Icon asset and installer packaging still pending. |
 | `prueba/` | Legacy DB diagnostic scripts, outside the app; not runnable as-is. |
 
 ## Commands
@@ -198,7 +198,7 @@ Do not claim any of the ❌ rows exists. Source of truth: `docs/00-auditoria-i-p
 | Requirement | State |
 |---|---|
 | DI — Vue + Vuetify + Pinia | 🟡 Works; mixed hand-written CSS/HTML, no transitions, `alert()` for errors |
-| DI — Electron | ❌ No `electron/` dir, no dependency |
+| DI — Electron | 🟡 Wrapper in `electron/` loads the SPA via HTTP (`HOW_MUCH_URL`, default `http://localhost:5173`); no Vue/protocol changes. Icon and installer validation pending |
 | Unity + UI Toolkit | 🟡 UI Toolkit + C# HTTP/WS client (`NativeWebSocket`) + `SampleScene.unity` wired; pending manual Play verification in Unity Hub `6000.3.28f1` |
 | M9 — REST + native WS | 🟡 Works; host `CLOSE_ROUND`, `VOTE_TIMEOUT_MS`, `FOR UPDATE` and token header implemented |
 | M9 — Microservices | 🟡 Only one business service (`game-service`) |
@@ -257,7 +257,7 @@ Do not claim any of the ❌ rows exists. Source of truth: `docs/00-auditoria-i-p
   formatter, or typecheck config. Verify frontend changes with
   `npm run build`, service modules with `node --check <file>` or
   `node -e "require('./src/routes.js')"`. Full game verification needs MySQL, both services, and
-  two browser tabs (host/player). Unity and Electron cannot be built or tested here.
+  two browser tabs (host/player). Unity still needs Play verification in Unity Hub `6000.3.28f1`; Electron can be started against the local stack, but its installer/icon have not been validated here.
 - Keep `docs/` in sync when behaviour or scope changes; it is a graded deliverable.
 
 ## Current constraints
