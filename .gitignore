@@ -30,6 +30,7 @@ Unity/**/[Bb]uild/
 Unity/**/[Bb]uilds/
 Unity/**/[Ll]ogs/
 Unity/**/[Uu]ser[Ss]ettings/
+Unity/**/.utmp/
 Unity/**/[Mm]emoryCaptures/
 Unity/**/[Rr]ecordings/
 Unity/**/[Ee]xported[Oo]bj/

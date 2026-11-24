@@ -202,4 +202,4 @@ jobs:
       # Aquest job no aixeca el contenidor frontend/Nginx: només MySQL efímer,
       # service-manager i game-service en directe. Per això no es pot comprovar
       # aquí el proxy /api ni /manager; els comprova scripts/health-check.sh al
-      # servidor, després de `docker-compose up -d --build` al workflow de deploy.
+      # servidor, després dels builds seqüencials al workflow de deploy.

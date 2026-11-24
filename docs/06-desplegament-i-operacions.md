@@ -13,7 +13,12 @@ git sparse-checkout set --no-cone '/*' '!/Unity/'
 git fetch origin main
 git checkout "$HEAD_SHA"
 sh scripts/db-compat.sh
-docker-compose up -d --build
+# Builds seqüencials: el frontend npm install pot morir per OOM si es
+# construeixen les tres imatges en paral·lel (exit 137).
+docker-compose build game-service
+docker-compose build service-manager
+docker-compose build frontend
+docker-compose up -d --no-build
 sh scripts/health-check.sh
 ```
 
@@ -24,7 +29,7 @@ Què implica:
 | `git sparse-checkout set --no-cone '/*' '!/Unity/'` | Configura el working tree del servidor per excloure `Unity/`: el client d'escriptori es versiona a `develop`/`main`, però no s'ha de desplegar. És idempotent i s'executa abans del `fetch`/`checkout` perquè la primera vegada el servidor encara no té res descarregat. La resta de fitxers (i els build de Docker) no canvien: cap Dockerfile fa servir `Unity/` com a context |
 | `git fetch origin main` + `git checkout "$HEAD_SHA"` | Desplega exactament el SHA que va passar el CI (`workflow_run.head_sha`), no un `main` mòbil que pot haver canviat mentre esperava l'aprovació. El checkout deixa el HEAD separat; els propers deploys fan fetch i checkout d'un altre SHA. Comprova `git status` si el directori té canvis locals |
 | `db-compat.sh` | Aplica les cinc migracions idempotents vigents, en ordre i amb fail-fast: `2026-11-17_rejoin_token.sql` (columna, `UUID()`, `NOT NULL`, índex únic), `2026-11-17_bigint_preguntas.sql` (`PREGUNTA` a `BIGINT`), `2026-11-19_pregunta_imagen.sql` (`imagen_*`), `2026-11-22_pregunta_duplicados_unique.sql` (`UNIQUE (enunciat, id_categoria)`) i `2026-11-22_respuesta_valor_bigint.sql` (`RESPUESTA.valor_estimat` a `BIGINT`). És l'**única** migració automàtica; si el contenidor no existeix no fa res. Si alguna falla, el job falla i **no** es reconstrueix el stack |
-| `up -d --build` | Reconstrueix les imatges i recrea els contenidors; els serveis estan caiguts o servint la versió vella mentre dura la construcció (1–3 min en una VM petita) |
+| `build <servei>` (un a un) + `up -d --no-build` | Reconstrueix les imatges seqüencialment i recrea els contenidors sense tornar-les a construir. Evita el pic de memòria de `up -d --build`, que construeix les tres imatges en paral·lel i pot fer que el `npm install` del frontend acabi amb exit 137 (OOM) en una VM petita. Els serveis estan caiguts o servint la versió vella mentre dura la construcció |
 | `health-check.sh` | Comprova amb reintents (30 × 2 s per endpoint) `/api/health` (inclòs `adminConfigured:true`), `/api/health/db` (`SELECT 1`), `/health` (directe del gestor), `/manager/health` (via Nginx) i el handshake `/ws` (HTTP 101) amb un `Origin` permès. Si alguna falla, el job de deploy falla explícitament; no llegeix `.env` ni secrets |
 
 Per comprovar la exclusió al servidor: `git -C "$DEPLOY_PATH" sparse-checkout list` ha de mostrar
@@ -49,13 +54,16 @@ manual (§6); les proves les executa el workflow de CI (vegeu §1.1).
 | Workflow | Quan corre | Què fa |
 |---|---|---|
 | `.github/workflows/ci.yml` (`name: CI`) | `push` i `pull_request` a `main` i `develop` | Node 24.12; `node --check` de tots els `.js` de serveis i tests (inclòs `service-manager/tests`), `npm run build` del frontend, `npm --prefix service-manager test` (gestor amb un Docker fals, sense Docker real) i un job d'integració amb MySQL 8 efímer, `service-manager` i `game-service` en marxa, que executa `npm test` (42 proves d'integració), 12 proves unitàries i 4 de REST (`DADES_INTEGRATION=1`) |
-| `.github/workflows/deploy.yml` | `workflow_run` del workflow `CI` quan acaba | Només si `conclusion == success`, `event == push` i `head_branch == main`; `environment: production`, `concurrency: production-deploy` (sense cancel·lar en curs) i `timeout-minutes: 20`; SSH, `db-compat.sh`, `up -d --build` i `health-check.sh` |
+| `.github/workflows/deploy.yml` | `workflow_run` del workflow `CI` quan acaba | Només si `conclusion == success`, `event == push` i `head_branch == main`; `environment: production`, `concurrency: production-deploy` (sense cancel·lar en curs) i `timeout-minutes: 20`; SSH, `db-compat.sh`, builds seqüencials de les tres imatges i `health-check.sh` |
 
-El job de deploy té `environment: production` i la URL del lloc és
-`secrets.PRODUCTION_URL` amb fallback `https://grup2howmuch.dam.inspedralbes.cat`. **L'aprovació
-manual s'ha de configurar a GitHub → Settings → Environments → production → Required reviewers**:
-el YAML declara l'entorn però no pot forçar revisors; si no n'hi ha cap configurat, el desplegament
-pot continuar sense aprovació. Si un `push` a `main` falla a CI, no hi ha desplegament.
+El job de deploy té `environment: production` i la URL del lloc és literal
+`https://grup2howmuch.dam.inspedralbes.cat`. **No s'hi pot fer servir `secrets.PRODUCTION_URL`**:
+el context `secrets` no és vàlid a `environment.url` i GitHub rebutja el workflow sencer amb
+`Unrecognized named-value: 'secrets'` (llavors no es crea cap run de deploy). Si cal personalitzar
+la URL, feu servir el context `vars` o una cadena literal. **L'aprovació manual s'ha de configurar a
+GitHub → Settings → Environments → production → Required reviewers**: el YAML declara l'entorn però
+no pot forçar revisors; si no n'hi ha cap configurat, el desplegament pot continuar sense aprovació.
+Si un `push` a `main` falla a CI, no hi ha desplegament.
 
 El recompte actual de `game-service/tests/microservices.test.js` és **42 `await test(`**
 (integració, amb MySQL i els serveis en marxa). Les últimes passes documentades del conjunt anterior

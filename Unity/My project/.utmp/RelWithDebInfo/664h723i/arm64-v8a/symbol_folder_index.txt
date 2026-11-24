@@ -1,1 +1,0 @@
-/home/a25izagomdel/tr1-dam-equip2/Unity/My project/Library/Bee/Android/Prj/IL2CPP/Gradle/unityLibrary/build/intermediates/cxx/RelWithDebInfo/664h723i/obj/arm64-v8a
