@@ -120,6 +120,110 @@ class PartidaService {
         return this.repository.actualitzarEstat(id_partida, estat);
     }
 
+    // Actualitza la configuració de la partida i regenera les rondes pendents
+    // en una única transacció mentre la partida encara està en espera.
+    async update(id_partida, data) {
+        const conn = await obtenirConnexio();
+
+        try {
+            await conn.beginTransaction();
+
+            const trobada = await this.repository.findById(id_partida, conn);
+            if (!trobada) {
+                throw new AppError(404, "Partida no trobada");
+            }
+
+            const partida = await this.repository.findByCodiPartidaAmbBloqueig(
+                trobada.codi_partida,
+                conn
+            );
+
+            if (!partida) {
+                throw new AppError(404, "Partida no trobada");
+            }
+
+            if (partida.estat !== "esperant") {
+                throw new AppError(
+                    409,
+                    "Només es pot editar una partida mentre està en espera"
+                );
+            }
+
+            const participantsActuals = await this.participantRepository.countByPartida(
+                partida.codi_partida,
+                conn
+            );
+
+            if (data.num_participants < participantsActuals) {
+                throw new AppError(
+                    400,
+                    `El màxim de participants (${data.num_participants}) no pot ser menor que els jugadors actuals (${participantsActuals}).`
+                );
+            }
+
+            const disponibles = await this.rondaRepository.findPreguntaIds(
+                data.id_categoria,
+                conn
+            );
+
+            if (disponibles.length < data.num_rondas) {
+                const preguntes = disponibles.length === 1 ? "pregunta" : "preguntes";
+                const rondes = data.num_rondas === 1 ? "ronda" : "rondes";
+
+                throw new AppError(
+                    400,
+                    `Aquesta categoria només té ${disponibles.length} ${preguntes} i has demanat ${data.num_rondas} ${rondes}. Tria menys rondes o una altra categoria.`
+                );
+            }
+
+            const disponiblesSet = new Set(disponibles);
+            let seleccionades = [];
+
+            if (Array.isArray(data.preguntes_ids) && data.preguntes_ids.length > 0) {
+                const uniques = [...new Set(data.preguntes_ids.map(Number))];
+                const invalides = uniques.filter((id) => !disponiblesSet.has(id));
+                if (invalides.length > 0) {
+                    throw new AppError(
+                        400,
+                        "Algunes preguntes seleccionades no pertanyen a la categoria triada."
+                    );
+                }
+                seleccionades = uniques.slice(0, data.num_rondas);
+            }
+
+            if (seleccionades.length < data.num_rondas) {
+                const usades = new Set(seleccionades);
+                const restants = barallar(disponibles.filter((id) => !usades.has(id)));
+                seleccionades.push(...restants.slice(0, data.num_rondas - seleccionades.length));
+            }
+
+            const actualitzada = await this.repository.update(id_partida, data, conn);
+
+            await this.rondaRepository.deleteByPartida(partida.codi_partida, conn);
+
+            const rondes = [];
+            for (let i = 1; i <= data.num_rondas; i++) {
+                const ronda = await this.rondaRepository.create({
+                    nombre_ronda: i,
+                    estat: "en espera",
+                    codi_partida: partida.codi_partida,
+                    id_pregunta: seleccionades[i - 1]
+                }, conn);
+
+                rondes.push(ronda);
+            }
+
+            await conn.commit();
+
+            return { ...actualitzada, rondes };
+        } catch (error) {
+            await conn.rollback();
+            throw error;
+        } finally {
+            alliberarConnexio(conn);
+        }
+    }
+
     async delete(id) {
         await this.getById(id);
 
