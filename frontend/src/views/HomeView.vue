@@ -2,21 +2,34 @@
 import { ref, computed, watch, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { useGameStore } from '../stores/game'
+import { useIdeaPartyStore } from '../stores/ideaParty'
 import { API_BASE } from '../config'
 import AdminDialog from '../components/admin/AdminDialog.vue'
 
 const router = useRouter()
 const game = useGameStore()
+const ideaParty = useIdeaPartyStore()
 
 const name = ref('')
 const code = ref('')
 const mostrarUnirse = ref(false)
 const mostrarCrear = ref(false)
 const mostrarAdmin = ref(false)
-const potReprendre = ref(false)
+const sessions = ref([])
 const creandoSala = ref(false)
 const uniendoseSala = ref(false)
 const reprendiendo = ref(false)
+
+// IDEA PARTY té servei i rutes propis: no afegeix un quart `mode` a game-service.
+const tipusPartida = ref('classic')
+const categoriesIdea = computed(() => ideaParty.categories.length
+  ? ideaParty.categories
+  : [{ id_categoria: 8, nom_categoria: 'General' }])
+const idCategoriaIdea = ref(8)
+const longitudIdea = ref(20)
+const tornsIdea = ref(10)
+const longitudsIdea = [20, 30, 50]
+const opcionsTornsIdea = [5, 10, 20]
 
 const categories = ref([])
 const idCategoria = ref(8) // General
@@ -66,22 +79,44 @@ const carregarCategories = async () => {
   }
 }
 
+const carregarCategoriesIdea = async () => {
+  try {
+    await ideaParty.carregarCategories()
+  } catch (e) {
+    console.error('No s\'han pogut carregar les categories d\'IDEA PARTY', e)
+  }
+}
+
+const actualitzarSessions = () => {
+  sessions.value = [
+    ...(game.hiHaSessio()
+      ? [{ tipus: 'classic', etiqueta: 'HOW MUCH?! LIVE' }]
+      : []),
+    ...(ideaParty.hiHaSessio()
+      ? [{ tipus: 'idea-party', etiqueta: 'IDEA PARTY' }]
+      : [])
+  ]
+}
+
 onMounted(async () => {
-  // Si aquesta pestanya té una partida guardada, oferim tornar-hi.
-  potReprendre.value = game.hiHaSessio()
+  // Si aquesta pestanya té alguna partida guardada, oferim tornar-hi.
+  actualitzarSessions()
   await carregarCategories()
+  await carregarCategoriesIdea()
 })
 
-const reprendre = async () => {
+const reprendre = async (tipus) => {
   if (reprendiendo.value) return
   reprendiendo.value = true
   try {
-    const ok = await game.restaurarSession()
-    if (ok) {
-      router.push(game.rutaActual)
+    if (tipus === 'idea-party') {
+      const ok = await ideaParty.restaurarSession()
+      if (ok) router.push(ideaParty.rutaActual)
     } else {
-      potReprendre.value = false
+      const ok = await game.restaurarSession()
+      if (ok) router.push(game.rutaActual)
     }
+    actualitzarSessions()
   } finally {
     reprendiendo.value = false
   }
@@ -92,6 +127,23 @@ const crear = async () => {
   if (!name.value.trim()) return alert('Escriu un nom!')
   creandoSala.value = true
   try {
+    if (tipusPartida.value === 'idea-party') {
+      const data = await ideaParty.crearSala({
+        nom: name.value.trim(),
+        id_categoria: idCategoriaIdea.value,
+        longitud_taulell: longitudIdea.value,
+        num_torns: tornsIdea.value
+      })
+      await ideaParty.unirseSala(
+        data.codi_partida,
+        name.value.trim(),
+        data.id_participant,
+        data.token
+      )
+      router.push('/idea-party/lobby')
+      return
+    }
+
     const data = await game.crearSala({
       nom: name.value.trim(),
       id_categoria: idCategoria.value,
@@ -113,6 +165,11 @@ const unirse = async () => {
   if (!name.value.trim() || !code.value.trim()) return alert('Omple el nom i el codi!')
   uniendoseSala.value = true
   try {
+    if (tipusPartida.value === 'idea-party') {
+      await ideaParty.unirseSala(code.value.trim(), name.value.trim())
+      router.push('/idea-party/lobby')
+      return
+    }
     await game.unirseSala(code.value.trim(), name.value.trim())
     router.push('/lobby')
   } catch (e) {
@@ -144,47 +201,84 @@ const unirse = async () => {
               />
             </div>
 
-            <!-- Partida en curs en aquesta pestanya -->
-            <div v-if="potReprendre && !mostrarCrear && !mostrarUnirse" class="form__section">
+            <div class="form__field">
+              <label class="etiqueta" for="tipus-partida">Servei</label>
+              <select id="tipus-partida" v-model="tipusPartida" class="camp-select">
+                <option value="classic">HOW MUCH?! LIVE</option>
+                <option value="idea-party">IDEA PARTY</option>
+              </select>
+            </div>
+
+            <!-- Partides en curs en aquesta pestanya -->
+            <div v-if="sessions.length > 0 && !mostrarCrear && !mostrarUnirse" class="form__section">
               <p class="text-reprendre">Tens una partida en curs.</p>
               <v-btn
+                v-for="sessio in sessions"
+                :key="sessio.tipus"
                 variant="flat"
                 rounded="pill"
                 block
                 class="app-btn-primary"
                 :loading="reprendiendo"
                 :disabled="reprendiendo"
-                @click="reprendre"
+                @click="reprendre(sessio.tipus)"
               >
-                Torna a la partida
+                Torna a {{ sessio.etiqueta }}
               </v-btn>
             </div>
 
             <Transition name="form-slide" mode="out-in">
               <!-- Botons d'Inici -->
               <div v-if="mostrarCrear" key="crear" class="form__section">
-                <div class="form__field">
-                  <label class="etiqueta" for="categoria-crear">Categoria</label>
-                  <select id="categoria-crear" v-model.number="idCategoria" class="camp-select">
-                    <option v-for="c in categories" :key="c.id_categoria" :value="c.id_categoria">{{ c.nom_categoria }}</option>
-                  </select>
-                </div>
+                <template v-if="tipusPartida === 'classic'">
+                  <div class="form__field">
+                    <label class="etiqueta" for="categoria-crear">Categoria</label>
+                    <select id="categoria-crear" v-model.number="idCategoria" class="camp-select">
+                      <option v-for="c in categories" :key="c.id_categoria" :value="c.id_categoria">{{ c.nom_categoria }}</option>
+                    </select>
+                  </div>
 
-                <div class="form__field">
-                  <label class="etiqueta" for="mode-crear">Mode de joc</label>
-                  <select id="mode-crear" v-model="modeCrear" class="camp-select">
-                    <option v-for="mode in modes" :key="mode.value" :value="mode.value">
-                      {{ mode.label }}
-                    </option>
-                  </select>
-                </div>
+                  <div class="form__field">
+                    <label class="etiqueta" for="mode-crear">Mode de joc</label>
+                    <select id="mode-crear" v-model="modeCrear" class="camp-select">
+                      <option v-for="mode in modes" :key="mode.value" :value="mode.value">
+                        {{ mode.label }}
+                      </option>
+                    </select>
+                  </div>
 
-                <div class="form__field">
-                  <label class="etiqueta" for="rondes-crear">Nombre de rondes</label>
-                  <select id="rondes-crear" v-model.number="numRondas" class="camp-select">
-                    <option v-for="n in rondesOptions" :key="n" :value="n">{{ n }}</option>
-                  </select>
-                </div>
+                  <div class="form__field">
+                    <label class="etiqueta" for="rondes-crear">Nombre de rondes</label>
+                    <select id="rondes-crear" v-model.number="numRondas" class="camp-select">
+                      <option v-for="n in rondesOptions" :key="n" :value="n">{{ n }}</option>
+                    </select>
+                  </div>
+                </template>
+
+                <template v-else>
+                  <div class="form__field">
+                    <label class="etiqueta" for="categoria-idea">Categoria</label>
+                    <select id="categoria-idea" v-model.number="idCategoriaIdea" class="camp-select">
+                      <option v-for="c in categoriesIdea" :key="c.id_categoria" :value="c.id_categoria">
+                        {{ c.nom_categoria }}
+                      </option>
+                    </select>
+                  </div>
+
+                  <div class="form__field">
+                    <label class="etiqueta" for="longitud-idea">Caselles del taulell</label>
+                    <select id="longitud-idea" v-model.number="longitudIdea" class="camp-select">
+                      <option v-for="n in longitudsIdea" :key="n" :value="n">{{ n }}</option>
+                    </select>
+                  </div>
+
+                  <div class="form__field">
+                    <label class="etiqueta" for="torns-idea">Torns</label>
+                    <select id="torns-idea" v-model.number="tornsIdea" class="camp-select">
+                      <option v-for="n in opcionsTornsIdea" :key="n" :value="n">{{ n }}</option>
+                    </select>
+                  </div>
+                </template>
 
                 <div class="fila-botons">
                   <v-btn
