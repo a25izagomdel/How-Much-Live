@@ -35,4 +35,6 @@ el protocol ni la lògica de Vue (pendent d'afegir la icona i validar l'instal·
 branca s'han afegit la capa Sequelize (RAD-2), la importació/exportació de fitxers (RAD-5) i la
 classificació SQL (RAD-3) a `game-service/`; el pla de control M9 (`x-manager-password`, allowlist,
 `start`/`stop`/`restart`/`status`/`logs`/`alerts`) i el seu panel Unity ja són al codi, pendents de
-validació en producció i Unity Play. Detall i prioritats a `00-auditoria-i-pla.md`.
+validació en producció i Unity Play. El 25/11 s'ha afegit l'editor de la configuració al lobby
+(`PUT /api/rooms/:id`, camps additius al WS i temps per sala); no ha afegit proves noves ni el client
+Unity el reflecteix. Detall i prioritats a `00-auditoria-i-pla.md`.

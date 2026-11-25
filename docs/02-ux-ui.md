@@ -19,7 +19,8 @@
                               v
                     +------------------+
                     |      Lobby       |  participants en directe
-                    |  (esperant)      |  listo / iniciar (host)
+                    |  (esperant)      |  listo / editar (host)
+                    |                  |  configuració abans d'iniciar
                     +---------+--------+
                               | START_ROUND (host)
                               v
@@ -48,8 +49,8 @@
                                          Lobby nou
 ```
 
-Accions de l'amfitrió: iniciar partida/ronda, tancar ronda manualment i crear una partida nova
-des dels resultats.
+Accions de l'amfitrió: editar la configuració al lobby abans d'iniciar, iniciar partida/ronda,
+tancar ronda manualment i crear una partida nova des dels resultats.
 
 ## 2. Pantalles Vue/Vuetify
 
@@ -58,18 +59,22 @@ Components actuals a `frontend/src/views/` i `frontend/src/components/Leaderboar
 | Pantalla | Contingut | Components Vuetify previstos | Estat |
 |---|---|---|---|
 | `HomeView` | Nom, codi de sala, crear/unir-se, tria de categoria i nombre de rondes | `v-text-field`, `v-btn`, `v-select`, `v-dialog` | Funciona; migrar els blocs de crear/unir a `v-dialog` |
-| `LobbyView` | Codi de sala gran, llista de participants amb estat *listo*, botó d'inici | `v-card`, `v-list`/`v-chip`, `v-btn`, `v-progress-circular` | Funciona; el CSS és propi |
+| `LobbyView` | Codi de sala, resum de configuració (categoria, rondes, mode, aforament i temps), llista de participants amb *listo*, botó «Editar partida» per a l'host i botó d'inici | `v-card`, `v-list`/`v-chip`, `v-btn`, `v-progress-circular`, `v-snackbar` | Funciona; el CSS és propi |
+| `EditGameDialog` | Diàleg de l'host per canviar nom, categoria, rondes, mode, aforament, temps i preguntes concretes | `v-dialog`, `v-form`, `v-select`, `v-text-field`, `v-btn` | Afegit el 25/11; crida `PUT /api/rooms/:codi` |
 | `QuestionView` | Enunciat, barra de temps per respondre, unitat, camp numèric, botó d'enviar, progrés de votació | `v-text-field` (type number), `v-btn`, `v-progress-linear` | Funciona; falta bloqueig visual post-enviament i animació d'entrada |
-| `ResultsView` | Resposta correcta, barra de temps fins a la propera pregunta, taula d'estimacions amb diferència, gràfic, punts, rànquing | `v-table`, `v-card`, barres amb `v-progress-linear`, `v-btn` | Funciona; **falta la diferència i el gràfic** |
+| `ResultsView` | Resposta correcta, barra de temps fins a la propera pregunta, taula d'estimacions amb diferència, gràfic, punts, rànquing | `v-table`, `v-card`, barres amb `v-progress-linear`, `v-btn` | Funciona: mostra `distancia`, gràfic i podio |
 | `TimerBar` | Barra fina reutilitzable amb segons restants; rep el deadline del servidor | CSS propi amb variables de paleta i `role="progressbar"` | Implementada a `frontend/src/components/TimerBar.vue` |
 | `Leaderboard` | Rànquing reutilitzable (posició, nom, punts) | `v-list`, `v-avatar` | Funciona |
 
 Millores obligatòries de la interfície:
 
-1. Mostrar `distancia` per participant als resultats i una barra comparativa respecte de la
-   resposta correcta (el servidor ha d'enviar el camp, vegeu `00-auditoria-i-pla.md` §3.4).
-2. Substituir `alert()` per `v-snackbar` o missatges en línia.
-3. Transicions entre vistes (`<Transition>` al `App.vue` o `router-view` amb `v-fade-transition`).
+1. ✅ Mostrar `distancia` per participant als resultats i una barra comparativa respecte de la
+   resposta correcta (el servidor envia el camp, vegeu `00-auditoria-i-pla.md` §3.1, punt 4).
+2. Acabar de substituir `alert()`: el lobby, l'administració i l'editor de partida ja fan servir
+   `v-snackbar` o missatges en línia, però `HomeView` i `QuestionView` encara mostren `alert()`.
+3. Transicions entre **rutes** (`<Transition>` a `App.vue` o `router-view` amb
+   `v-fade-transition`): des del 25/11 ja n'hi ha de diàlegs, formularis i llistes, però no de
+   navegació entre vistes.
 4. Bloquejar el camp de resposta després d'enviar i mostrar confirmació.
 
 ## 3. Estructura de l'store de Pinia
@@ -86,7 +91,7 @@ error                     // darrer error del servidor
 // partida i sala
 partida                    // { codi_partida, estat, role, ... }
 jugadores, persones        // llista del lobby
-configuracio               // tema i nombre de rondes
+configuracio               // nom, categoria, rondes, aforament i temps de vot/resultats
 
 // ronda
 preguntaActual             // { enunciat, minimo, maximo, unitat }
@@ -100,14 +105,14 @@ resultadosRonda            // { resposta_correcta, results[], classificacio[] }
 partidaFinalizada, clasificacion, clasificacionFinal
 ```
 
-Accions: `crearSala`, `carregarPreguntes`, `unirseSala`, `cambiarListo`, `iniciarPartida`,
-`enviarRespuesta`, `guardarRespuesta`, `notificarNuevaPartida`, `salirSala`,
+Accions: `crearSala`, `carregarPreguntes`, `unirseSala`, `actualizarPartida`, `cambiarListo`,
+`iniciarPartida`, `enviarRespuesta`, `guardarRespuesta`, `notificarNuevaPartida`, `salirSala`,
 `restaurarSession`, `reset`.
 
 Regles:
 
-- Les accions que necessiten el servidor (`crearSala`, `unirseSala`) fan HTTP; la resta viatgen
-  pel WebSocket.
+- Les accions que necessiten el servidor (`crearSala`, `unirseSala`, `actualizarPartida`) fan HTTP;
+  la resta viatgen pel WebSocket. `actualizarPartida` envia la capçalera privada `x-rejoin-token`.
 - La sessió es desa a `sessionStorage` (`codi_partida`, `nom`, `id_participant`, `rejoin_token`).
   `router.beforeEach` crida `restaurarSession()`: un F5 enmig de partida reconstrueix la sessió i
   porta el jugador a la vista que li correspon (lobby, pregunta o resultats).
@@ -202,6 +207,11 @@ Comunicació implementada:
   `RoundResults`, `GameFinished`, `NewGame`, `ServerError`, `ConnectionChanged`, `Disconnected`).
 - `GameManager` centralitza `GameState`, la navegació de `ScreenManager` i fins a 3 reintents controlats de reconnexió amb `id_participant` **i** el token privat rebut a `joined` (el mateix contracte que el frontend Vue).
 - El slider és `SliderInt`: si una pregunta `BIGINT` supera l'abast de `int`, el client Unity retalla el rang a la UI (els DTO ja fan servir `long`).
+- El 25/11 el servidor va afegir camps de configuració a `joined`/`ROOM_STATE` i la ruta
+  `PUT /api/rooms/:codi`; el client Unity no els consumeix ni ofereix l'editor, així que la paritat
+  de clients queda pendent.
 
-Animacions previstes: transició d'opacitat i desplaçament entre pantalles, comptador animat de
-punts i barres que creixen en mostrar els resultats.
+Animacions del client web: des del 25/11 hi ha transicions de diàleg, formulari i llista, efectes
+*hover*, animacions d'entrada i estats de càrrega; el podio i les barres de resultats ja estan
+animats. A Unity continuen sent animacions previstes: transició entre pantalles, comptador de punts
+i barres que creixen en mostrar els resultats.

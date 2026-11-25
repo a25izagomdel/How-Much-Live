@@ -267,22 +267,27 @@ MANAGER_VIA_NGINX=http://localhost:5173/manager \
 npm --prefix game-service test
 ```
 
-Sense `MANAGER_TEST_URL`/`MANAGER_TEST_PASSWORD` el comportament és l'habitual (el gestor obert del
-CI), així que el workflow no necessita cap canvi.
+`MANAGER_TEST_PASSWORD` ha de ser el mateix valor que el `MANAGER_PASSWORD` del gestor; no és una
+clau arbitrària. Sense `MANAGER_TEST_URL`/`MANAGER_TEST_PASSWORD` el comportament és l'habitual (el
+gestor obert del CI), així que el workflow no necessita cap canvi. No desis aquest valor a scripts
+versionats ni a logs.
 
 Comprovacions manuals:
 
 1. Crear una sala des del navegador i veure el codi.
-2. Entrar-hi des d'una segona finestra o des del client Unity (`Unity/My project/`, amb
+2. Al lobby, comprovar que el resum mostra categoria, rondes, mode, aforament i temps, i que només
+   l'host veu actiu «Editar partida». Canviar els valors, verificar que tots els clients reben el
+   `ROOM_STATE` nou i que les rondes es regeneren abans d'iniciar.
+3. Entrar-hi des d'una segona finestra o des del client Unity (`Unity/My project/`, amb
    `NetworkConfig.asset` en `Local` i validat prèviament a Unity Hub).
-3. Jugar una ronda completa i comprovar que la classificació coincideix a les dues pantalles.
-4. Recarregar (F5) una finestra enmig de la ronda: ha de tornar a la mateixa partida, amb la
+4. Jugar una ronda completa i comprovar que la classificació coincideix a les dues pantalles.
+5. Recarregar (F5) una finestra enmig de la ronda: ha de tornar a la mateixa partida, amb la
    pregunta i, si ja havia respost, el botó desactivat. Tancar la pestanya i tornar a obrir-la ha
    de portar a l'inici sense sessió.
-5. Fer F5 a la finestra de l'host amb un altre jugador connectat: l'host ha de recuperar el rol
+6. Fer F5 a la finestra de l'host amb un altre jugador connectat: l'host ha de recuperar el rol
    immediatament. Si no torna en 60 s, el rol passa al primer jugador connectat i apareix un
    `ROOM_STATE` nou amb el `role` actualitzat.
-6. Sortir del lobby i confirmar que el `DELETE` del participant funciona. A la pantalla final no
+7. Sortir del lobby i confirmar que el `DELETE` del participant funciona. A la pantalla final no
    s'esborra: `ResultsView` només neteja l'estat local.
 
 ## 7. Stack de demostració en paral·lel (opcional)
@@ -342,9 +347,11 @@ ssh -L 8082:127.0.0.1:8082 usuari@host
 # http://localhost:8082
 ```
 
-Suite d'integració contra el stack de demo:
+Suite d'integració contra el stack de demo (el gestor de la demo no té password, però no escolta al
+port 4000 de l'host; cal dir-li a la suite que el busqui a través del proxy `:8082`):
 
 ```bash
+MANAGER_TEST_URL=http://localhost:8082/manager \
 API_BASE_TEST=http://localhost:8082 \
 WS_URL_TEST=ws://localhost:8082/ws \
 MANAGER_VIA_NGINX=http://localhost:8082/manager \
