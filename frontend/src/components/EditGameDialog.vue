@@ -22,9 +22,9 @@ const CATEGORIA_GENERAL = 8
 const rondesBase = [1, 3, 5, 10, 15, 20]
 
 const modes = [
-  { title: 'Clàssic (60 s por pregunta)', value: 'clasic' },
-  { title: 'Impostor (un jugador no ve la pregunta)', value: 'impostor' },
-  { title: 'Contrarellotge (8 s por pregunta)', value: 'contrarellotge' },
+  { title: 'Clàssic (60 s per pregunta)', value: 'clasic' },
+  { title: 'Impostor (un jugador no veu la pregunta)', value: 'impostor' },
+  { title: 'Contrarellotge (8 s per pregunta)', value: 'contrarellotge' },
 ]
 
 const formRef = ref(null)
@@ -54,7 +54,7 @@ const categoryOptions = computed(() =>
   categoriesList.value.map((c) => ({
     title:
       c.num_preguntas != null
-        ? `${c.nom_categoria} (${c.num_preguntas} preguntas)`
+        ? `${c.nom_categoria} (${c.num_preguntas} ${Number(c.num_preguntas) === 1 ? 'pregunta' : 'preguntes'})`
         : c.nom_categoria,
     value: Number(c.id_categoria),
   }))
@@ -98,17 +98,17 @@ const defaultVoteSeconds = computed(() =>
 const minParticipants = computed(() => Math.max(1, game.jugadores.length || 1))
 
 const nameRules = [
-  (v) => !v || String(v).trim().length <= 60 || 'Máximo 60 caracteres',
+  (v) => !v || String(v).trim().length <= 60 || 'Màxim 60 caràcters',
 ]
 
 const participantsRules = [
   (v) => {
     const n = Number(v)
-    if (!Number.isInteger(n)) return 'Debe ser un número entero'
+    if (!Number.isInteger(n)) return 'Ha de ser un número enter'
     if (n < minParticipants.value) {
-      return `Mínimo ${minParticipants.value} (jugadores actuales en la sala)`
+      return `Mínim ${minParticipants.value} (jugadors actuals a la sala)`
     }
-    if (n > 50) return 'Máximo 50 participantes'
+    if (n > 50) return 'Màxim 50 participants'
     return true
   },
 ]
@@ -119,7 +119,7 @@ const voteTimeRules = [
     if (!s) return true
     const n = Number(s)
     if (!Number.isInteger(n) || n < 5 || n > 300) {
-      return 'Entre 5 y 300 segundos (o vacío para usar el valor por defecto)'
+      return 'Entre 5 i 300 segons (o buit per fer servir el valor per defecte)'
     }
     return true
   },
@@ -131,7 +131,7 @@ const resultsTimeRules = [
     if (!s) return true
     const n = Number(s)
     if (!Number.isInteger(n) || n < 3 || n > 60) {
-      return 'Entre 3 y 60 segundos (o vacío para usar 8 s)'
+      return 'Entre 3 i 60 segons (o buit per fer servir 8 s)'
     }
     return true
   },
@@ -141,7 +141,7 @@ const questionsSelectionRules = [
   (v) => {
     if (!Array.isArray(v) || v.length === 0) return true
     if (v.length > Number(formData.value.num_rondas)) {
-      return `Puedes seleccionar como máximo ${formData.value.num_rondas} preguntas`
+      return `Pots seleccionar com a màxim ${formData.value.num_rondas} preguntes`
     }
     return true
   },
@@ -255,12 +255,12 @@ const submitChanges = async () => {
 
     emit('notify', {
       type: 'success',
-      text: 'Partida actualizada correctamente.',
+      text: 'Partida actualitzada correctament.',
     })
     emit('updated')
     emit('update:modelValue', false)
   } catch (err) {
-    const message = err.message || 'No se pudo actualizar la partida.'
+    const message = err.message || "No s'ha pogut actualitzar la partida."
     formError.value = message
     emit('notify', {
       type: 'error',
@@ -282,9 +282,9 @@ const submitChanges = async () => {
   >
     <v-card class="app-dialog-card">
       <v-card-title class="app-dialog-header px-5 py-4">
-        <h2 class="app-dialog-title">Editar partida</h2>
+        <h2 class="app-dialog-title">Edita la partida</h2>
         <p class="app-dialog-subtitle mb-0">
-          Sala {{ game.partida.codi_partida || 'XXXX' }} · Ajusta todos los parámetros antes de empezar
+          Sala {{ game.partida.codi_partida || 'XXXX' }} · Ajusta tots els paràmetres abans de començar
         </p>
       </v-card-title>
 
@@ -309,14 +309,14 @@ const submitChanges = async () => {
         </v-alert>
 
         <v-form ref="formRef" class="edit-form" @submit.prevent="submitChanges">
-          <!-- Sección 1: Identidad y modo -->
+          <!-- Secció 1: Identitat i mode -->
           <div class="edit-section">
-            <h3 class="edit-section__title">Configuración general</h3>
+            <h3 class="edit-section__title">Configuració general</h3>
             <div class="edit-grid-2">
               <v-text-field
                 v-model="formData.nom_partida"
-                label="Nombre de la partida (opcional)"
-                placeholder="Ej: Noche de trivial"
+                label="Nom de la partida (opcional)"
+                placeholder="Ex.: Nit de trivial"
                 variant="outlined"
                 density="comfortable"
                 :rules="nameRules"
@@ -327,21 +327,21 @@ const submitChanges = async () => {
               <v-select
                 v-model="formData.mode"
                 :items="modes"
-                label="Modo de juego *"
+                label="Mode de joc *"
                 variant="outlined"
                 density="comfortable"
               />
             </div>
           </div>
 
-          <!-- Sección 2: Categoría y preguntas -->
+          <!-- Secció 2: Categoria i preguntes -->
           <div class="edit-section">
-            <h3 class="edit-section__title">Categoría y preguntas</h3>
+            <h3 class="edit-section__title">Categoria i preguntes</h3>
             <div class="edit-grid-2">
               <v-select
                 v-model="formData.id_categoria"
                 :items="categoryOptions"
-                label="Categoría *"
+                label="Categoria *"
                 variant="outlined"
                 density="comfortable"
                 :loading="loadingData"
@@ -350,12 +350,12 @@ const submitChanges = async () => {
               <v-select
                 v-model="formData.num_rondas"
                 :items="rondesOptions"
-                label="Número de preguntas / rondas *"
+                label="Nombre de preguntes / rondes *"
                 variant="outlined"
                 density="comfortable"
                 :hint="
                   maxPreguntesCategoria != null
-                    ? `Disponibles en esta categoría: ${maxPreguntesCategoria}`
+                    ? `Disponibles en aquesta categoria: ${maxPreguntesCategoria}`
                     : ''
                 "
                 persistent-hint
@@ -365,8 +365,8 @@ const submitChanges = async () => {
             <v-autocomplete
               v-model="formData.preguntes_ids"
               :items="availableQuestions"
-              label="Preguntas específicas (opcional)"
-              placeholder="Déjalo vacío para selección aleatoria automática"
+              label="Preguntes específiques (opcional)"
+              placeholder="Deixa-ho buit per a una selecció aleatòria automàtica"
               variant="outlined"
               density="comfortable"
               multiple
@@ -374,33 +374,33 @@ const submitChanges = async () => {
               closable-chips
               clearable
               :rules="questionsSelectionRules"
-              :hint="`Seleccionadas: ${formData.preguntes_ids.length} / ${formData.num_rondas}. Si eliges menos, el resto se completa al azar.`"
+              :hint="`Seleccionades: ${formData.preguntes_ids.length} / ${formData.num_rondas}. Si en tries menys, la resta es completa a l'atzar.`"
               persistent-hint
               class="mt-3"
             />
           </div>
 
-          <!-- Sección 3: Participantes y tiempos -->
+          <!-- Secció 3: Participants i temps -->
           <div class="edit-section">
-            <h3 class="edit-section__title">Participantes y tiempos</h3>
+            <h3 class="edit-section__title">Participants i temps</h3>
             <div class="edit-grid-3">
               <v-text-field
                 v-model.number="formData.num_participants"
-                label="Máx. participantes *"
+                label="Màx. participants *"
                 type="number"
                 :min="minParticipants"
                 max="50"
                 variant="outlined"
                 density="comfortable"
                 :rules="participantsRules"
-                :hint="`Conectados ahora: ${game.jugadores.length}`"
+                :hint="`Connectats ara: ${game.jugadores.length}`"
                 persistent-hint
               />
 
               <v-text-field
                 v-model="formData.temps_vot_segons"
-                label="Tiempo por pregunta (s)"
-                :placeholder="`Por defecto: ${defaultVoteSeconds} s`"
+                label="Temps per pregunta (s)"
+                :placeholder="`Per defecte: ${defaultVoteSeconds} s`"
                 type="number"
                 min="5"
                 max="300"
@@ -414,8 +414,8 @@ const submitChanges = async () => {
 
               <v-text-field
                 v-model="formData.temps_resultats_segons"
-                label="Tiempo resultados (s)"
-                placeholder="Por defecto: 8 s"
+                label="Temps de resultats (s)"
+                placeholder="Per defecte: 8 s"
                 type="number"
                 min="3"
                 max="60"
@@ -438,7 +438,7 @@ const submitChanges = async () => {
           :disabled="saving"
           @click="closeDialog"
         >
-          Cancelar
+          Cancel·la
         </v-btn>
         <v-btn
           variant="flat"
@@ -447,7 +447,7 @@ const submitChanges = async () => {
           :disabled="loadingData"
           @click="submitChanges"
         >
-          Cambiar
+          Desa
         </v-btn>
       </v-card-actions>
     </v-card>

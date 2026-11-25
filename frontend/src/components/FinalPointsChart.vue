@@ -17,7 +17,7 @@ const data = computed(() => {
   const colorsHover = ['#f5c756', '#aeb8c4', '#cf8f56']
   return {
     labels: lista.map(j =>
-      j.playerId === game.partida.playerId ? `${j.nom} (TÚ)` : j.nom
+      j.playerId === game.partida.playerId ? `${j.nom} (TU)` : j.nom
     ),
     datasets: [{
       label: 'Punts',

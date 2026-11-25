@@ -3,6 +3,7 @@ import { computed, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { useGameStore } from '../stores/game'
 import TimerBar from '../components/TimerBar.vue'
+import { formatNumeroCa } from '../utils/format'
 
 const router = useRouter()
 const game = useGameStore()
@@ -70,14 +71,14 @@ const respondre = () => {
   if (respuestaEnviada.value) return
 
   if (respuesta.value === null || respuesta.value === '') {
-    alert('Escriu una respuesta')
+    alert('Escriu una resposta')
     return
   }
 
   const enviada = game.enviarRespuesta(respuesta.value)
 
   if (!enviada) {
-    alert('No s"ha pogut enviar la respuesta')
+    alert('No s\'ha pogut enviar la resposta')
     return
   }
 
@@ -123,7 +124,7 @@ const tancarRonda = () => {
           <div class="question-layout">
             <!-- Panel lateral izquierdo de participantes -->
             <aside class="participants-panel">
-              <h2 class="participants-panel__title">Participantes</h2>
+              <h2 class="participants-panel__title">Participants</h2>
 
               <div v-if="game.jugadores.length" class="participants-table">
                 <div
@@ -156,11 +157,11 @@ const tancarRonda = () => {
                   {{ game.preguntaActual?.enunciat }}
                 </h2>
                 <h2 v-else class="text-pregunta question-card__text text-pregunta--impostor">
-                  ERES EL IMPOSTOR
+                  ETS L'IMPOSTOR
                 </h2>
 
                 <div v-if="game.esImpostor" class="panell-impostor" role="status">
-                  No veus la pregunta ni les unitats. Adivínala o segueix la teva intuïció.
+                  No veus la pregunta ni les unitats. Endevina-la o segueix la teva intuïció.
                 </div>
 
                 <!-- 2. AL MIG: Imatge relacionada (s'oculta si no hi ha fotografia) -->
@@ -198,13 +199,13 @@ const tancarRonda = () => {
               <div class="zona-resposta">
                 <!-- Respuesta actual arriba -->
                 <strong class="valor-respuesta">
-                  {{ respuesta }} {{ unitatVisible }}
+                  {{ formatNumeroCa(respuesta) }} {{ unitatVisible }}
                 </strong>
 
                 <!-- Mínimo, barra y máximo -->
                 <div class="contenidor-slider">
                   <span class="valor-minim">
-                    {{ game.preguntaActual?.minimo }} {{ unitatVisible }}
+                    {{ formatNumeroCa(game.preguntaActual?.minimo) }} {{ unitatVisible }}
                   </span>
 
                   <input
@@ -213,12 +214,13 @@ const tancarRonda = () => {
                     :min="game.preguntaActual?.minimo ?? 0"
                     :max="game.preguntaActual?.maximo ?? 100"
                     step="1"
+                    aria-label="Valor estimat de la resposta"
                     class="slider-resposta"
                     :disabled="respuestaEnviada"
                   />
 
                   <span class="valor-maxim">
-                    {{ game.preguntaActual?.maximo }} {{ unitatVisible }}
+                    {{ formatNumeroCa(game.preguntaActual?.maximo) }} {{ unitatVisible }}
                   </span>
                 </div>
 
@@ -228,7 +230,7 @@ const tancarRonda = () => {
                   :disabled="respuestaEnviada"
                   @click="respondre"
                 >
-                  {{ respuestaEnviada ? 'Respuesta enviada' : 'Respondre' }}
+                  {{ respuestaEnviada ? 'Resposta enviada' : 'Respon' }}
                 </button>
 
                 <button
@@ -237,7 +239,7 @@ const tancarRonda = () => {
                   :disabled="!potTancarRonda"
                   @click="tancarRonda"
                 >
-                  Tancar ronda
+                  Tanca la ronda
                 </button>
               </div>
             </div>

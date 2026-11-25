@@ -5,6 +5,7 @@ import { useGameStore } from '../stores/game'
 import Leaderboard from '../components/Leaderboard.vue'
 import TimerBar from '../components/TimerBar.vue'
 import FinalPointsChart from '../components/FinalPointsChart.vue'
+import { formatNumeroCa } from '../utils/format'
 
 const router = useRouter()
 const game = useGameStore()
@@ -203,7 +204,7 @@ watch(
           <div v-else-if="game.resultadosRonda" class="resposta-correcta card">
             <h2 v-if="game.esImpostor">Ronda acabada</h2>
             <h2 v-else>
-              Resposta correcta: {{ game.resultadosRonda.resposta_correcta }}
+              Resposta correcta: {{ formatNumeroCa(game.resultadosRonda.resposta_correcta) }}
               {{ game.resultadosRonda.unitat }}
             </h2>
             <TimerBar
@@ -221,7 +222,7 @@ watch(
                 <div class="resultat-cap">
                   <strong>
                     {{ r.nom }}
-                    <span v-if="r.playerId === game.partida.playerId" class="resultat-yo">TÚ</span>
+                    <span v-if="r.playerId === game.partida.playerId" class="resultat-yo">TU</span>
                   </strong>
                   <span class="resultat-punts">+{{ r.punts }}p · {{ r.total }}p total</span>
                 </div>
@@ -234,8 +235,8 @@ watch(
                   </div>
                 </div>
                 <div class="resultat-dades">
-                  <span>{{ r.valor_estimat ?? '-' }} {{ game.resultadosRonda.unitat }}</span>
-                  <span v-if="r.distancia != null">a {{ r.distancia }} {{ game.resultadosRonda.unitat }} de la resposta</span>
+                  <span>{{ r.valor_estimat != null ? formatNumeroCa(r.valor_estimat) : '-' }} {{ game.resultadosRonda.unitat }}</span>
+                  <span v-if="r.distancia != null">a {{ formatNumeroCa(r.distancia) }} {{ game.resultadosRonda.unitat }} de la resposta</span>
                   <span v-else-if="r.valor_estimat == null">Sense resposta</span>
                 </div>
               </div>
@@ -276,9 +277,9 @@ watch(
               class="boto-enrere"
               @click="tornarASala"
             >
-              Tornar a sala
+              Torna a la sala
             </v-btn>
-            <v-btn color="#2c3e50" @click="salir" class="boto-enrere">Salir</v-btn>
+            <v-btn color="#2c3e50" @click="salir" class="boto-enrere">Surt</v-btn>
           </div>
         </div>
       </div>
