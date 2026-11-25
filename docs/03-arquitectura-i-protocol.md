@@ -372,11 +372,15 @@ Pendent de validació: execució real des d'Unity en Play i en producció.
   dins del contenidor `frontend`, serveix l'SPA i proxya `/api`, `/ws` i `/manager`. El gestor no
   enruta tràfic de joc; només registra i supervisa.
 
-## 6. IDEA PARTY: frontera de servei i protocol proposat (no implementat)
+## 6. IDEA PARTY: frontera de servei i protocol propi (Fases 1–5 codificades; QA Fase 5 pendent)
 
-IDEA PARTY és una **proposta de segon servei de negoci**, no una extensió d'aquest protocol. El codi
-actual no conté cap ruta, esdeveniment, mode ni taula `idea`; aquesta secció descriu el límit que
-s'ha de respectar si se n'aprova la implementació.
+IDEA PARTY és un **segon servei de negoci**, no una extensió d'aquest protocol. El codi d'aquest
+document (`game-service`, `/api`, `/ws`, `utils/modes.js`) no s'ha modificat; aquesta secció descriu
+el límit respectat per `idea-party-service/` i pel client Vue propi. Fase 4 afegeix dau generat al
+servidor, moviment amb *clamp*, efectes des d'un registre JSON i victòria; Fase 5 afegeix store,
+socket, sessió i rutes `/idea-party/*` al frontend sense reutilitzar `stores/game.js`. El client està
+compilat, però la QA va trobar B1/B2 i A1: correccions pendents i proxy/Fase 6 sense fer, a més de
+cap partida completa verificada (Fases 6–7).
 
 ```text
 Vue/Electron ── /idea-party/api, /idea-party/ws ──▶ idea-party-service :3100
@@ -394,16 +398,24 @@ game-service ── /api, /ws ──▶ MariaDB (taules actuals)
   `contrarellotge`. No s'afegeix un valor `idea` ni nous camps als missatges existents. Els noms
   `joined`, `ROOM_STATE`, `ROUND_STARTED`, `ROUND_RESULTS` i `NEW_GAME` d'aquest document continuen
   sent exclusius del joc tradicional.
-- **Protocol propi proposat:** REST sota `/idea-party/api` (`/health`, `/health/db`, `/rooms`,
-  `/catalog/...`) i WS a `/idea-party/ws`, amb la mateixa convenció de client pla i servidor
-  `{ type, payload }`. Els esdeveniments propis (`GAME_STARTED`, `QUESTION_STARTED`,
-  `QUESTION_RESULTS`, `DICE_ROLLED`, `PLAYER_MOVED`, `EFFECT_APPLIED`, `TURN_STARTED`,
-  `GAME_RESET`, …) viuen en el servei nou. El client no pot enviar dau, posició ni resultats.
+- **Protocol propi implementat fins a Fase 4:** REST sota `/idea-party/api` (`/health`, `/health/db`
+  amb les set taules, `/rooms`, `/catalog/categories`, `/catalog/preguntes`) i WS a `/idea-party/ws`,
+  amb client pla i servidor `{ type, payload }`. Fase 2: `JOIN_ROOM`, `ready`, `START_GAME` i
+  `joined`/`ROOM_STATE`/`GAME_STARTED`/`ERROR`. Fase 3: `SUBMIT_ANSWER`, `END_TURN`,
+  `QUESTION_STARTED`, `ANSWER_RECEIVED`, `QUESTION_RESULTS`; la solució només es difon en tancar la
+  pregunta. Fase 4: `ROLL_DICE` i `DICE_ROLLED`, `PLAYER_MOVED`, `EFFECT_APPLIED`, `TURN_STARTED`,
+  `GAME_FINISH`; la fase de daus s'obre en tancar la pregunta i el següent torn s'obre només en
+  acabar-la, dins de la mateixa transacció de `tancarIObrir()`. Un `ROLL_DICE` en vol queda invalidat
+  si el timeout o un nou torn canvia la generació de la fase: es fa rollback i no es difon res.
+  `GAME_RESET`, `NEW_GAME` i `SET_MODE` segueixen proposats/rebutjats. El client no pot enviar dau,
+  posició ni resultats. Els valors `BIGINT` viatgen com a cadenes decimals.
 - **Proxy i gestor:** caldrien `location /idea-party/api/` i `/idea-party/ws/` a Nginx i Vite, una
   entrada `idea-party` a l'allowlist del gestor i el seu `POST /services/register` amb
   `x-manager-password`. Caddy no canvia. No s'han afegit aquestes línies al codi.
 - **Token i logs:** token privat propi, generat al servidor i reenviat en reconnexió; mai en logs
   ni en `GET`. Els missatges WS complets no s'han de registrar.
 
-Taules REST/WS proposes i decisions de congelació a [`IDEA_PARTY.md`](IDEA_PARTY.md) §6. Cap
-element d'aquesta secció està implementat ni verificat.
+Taules REST/WS i decisions de congelació a [`IDEA_PARTY.md`](IDEA_PARTY.md) §6. El prefix
+`/idea-party/*` **no està exposat** a Nginx ni a Vite; `/api`, `/ws` i `/manager` continuen
+reservats al joc existent. La descripció de les proves i els recounts de tests són a
+[`IDEA_PARTY_PROGRESS.md`](IDEA_PARTY_PROGRESS.md).

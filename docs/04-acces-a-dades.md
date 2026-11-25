@@ -244,35 +244,53 @@ uneix `PARTIDA`, `RONDA`, `PREGUNTA`, `RESPUESTA` i `PARTICIPANTS`.
 `GET /api/partidas/:id/classificacio` → `{ codi_partida, classificacio: [{ id_participant,
 participant, punts_totals }] }`, ordenada per punts i nom amb `SUM`/`GROUP BY`.
 
-## 8. IDEA PARTY: esquema proposat `IDEA_*` (cap taula creada)
+## 8. IDEA PARTY: esquema `IDEA_*` (Fases 2 i 3 aplicades al MySQL local; Fase 4 sense DDL nou)
 
 La decisió aprovada per a IDEA PARTY és **MariaDB compartida amb taules noves amb prefix `IDEA_`**.
-A 25/11 no existeixen: `init.sql` continua tenint només les sis taules descrites a §§1–2 i
-`db-compat.sh` continua aplicant només les cinc migracions vigents.
+A 25/11 `database/init.sql` conté **set** taules noves i existeixen dues migracions manuals
+idempotents: `2026-11-25_idea_party_fase2.sql` i `2026-11-25_idea_party_fase3.sql`. Ambdues s'han
+aplicat al contenidor local `xampp_container2` amb còpia de seguretat lògica prèvia; la comprovació
+posterior amb `information_schema` confirma les set taules, FK només interns i columnes `BIGINT`.
+**No s'han aplicat a cap volum desplegat** i `db-compat.sh` continua aplicant només les cinc
+migracions vigents (D-14).
 
-| Entitat | Finalitat | Restriccions proposades |
+| Entitat | Estat | Finalitat i restriccions reals |
 |---|---|---|
-| `IDEA_PARTIDA` | sala, estat, categoria, longitud i torns | `codi_partida UNIQUE`; `longitud_taulell > 1` |
-| `IDEA_JUGADOR` | nom, símbol, posició, rol i token | `UNIQUE (codi_partida, nom)`; `rejoin_token UNIQUE NOT NULL` |
-| `IDEA_TABLERO` / `IDEA_CASILLA` | taulell i tipus de casella | `UNIQUE (id_partida)`, `UNIQUE (id_tablero, numero)` |
-| `IDEA_TURNO` | pregunta, estat, modalitat i termini | `UNIQUE (id_partida, numero)` |
-| `IDEA_PREGUNTA` | còpia pública de la pregunta del torn | `UNIQUE (id_turno)`; **sense FK** a `PREGUNTA` |
-| `IDEA_RESPUESTA` | estimació i distància calculada | `UNIQUE (id_turno, id_jugador)` |
-| `IDEA_EFECTO` | registre central d'efectes | `codi_efecte UNIQUE`; probabilitat dins `[0,1]` |
+| `IDEA_PARTIDA` | Fase 2 | sala, estat, categoria lògica, longitud i torns; `codi_partida VARCHAR(4) UNIQUE`; sense CHECK |
+| `IDEA_JUGADOR` | Fase 2 | nom, símbol, posició, rol i token; `UNIQUE (codi_partida, nom)`, `UNIQUE (codi_partida, simbol)`, `rejoin_token VARCHAR(64) UNIQUE NOT NULL`; `simbol` amb `utf8mb4_bin` |
+| `IDEA_TABLERO` / `IDEA_CASILLA` | Fase 2 | taulell i tipus de casella; `UNIQUE (id_partida)`, `UNIQUE (id_tablero, numero)`; FK només entre taules `IDEA_*` |
+| `IDEA_TURNO` | Fase 3 | pregunta, estat, modalitat i termini; `UNIQUE (id_partida, numero)`; FK a `IDEA_PARTIDA` |
+| `IDEA_PREGUNTA` | Fase 3 | còpia pública de la pregunta del torn; `UNIQUE (id_turno)`; **sense FK** a `PREGUNTA` |
+| `IDEA_RESPUESTA` | Fase 3 | estimació i distància calculada; `UNIQUE (id_turno, id_jugador)`; `valor_estimat`/`distancia` `BIGINT` |
+| Registre d'efectes | Fase 4, JSON | `src/data/efectes.json` validat amb zod a `src/utils/efectes.js`; 8 codis únics, `tipus`, `parametres`, `probabilitat`, `sentit`; **cap taula SQL ni migració nova** |
 
 Regles addicionals:
 
-- **Catàleg només de lectura:** l'adaptador propi llegeix `PREGUNTA`/`CATEGORIA` amb un usuari
-  dedicat amb `SELECT`; no fa servir `node_user` ni cap client de `game-service`. No exposa
-  `resposta_correcta` en DTO públics i tracta `BIGINT` com a cadena decimal amb `BigInt`.
-- **Precisió:** `resposta_correcta`, `minimo`, `maximo`, `valor_estimat` i `distancia` són `BIGINT`;
-  pool amb `supportBigNumbers`/`bigNumberStrings`. JS només és exacte fins a `2^53`.
-- **Bloqueig:** ordre fix proposat `IDEA_PARTIDA → IDEA_TURNO → IDEA_RESPUESTA`, sense transaccions
-  distribuïdes amb `game-service`.
-- **Migracions:** cal una migració nova idempotent i reflectir l'esquema a `init.sql`. **No s'ha
-  d'afegir a `db-compat.sh` sense aprovació explícita**; si només s'afegeix a `init.sql`, el CI
-  efímer passaria però el volum desplegat no tindria les taules. El terme d'aquesta decisió és D-14.
-- **CHECK:** es proposen restriccions noves, però s'han de validar contra la versió real de MariaDB
-  i replicar-les als DTO; no es modifiquen les taules existents.
+- **D-13 definitiva:** usuari SQL dedicat (`idea_catalog`) amb `SELECT` **per columna** sobre
+  `PREGUNTA`/`CATEGORIA`; la contrasenya és externa al repo i es passa amb `CATALOG_DB_*`. S'ha
+  comprovat que pot llegir les columnes permeses i que falla en llegir `imagen_url` o fer `UPDATE`.
+  `resposta_correcta` no apareix en DTO públics ni en esdeveniments abans del tancament.
+- **Precisió:** `resposta_correcta`, `minimo`, `maximo`, `valor_estimat` i `distancia` són `BIGINT`
+  al volum local. El pool té `supportBigNumbers`/`bigNumberStrings` i `src/utils/bigint.js` compara
+  amb `BigInt` i cadenes decimals, sense `Number()`; JS només és exacte fins a `2^53`.
+- **Fase 4:** el dau (6 cares), el moviment amb *clamp* i la resolució d'efectes passen pel servei
+  abans del `commit` i de mutar el `Map`. Les posicions s'escriuen a `IDEA_JUGADOR.posicio` i la
+  modalitat d'una pregunta a `IDEA_TURNO.modalitat` (abans sempre `NULL`). Les tirades pendents, el
+  dau en curs, els efectes aplicats i el guanyador segueixen sent volàtils al `Map`: no hi ha
+  `IDEA_EFECTO`, `IDEA_EFECTO_APLICADO` ni `IDEA_TIRADA`, i `db-compat.sh` no s'ha tocat.
+- **Bloqueig:** ordre fix `IDEA_PARTIDA → IDEA_TABLERO → IDEA_CASILLA → IDEA_JUGADOR → IDEA_TURNO →
+  IDEA_RESPUESTA`, amb `commit` abans de mutar el `Map` i sense transaccions distribuïdes amb
+  `game-service`. La tirada es revalida just abans del `commit`; si el timeout ha canviat la generació
+  de la fase de daus, la transacció fa rollback. Tancar el torn i obrir el següent comparteixen
+  transacció, i un `ERROR` determinista únic informa si l'obertura falla sense rearmar timers.
+- **Migracions:** ambdues són idempotents i el seu DDL és idèntic al d'`init.sql`; s'han aplicat al
+  MySQL local i verificat amb `information_schema`. **No s'han d'afegir a `db-compat.sh` sense
+  aprovació explícita**; si només s'afegeixen a `init.sql`, el CI efímer passaria però el volum
+  desplegat no tindria les taules. D-14 resta tancada per a Fase 6.
+- **CHECK:** decidit no incloure'n cap a Fase 2; els rangs es validen als DTO i la barrera SQL es
+  deixarà per a una migració posterior un cop verificada la versió real de MariaDB/MySQL.
+- **Col·lació:** `simbol` usa `utf8mb4_bin` perquè `utf8mb4_unicode_ci` tracta `🚀` i `🪐` com a iguals.
 
-Detall i model complet a [`IDEA_PARTY.md`](IDEA_PARTY.md) §7. Res està implementat ni aplicat.
+Detall i model complet a [`IDEA_PARTY.md`](IDEA_PARTY.md) §7. Les Fases 2 i 3 són codi, migracions
+aplicades al MySQL local i documentació; la Fase 4 és codi i proves amb dobles, sense canvis
+d'esquema. La integració al stack i qualsevol volum desplegat queden fora d'aquesta fase.

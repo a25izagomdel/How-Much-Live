@@ -1,12 +1,26 @@
-# IDEA PARTY — ampliació independent (proposta de Fase 0)
+# IDEA PARTY — ampliació independent (proposta i estat d'execució)
 
-> **Estat:** aquest document és la font de veritat de la proposta, **no** d'una funcionalitat
-> implementada. El 25/11/2026 no hi ha cap línia de codi, contenidor, taula, ruta ni esdeveniment
-> d'IDEA PARTY al repositori. Tot el que aquí apareix com a *proposat* és una decisió de disseny
-> pendent d'implementar i verificar. L'estat d'execució, llista de tasques i proper pas viuen a
-> [`IDEA_PARTY_PROGRESS.md`](IDEA_PARTY_PROGRESS.md).
+> **Estat:** aquest document és la font de veritat de la proposta. El 25/11/2026 s'han executat la
+> **Fase 1** (esquelet CommonJS arrancable), la **Fase 2** (sales, token privat, símbols, posicions i
+> taulell), la **Fase 3** (pregunta comuna, distàncies `BIGINT`, classificació determinista,
+> tirades, tancament de pregunta i adaptador de catàleg `SELECT`) i la **Fase 4** (dau de 6 cares
+> generat al servidor, moviment amb *clamp*, efectes des d'un registre JSON, modalitat d'una
+> pregunta, *carry-over* de tirades i victòria). La revisió QA va detectar una carrera entre el
+> timeout de dau i un `ROLL_DICE` en vol i un doble pas de tancament/obertura; ambdós estan corregits
+> i coberts per tests de regresió. El 26/11 s'ha executat la **Fase 5**: client Vue propi amb store,
+> socket, sessions i rutes `/idea-party/*`, sense tocar el joc tradicional. La revisió QA posterior
+> va trobar dos bloqueants al client (fase de daus inalcançable i navegació atrapada a resultats)
+> i el bloqueig extern A1 (sense CORS ni proxy REST no connecta): **les correccions B1/B2 i les
+> mitjanes/baixes resten pendents per decisió de l'usuari, i A1 es trasllada a Fase 6**. Les dues
+> migracions manuals s'han aplicat al contenidor MySQL local; **no s'han aplicat a cap volum
+> desplegat**. La Fase 4 està verificada amb 119/119 tests propis, 12/12 de dades i 10/10 del gestor;
+> el build del frontend passa al contenidor `vue_frontend`, però **no hi ha verificació E2E**.
+> Les decisions D-01, D-02, D-03, D-04, D-05, D-06,
+> D-07, D-08, D-09, D-10, D-11, D-12, D-13, D-14 i D-15 han quedat tancades per escrit amb els
+> valors que s'indiquen a §10. La resta del que apareix com a *proposat* continua pendent. L'estat
+> d'execució, llista de tasques i proper pas viuen a [`IDEA_PARTY_PROGRESS.md`](IDEA_PARTY_PROGRESS.md).
 
-Data: 25 de novembre de 2026 · Fase 0 (anàlisi i documentació) · Branch de treball: `develop` @ `29159bb`.
+Data: 26 de novembre de 2026 · Fase 5 (client Vue propi) implementada i compilada; correccions QA i E2E pendents; A1 derivat a Fase 6 · Branch de treball: `feature/idea-party` (lots de codi commitejats sense push).
 
 ## 1. Visió general d'IDEA PARTY
 
@@ -49,14 +63,15 @@ funcionant exactament igual i pot seguir actiu al mateix temps que IDEA PARTY.
 6. Permetre reconnexió amb un token privat i un *snapshot* de l'estat del taulell.
 7. Funcionar encara que `game-service` estigui aturat.
 
-### 1.4 Condició de victòria (proposta; vegeu decisions pendents D-06)
+### 1.4 Condició de victòria (D-06 tancada i implementada a Fase 4)
 
-Un jugador guanya quan **arriba a la darrera casella del taulell i continua sent l'únic jugador
-en aquesta casella en acabar un torn complet**. S'entén com a proposta de «torn complet» que tots
-els jugadors connectats han respost la pregunta del torn i han fet la seva tirada (si n'hi tenien
-dret). Si dos jugadors arriben a la darrera casella en el mateix torn, el desempat es resoldrà amb
-la regla determinista de D-02. Aquesta definició **no està tancada**: cal confirmar-la abans de
-programar el càlcul de guanyador.
+Un jugador guanya quan **arriba a la darrera casella del taulell en acabar un torn complet**. El
+servidor considera que el torn és complet quan ja no queden tirades pendents dels jugadors que
+estaven connectats en tancar la pregunta; els desconnectats no bloquegen l'avanç. Si s'han exhaurit
+els torns configurats sense que ningú arribi a la meta, guanya qui té la posició més alta
+del taulell. El desempat, tant a la meta com a la classificació final, és determinista per
+`id_jugador ASC` (D-02/D-06). `GAME_FINISH` només s'emet en acabar la fase de daus, no en tancar la
+pregunta ni en assolir la casella final a mitja fase.
 
 ## 2. Arquitectura
 
@@ -109,7 +124,7 @@ programar el càlcul de guanyador.
       |  CATEGORIA · PREGUNTA · PARTIDA · PARTICIPANTS · RONDA ·      |
       |  RESPUESTA  |  IDEA_PARTIDA · IDEA_JUGADOR · IDEA_TABLERO ·   |
       |              IDEA_CASILLA · IDEA_TURNO · IDEA_PREGUNTA ·      |
-      |              IDEA_RESPUESTA · IDEA_EFECTO          (NOU)      |
+      |              IDEA_RESPUESTA            (7 taules IDEA_*)      |
       +--------------------------------------------------------------+
 
       +---------------------+        registre + heartbeat (x-manager-password)
@@ -295,7 +310,10 @@ pendents, efectes actius i darrer resultat. La sala buida ha de tenir un períod
 els timers s'han de suspendre amb la sala buida i reprendre en reconnectar. Això replica el
 comportament de `game-service/src/websockets.js:531-613,1107-1257`, però amb codi propi.
 
-## 4. Mecàniques de joc (proposades; cap implementada)
+## 4. Mecàniques de joc (Fases 3 i 4 implementades al servei propi)
+
+Les mecàniques d'aquesta secció són codi real a `idea-party-service/`; la seva representació visual
+a Vue/Unity i les proves amb partides completes segueixen pendents (Fases 5 i 7).
 
 ### 4.1 Preguntes i proximitat
 
@@ -323,14 +341,17 @@ només als tres primers estrictes (D-03).
 
 - El **servidor genera** el resultat del dau amb `crypto.randomInt` i **valida** el moviment;
   el frontend només rep el valor, l'animació i la posició resultant.
-- El dau proposat és de 6 cares (D-04, pendent de confirmar).
-- El moviment proposat: avançar `resultat` caselles des de la posició actual; si se supera la
-  casella final, el jugador es queda a l'última (*clamp*). Alternativa a decidir: rebotar enrere
-  (D-05).
-- Tots els participants reben el mateix `DICE_ROLLED` i `PLAYER_MOVED`; cap client pot enviar el
-  valor del dau ni la posició desitjada.
-- El torn avança quan acaba la tirada i s'han resolt els efectes; el servidor és l'únic que emet
-  l'esdeveniment de torn següent.
+- El dau és de **6 cares** i el genera sempre el servidor amb `crypto.randomInt` (D-04 tancada);
+  el DTO `ROLL_DICE` és `.strict()` i rebutja `valor`, `posicio`, `punts`, `mode`, `token` i
+  `id_jugador`.
+- El moviment avança `resultat` caselles des de la posició actual; si se supera la casella final,
+  el jugador es queda a l'última (*clamp*, D-05 tancada). La posició sempre està dins `[1, longitud]`.
+- Tots els participants reben el mateix `DICE_ROLLED` i `PLAYER_MOVED`; el client no pot imposar el
+  valor ni la posició. Les posicions s'escriuen a `IDEA_JUGADOR` dins de la transacció, abans del
+  *broadcast*, amb el mateix ordre de bloqueig que les altres operacions.
+- El torn avança quan ja no queden tirades pendents i s'han resolt els efectes; el servidor és
+  l'únic que emet `TURN_STARTED` i `QUESTION_STARTED`. Si el jugador no tirà abans del timeout de
+  dau, es tracta com a renúncia: es consumeix el dret sense generar valor ni moviment.
 
 ### 4.3 Taulell
 
@@ -349,7 +370,7 @@ Tots els efectes passen per **un sol mecanisme central** (`src/utils/efectes.js`
 defineix `tipus`, `paràmetres`, `probabilitat` i `sentit` (positiu/negatiu). No es programmers una
 lògica diferent per a cada casella.
 
-| Efecte proposat | Sentit | Paràmetres |
+| Efecte del registre | Sentit | Paràmetres |
 |---|---|---|
 | Avançar caselles addicionals | positiu | `caselles: 1..3` |
 | Obtenir una tirada addicional | positiu | `tirades: 1` |
@@ -367,8 +388,9 @@ paràmetres amb límits (`posicio` dins `[1, longitud]`, tirades no negatives) i
 ### 4.5 Canvi de modalitat de la següent pregunta
 
 - Els efectes poden posar un **marcador de modalitat** a la sala per a la **següent pregunta**.
-- Durada proposada: **una sola pregunta**; es consumeix en iniciar-la i no s'acumula amb un altre
-  efecte del mateix tipus (l'últim preval). Cal confirmar-ho (D-09).
+- Durada tancada (D-09): **una sola pregunta**; es consumeix en iniciar-la i no s'acumula amb un
+  altre efecte del mateix tipus (l'últim preval). A Fase 4, l'efecte `pregunta_extra` es tradueix a
+  una modalitat per a la pregunta següent; no existeix encara una cua addicional de preguntes.
 - Les modalitats són **pròpies d'IDEA PARTY** (per exemple: pista addicional, rang de resposta
   més estret, pregunta extra, doble tirada). No són els modes `clasic`/`impostor`/`contrarellotge`
   de `game-service`, i **no cal cap adaptació d'aquest servei**.
@@ -453,14 +475,22 @@ els esdeveniments `joined`, `ROOM_STATE`, `ROUND_STARTED`, … (taules completes
 | Mètode | Ruta | Autorització | Finalitat |
 |---|---|---|---|
 | `GET` | `/health` | pública | `{ status, service: "idea-party-service" }` |
-| `GET` | `/health/db` | pública | `SELECT 1` sobre les taules `IDEA_*` |
+| `GET` | `/health/db` | pública | `SELECT 1` + comprovació de les taules `IDEA_*` |
 | `POST` | `/rooms` | pública | Crea sala + partida + taulell + host; retorna `codi_partida`, `id_participant`, `token` privat i configuració |
 | `GET` | `/rooms/:codi` | pública | Estat bàsic de la sala (`estat`, `count`, `hostId`, `mode`) |
 | `PUT` | `/rooms/:codi` | capçalera privada de l'host | Edita la configuració mentre és `esperant` |
 | `GET` | `/catalog/categories` | pública (adaptador readonly) | Categories disponibles, sense respostes |
 | `GET` | `/catalog/preguntes?categoria=` | pública (adaptador readonly) | Preguntes públiques, sense `resposta_correcta` |
 
-### 6.3 Missatges WebSocket proposats (`/idea-party/ws`)
+**Estat Fase 3:** existeixen `/health` (arrel), `/idea-party/api/health`,
+`/idea-party/api/health/db`, `POST /idea-party/api/rooms`, `GET /idea-party/api/rooms/:codi`,
+`GET /idea-party/api/catalog/categories` i `GET /idea-party/api/catalog/preguntes?categoria=&limit=&offset=`.
+`/idea-party/api/health/db` manté el `SELECT 1` i comprova **les set** taules `IDEA_*`, amb 503 si
+alguna falta. L'adaptador de catàleg només llegeix columnes explícites amb l'usuari `SELECT` dedicat
+(`CATALOG_DB_*`); `resposta_correcta` no apareix en cap DTO públic i només es llegeix internament per
+calcular distàncies. El `PUT /rooms/:codi` segueix sent una proposta diferida.
+
+### 6.3 Missatges WebSocket (`/idea-party/ws`, Fases 1-4)
 
 Convenció heretada: **client → servidor pla**, **servidor → client** amb `{ type, payload }`; camps
 en català quan formen part del contracte; cap log amb el missatge complet.
@@ -473,74 +503,95 @@ en català quan formen part del contracte; cap log amb el missatge complet.
 | C→S | `SUBMIT_ANSWER` | `valor_estimat` (cadena BIGINT segura) | Servidor calcula distància i tirades |
 | C→S | `ROLL_DICE` | — | Petició; el **servidor** genera el valor |
 | C→S | `END_TURN` | — | Només host o automàtic; servidor avança |
-| C→S | `NEW_GAME` | — | Només host |
+| C→S | `NEW_GAME` | — | Proposat; avui respon `MESSAGE_TYPE_ERROR` |
 | S→C | `joined` | `snapshot` amb torn, pregunta, símbols, posicions, tirades, efectes | Només al participant |
 | S→C | `ROOM_STATE` | `jugadors[]`, `mode`, configuració, `count` | Tota la sala |
 | S→C | `GAME_STARTED` | `taulell` (longitud, caselles especials), `simbols` | Tota la sala |
 | S→C | `QUESTION_STARTED` | `pregunta` pública, `modalitat`, `deadline_vot` | Tota la sala |
 | S→C | `ANSWER_RECEIVED` | `accepted: true` | Només a qui respon |
 | S→C | `QUESTION_RESULTS` | `resposta_correcta`, `distancies[]`, `top3[]`, `tirades[]` | Tota la sala, en tancar la pregunta |
-| S→C | `DICE_ROLLED` | `id_jugador`, `valor`, `tirades_restants` | Tota la sala |
-| S→C | `PLAYER_MOVED` | `id_jugador`, `posicio_from`, `posicio_to` | Tota la sala |
-| S→C | `EFFECT_APPLIED` | `codi_efecte`, `parametres`, `afectats[]` | Tota la sala |
-| S→C | `TURN_STARTED` | `num_torn`, `id_jugador` | Tota la sala |
-| S→C | `GAME_FINISH` | `guanyador`, `classificacio[]` | Tota la sala |
-| S→C | `GAME_RESET` | `codi_partida` nova | Tota la sala |
+| S→C | `DICE_ROLLED` | `codi_partida`, `id_jugador`, `valor`, `tirades_restants` | Tota la sala |
+| S→C | `PLAYER_MOVED` | `codi_partida`, `id_jugador`, `posicio_from`, `posicio_to` | Tota la sala |
+| S→C | `EFFECT_APPLIED` | `codi_partida`, `codi_efecte`, `tipus`, `parametres`, `sentit`, `afectats[]` | Tota la sala |
+| S→C | `TURN_STARTED` | `codi_partida`, `num_torn`, `id_jugador` | Tota la sala, una vegada en entrar a daus |
+| S→C | `GAME_FINISH` | `codi_partida`, `guanyador`, `classificacio[]`, `num_torn` | Tota la sala, en acabar la fase de daus |
+| S→C | `GAME_RESET` | `codi_partida` nova | Proposat; no s'emet |
 | S→C | `ERROR` | `code`, `message` | Segons cas |
 
-Aquests noms són **propostes**: s'han de congelar abans de començar la Fase 3 i documentar qualsevol
-canvi aquí i a `03-arquitectura-i-protocol.md`. El client no pot enviar `posicio`, `valor` del dau,
-`punts` ni cap resultat calculat.
+Fase 1 va implementar el path `/idea-party/ws`, el `verifyClient` d'origen i la convenció
+`{ type, payload }`. La Fase 2 afegeix `JOIN_ROOM`, `ready`, `START_GAME`, `joined`, `ROOM_STATE`,
+`GAME_STARTED` i `ERROR`. La Fase 3 afegeix `SUBMIT_ANSWER` i `END_TURN` (només host) i els esdeveniments
+`QUESTION_STARTED`, `ANSWER_RECEIVED` i `QUESTION_RESULTS`, amb camps additivos a `joined` i
+`ROOM_STATE` (`torn_actual`, `estat_torn`, `deadline_vot`, `tirades`, `ultims_resultats`). La solució
+només surt a `QUESTION_RESULTS`, després del tancament; el tancament és idempotent per host, última
+resposta o timeout, amb transició a BD sota `FOR UPDATE` i rollback si falla. La Fase 4 activa
+`ROLL_DICE` i els esdeveniments `DICE_ROLLED`, `PLAYER_MOVED`, `EFFECT_APPLIED`, `TURN_STARTED` i
+`GAME_FINISH` sense canviar els noms congelats: `QUESTION_RESULTS` obre la fase de daus, el
+servidor genera cada dau i emet els moviments/efectes, i només després s'obre el torn següent o
+es difon `GAME_FINISH`. `GAME_RESET` i `NEW_GAME` segueixen proposats i no s'han activat. El client
+no pot enviar `posicio`, `simbol`, `role`, `valor` del dau, `punts` ni cap resultat calculat.
+`TURN_STARTED` indica l'inici de la finestra de daus amb el primer jugador amb tirades pendents
+(ordre `id_jugador ASC`), sense donar-li cap dret extra.
 
-## 7. Model de dades (proposat; cap taula creada)
+## 7. Model de dades (7 taules implementades; efectes en JSON, sense `IDEA_EFECTO`)
 
-S'han de crear taules noves amb prefix `IDEA_` perquè `PARTIDA`, `PREGUNTA` i `RESPUESTA` ja
-existeixen i formen part del contracte (`database/init.sql:56-151`). Injecció de dades amb SQL
-parametritzat; enums en català; identificadors en `snake_case`.
+S'han creat taules noves amb prefix `IDEA_` perquè `PARTIDA`, `PREGUNTA` i `RESPUESTA` ja
+existeixen i formen part del contracte. Injecció de dades amb SQL parametritzat; enums en català;
+identificadors en `snake_case`. Les set taules estan a `database/init.sql` i a dues migracions manuals
+idempotents: `2026-11-25_idea_party_fase2.sql` i `2026-11-25_idea_party_fase3.sql`. **Ambdues s'han
+aplicat al contenidor MySQL local (`xampp_container2`), amb còpia de seguretat prèvia, però no a cap
+volum desplegat.** `db-compat.sh` segueix sense incloure-les (D-14).
 
-| Entitat | Columnes principals | Claus i restriccions proposades |
+| Entitat | Columnes principals | Claus i restriccions |
 |---|---|---|
-| `IDEA_PARTIDA` | `id_partida`, `codi_partida`, `estat`, `id_categoria`, `longitud_taulell`, `num_torns`, `data_inici` | PK; `codi_partida UNIQUE`; `estat ENUM('esperant','en curs','acabada')`; `CHECK (longitud_taulell > 1)` |
-| `IDEA_JUGADOR` | `id_jugador`, `codi_partida`, `nom`, `simbol`, `posicio`, `rejoin_token`, `role` | PK; `UNIQUE (codi_partida, nom)`; `rejoin_token UNIQUE NOT NULL`; `posicio >= 1`; `role ENUM('host','jugador')` |
-| `IDEA_TABLERO` | `id_tablero`, `id_partida`, `longitud` | PK; `UNIQUE (id_partida)`; `longitud > 1` |
-| `IDEA_CASILLA` | `id_casilla`, `id_tablero`, `numero`, `tipus`, `codi_efecte?` | PK; `UNIQUE (id_tablero, numero)`; `tipus ENUM('normal','especial','inici','final')` |
-| `IDEA_TURNO` | `id_turno`, `id_partida`, `numero`, `estat`, `id_pregunta`, `modalitat?`, `deadline_vot?` | PK; `UNIQUE (id_partida, numero)`; `estat ENUM('en espera','obert','tancat')` |
-| `IDEA_PREGUNTA` | `id_pregunta_idea`, `id_turno`, `id_pregunta` (lògic), `enunciat`, `resposta_correcta BIGINT`, `unitat`, `minimo BIGINT`, `maximo BIGINT` | PK; `UNIQUE (id_turno)`; **sense FK** a `PREGUNTA`; còpia pública de la pregunta del torn |
-| `IDEA_RESPUESTA` | `id_respuesta`, `id_turno`, `id_jugador`, `valor_estimat BIGINT`, `distancia BIGINT` | PK; `UNIQUE (id_turno, id_jugador)`; distància calculada al servidor |
-| `IDEA_EFECTO` | `id_efecto`, `codi_efecte`, `tipus`, `parametres_json`, `probabilitat`, `sentit` | PK; `codi_efecte UNIQUE`; `sentit ENUM('positiu','negatiu')`; `probabilitat` dins `[0,1]` |
+| `IDEA_PARTIDA` | `id_partida`, `codi_partida`, `estat`, `id_categoria`, `longitud_taulell`, `num_torns`, `data_inici` | Fase 2: PK; `codi_partida VARCHAR(4) UNIQUE`; `estat ENUM('esperant','en curs','acabada')`; sense CHECK |
+| `IDEA_JUGADOR` | `id_jugador`, `codi_partida`, `nom`, `simbol`, `posicio`, `rejoin_token`, `role` | Fase 2: PK; `UNIQUE (codi_partida, nom)`; `UNIQUE (codi_partida, simbol)` amb `utf8mb4_bin`; `rejoin_token VARCHAR(64) UNIQUE NOT NULL`; `posicio INT DEFAULT 1`; `role ENUM('host','jugador')` |
+| `IDEA_TABLERO` | `id_tablero`, `id_partida`, `longitud` | Fase 2: PK; `UNIQUE (id_partida)`; FK interna a `IDEA_PARTIDA`; sense CHECK |
+| `IDEA_CASILLA` | `id_casilla`, `id_tablero`, `numero`, `tipus`, `codi_efecte?` | Fase 2: PK; `UNIQUE (id_tablero, numero)`; `tipus ENUM('normal','especial','inici','final')`; FK interna a `IDEA_TABLERO` |
+| `IDEA_TURNO` | `id_turno`, `id_partida`, `numero`, `estat`, `id_pregunta`, `modalitat?`, `deadline_vot?` | Fase 3: PK; `UNIQUE (id_partida, numero)`; `estat ENUM('en espera','obert','tancat')`; FK interna a `IDEA_PARTIDA` |
+| `IDEA_PREGUNTA` | `id_pregunta_idea`, `id_turno`, `id_pregunta` (lògic), `enunciat`, `resposta_correcta BIGINT`, `unitat`, `minimo BIGINT`, `maximo BIGINT` | Fase 3: PK; `UNIQUE (id_turno)`; **sense FK** a `PREGUNTA`; còpia pública de la pregunta del torn |
+| `IDEA_RESPUESTA` | `id_respuesta`, `id_turno`, `id_jugador`, `valor_estimat BIGINT`, `distancia BIGINT` | Fase 3: PK; `UNIQUE (id_turno, id_jugador)`; distància calculada al servidor amb `BigInt` |
+| Registre d'efectes (`src/data/efectes.json`) | `codi_efecte`, `tipus`, `parametres`, `probabilitat`, `sentit` | Validat amb zod a `src/utils/efectes.js`; **no és una taula SQL** i no requereix migració. Els 8 codis són únics al fitxer. |
 
 Relacions: `IDEA_PARTIDA 1—N IDEA_JUGADOR`, `1—1 IDEA_TABLERO`, `1—N IDEA_TURNO`;
 `IDEA_TABLERO 1—N IDEA_CASILLA`; `IDEA_TURNO 1—1 IDEA_PREGUNTA`, `1—N IDEA_RESPUESTA`;
-`IDEA_CASILLA N—1 IDEA_EFECTO` (opcional). El catàleg `PREGUNTA`/`CATEGORIA` es llegeix sense FK.
+`IDEA_CASILLA.codi_efecte` és una clau lògica opcional cap al registre JSON (sense FK). El catàleg
+`PREGUNTA`/`CATEGORIA` es llegeix sense FK. Les posicions es desaven a `IDEA_JUGADOR.posicio` i la
+modalitat de la pregunta a `IDEA_TURNO.modalitat`; no s'han creat taules ni columnes noves a Fase 4.
 
-**Validació i CHECK:** l'esquema actual no té `CHECK` (RAD-1 pendent, `docs/04-acces-a-dades.md:62-64`).
-Per a IDEA PARTY es proposen `CHECK` nous, però s'han d'afegir només després de confirmar que la
-versió de MariaDB/MySQL els aplica, i sempre amb validació equivalent als DTO del servei. No es
-renombrin ni es modifiquen les taules existents.
+**Validació i CHECK:** l'esquema actual no té `CHECK` (RAD-1 pendent). Per decisió de Fase 2 les
+taules noves `IDEA_*` **no inclouen CHECK**: els rangs es validen als DTO zod del servei i la
+barrera SQL es deixarà per a una migració posterior, un cop verificada la versió real de
+MariaDB/MySQL. No s'han renombrat ni modificat les taules existents.
 
-**BIGINT:** `resposta_correcta`, `minimo`, `maximo`, `valor_estimat` i `distancia` han de ser
-`BIGINT`, amb `supportBigNumbers`/`bigNumberStrings` al pool i cadenes decimal als DTO, segons el
-patró de `game-service/src/utils/pool.js:8-12` i `dtos/resposta.dto.js`. JS només és exacte fins a
-`2^53`; comparar amb `BigInt`.
+**BIGINT (implementat a Fase 3):** `resposta_correcta`, `minimo`, `maximo`, `valor_estimat` i
+`distancia` són `BIGINT` al volum local (verificat a `information_schema`). El pool propi té
+`supportBigNumbers`/`bigNumberStrings`, `src/utils/bigint.js` només accepta cadenes decimals canòniques
+dins del rang signat de 64 bits i **mai fa servir `Number()`** per comparar. JS només és exacte fins a
+`2^53`; les comparacions i la classificació fan servir `BigInt`. Els clients hauran de respectar les
+cadenes decimals quan arribi la Fase 5 (Unity té `SliderInt` limitat a `int`).
 
-**Ordre de bloqueig proposat:** `IDEA_PARTIDA → IDEA_TURNO → IDEA_RESPUESTA`, fix i documentat,
-amb `FOR UPDATE` només dins del servei. **Cap transacció distribuïda amb `game-service`.**
+**Ordre de bloqueig:** Fase 3 estén el fix de Fase 2 a
+`IDEA_PARTIDA → IDEA_TABLERO → IDEA_CASILLA → IDEA_JUGADOR → IDEA_TURNO → IDEA_RESPUESTA`, amb
+`FOR UPDATE` dins del servei i `commit` abans de mutar el `Map`. **Cap transacció distribuïda amb
+`game-service`.**
 
 **Què desar i què no:** es desa el que ha de durar entre processos (partida, jugadors, posicions,
-torns, respostes, efectes aplicats); viu en memòria el que canvia a cada segon (sockets, qui ha
-respost en directe, tirades pendents, temporitzadors). Aquest criteri replica
-`docs/04-acces-a-dades.md:95-113`.
+torns, respostes i la modalitat escrita a `IDEA_TURNO.modalitat`); viu en memòria el que canvia a
+cada segon (sockets, qui ha respost en directe, tirades pendents, dau en curs, efectes aplicats i
+temporitzadors). No hi ha taula d'efectes aplicats: Fase 4 només difon `EFFECT_APPLIED` i conserva
+l'últim efecte al `Map` de la sala. Aquest criteri replica `docs/04-acces-a-dades.md:95-113`.
 
 ## 8. Pla d'implementació
 
 | Fase | Objectiu | Tasques principals | Estat |
 |---|---|---|---|
 | **0** | Anàlisi i documentació | Revisar repo, arquitectura, lobby, WS, BD, infra i recursos visual; crear aquest document i el de progrés; backlog i decisions pendents | ✅ documentació feta; cap codi |
-| **1** | Preparació del microservici | Carpeta `idea-party-service/`, `package.json` CommonJS, `Dockerfile`/`Dockerfile.dev`, `server.js`, `routes.js`, `websockets.js`, `register.js`, pool i `/health` | [ ] pendent |
-| **2** | Gestió de partides | Crear/unir sales, participants, símbols, posicions, taulell, token i persistència | [ ] pendent |
-| **3** | Torns i preguntes | Pregunta comuna, distàncies BIGINT, top 3, encert exacte, tirades, desempat | [ ] pendent |
-| **4** | Taulell i moviment | Dau del servidor, posicions, caselles, efectes centralitzats, modalitats i victòria | [ ] pendent |
-| **5** | Integració del frontend | Selecció a Home i lobby, adaptació de configuració, store i WS propis, vistes, components i navegació | [ ] pendent |
+| **1** | Preparació del microservici | Carpeta `idea-party-service/`, `package.json` CommonJS, `Dockerfile`/`Dockerfile.dev`, `server.js`, `routes.js`, `websockets.js`, `register.js`, pool i `/health` | [x] esquelet arrancable i verificat (6/6), sense joc ni taules `IDEA_*` |
+| **2** | Gestió de partides | Crear/unir sales, participants, símbols, posicions, taulell, token i persistència | [x] implementada i verificada (47/47 tests); migració aplicada al MySQL local |
+| **3** | Torns i preguntes | Pregunta comuna, distàncies BIGINT, top 3, encert exacte, tirades, desempat, tancament i catàleg readonly | [x] implementada i verificada (77/77 tests); 3 taules noves aplicades al MySQL local |
+| **4** | Taulell i moviment | Dau del servidor, posicions, caselles, efectes centralitzats, modalitats, *carry-over* i victòria; correcció de B-1 (`tancarIObrir` en una transacció) | [x] implementada i verificada (119/119 tests); sense DDL ni migració nova |
+| **5** | Integració del frontend | Selecció a Home, store i WS propis, sessió independent, rutes `/idea-party/*`, vistes de lobby/taulell/resultats i navegació | [~] implementada i compilada amb `vite build`; D-01/D-08/D-15 tancades; **B1/B2, M1–M3, B3/B4 i A1 pendents**; E2E i proxy sense provar |
 | **6** | Infraestructura | Compose, Nginx/Vite, allowlist i registre del gestor, health-check, CI i deploy seqüencial | [ ] pendent |
 | **7** | Proves i estabilització | Partides completes, multijugador, reconnexió, sincronització, efectes, victòria, regressió del mode tradicional i independència | [ ] pendent |
 
@@ -570,47 +621,54 @@ Qualsevol canvi de codi, infra o esquema requereix una aprovació específica no
 | IP-16 | Com a jugador, vull que el mode tradicional segueixi funcionant igual. | Servei, DI | P0 | Fase 7 | [ ] |
 | IP-17 | Com a jugador, vull que IDEA PARTY funcioni amb `game-service` aturat. | Servei, M9 | P0 | Fase 7 | [ ] |
 
+Fase 5 cobreix la part client d'IP-01 i d'IP-03…IP-13 amb store, WS i vistes propis. IP-02 queda
+**descartada per D-01**: no es canvia de mode dins del lobby; per jugar IDEA PARTY es crea una sala
+nova des de Home. IP-14 segueix sense implementar perquè el servei no té `NEW_GAME`.
+
 Les històries US-18…US-21 de `05-product-backlog.md` estan marcades com a ❌ en aquell document
 mentre `00-auditoria-i-pla.md` i el codi les donen per implementades: és una incoherència
 preexistent, **fora de l'abast d'aquesta fase** i no s'ha modificat aquí.
 
 ## 10. Decisions pendents
 
-Cap d'aquestes decisions està tancada llevat que es digui el contrari. «Proposta» és una
-recomanació per a la següent sessió, **no** un comportament implementat.
+Les decisions D-01, D-08 i D-15 es van tancar abans d'implementar Fase 5 amb l'aprovació explícita
+de l'usuari. «Proposta» és una recomanació per a la següent sessió, **no** un comportament
+implementat.
 
 | Id. | Decisió | Proposta | Cal confirmar abans de |
 |---|---|---|---|
-| D-01 | Permís per canviar de mode dins del lobby | Només host, sala `esperant`, token del servei propi | Fase 5 |
-| D-02 | Regla de desempat | Ordenar per `(distancia ASC, id_jugador ASC)`; independent de l'ordre de recepció | Fase 3 |
-| D-03 | Empat a la tercera posició | Donar tirada a tots els empatats | Fase 3 |
-| D-04 | Caretes del dau | 6 | Fase 4 |
-| D-05 | Passar de la casella final | Quedar-se a l'última (*clamp*) | Fase 4 |
-| D-06 | Definició exacta de «torn complet» per a la victòria | Tots els jugadors connectats han respost i tirat des de l'arribada | Fase 4 |
-| D-07 | Longitud del taulell i nombre de torns per defecte | 20 caselles, 10 torns, configurables | Fase 2 |
-| D-08 | Rutes Vue noves o renderitzat condicional a les existents | Decidir amb l'equip; afecta `router/index.js`, `rutaActual` i `App.vue:55-60` | Fase 5 |
-| D-09 | Durada i acumulació dels canvis de modalitat | Una pregunta, l'últim efecte preval, sense acumulació | Fase 4 |
-| D-10 | Conjunt de símbols | 8 símbols Unicode fixos | Fase 2 |
-| D-11 | Desconnexions, sala buida i traspàs d'host | Gràcia i traspàs diferit propis, anàlegs a `TEMPS_GRACIA` | Fase 2 |
-| D-12 | Tirades no consumides | Consumir-les al torn següent, separades; límit configurat | Fase 4 |
-| D-13 | Usuari de BD per a l'adaptador de catàleg | Usuari dedicat amb `SELECT` sobre `PREGUNTA`/`CATEGORIA` | Fase 1 |
-| D-14 | Incorporar la migració a `db-compat.sh` | **No** fer-ho sense aprovació; migració manual idempotent primer | Fase 6 |
-| D-15 | Paritat amb Unity i Electron | Definir si IDEA PARTY ha de tenir client Unity en aquesta ampliació | Fase 5 |
+| D-01 | Permís per canviar de mode dins del lobby | **Tancada 26/11**: no es permet; IDEA PARTY es crea des de Home amb el seu propi servei. No s'afegeix `PUT /idea-party/api/rooms/:id` | Fase 5 ✅ |
+| D-02 | Regla de desempat | **Tancada 25/11**: `(distancia ASC, id_jugador ASC)` amb comparació `BigInt`; independent de l'ordre de recepció | Fase 3 ✅ |
+| D-03 | Empat a la tercera posició | **Tancada 25/11 (opció B)**: tots els empatats amb la distància del tercer reben tirada; `top3[]` té com a màxim 3 entrades i `tirades[]` és la llista autoritativa; encert exacte suma +1 tirada | Fase 3 ✅ |
+| D-04 | Caretes del dau | **Tancada 25/11**: 6 cares, valor generat sempre al servidor amb `crypto.randomInt`; DTO `ROLL_DICE` sense camps | Fase 4 ✅ |
+| D-05 | Passar de la casella final | **Tancada 25/11**: *clamp* a l'última casella, posició sempre dins `[1, longitud]` | Fase 4 ✅ |
+| D-06 | Definició exacta de «torn complet» per a la victòria | **Tancada 25/11**: acaben les tirades pendents dels jugadors connectats en tancar; els desconnectats no bloquegen; victòria a la meta o, si s'exhaureixen els torns, per posició; desempat `id_jugador ASC` | Fase 4 ✅ |
+| D-07 | Longitud del taulell i nombre de torns per defecte | **Tancada 25/11**: 20 caselles i 10 torns per defecte; DTO 2..100 i 1..100 | Fase 2 ✅ |
+| D-08 | Rutes Vue noves o renderitzat condicional a les existents | **Tancada 26/11**: rutes pròpies `/idea-party/lobby`, `/idea-party/board` i `/idea-party/results`, store Pinia `ideaParty` independent i guard que no toca `stores/game.js` | Fase 5 ✅ |
+| D-09 | Durada i acumulació dels canvis de modalitat | **Tancada 25/11**: una pregunta, l'últim efecte preval, sense acumulació; desada a `IDEA_TURNO.modalitat` | Fase 4 ✅ |
+| D-10 | Conjunt de símbols | **Tancada 25/11**: `🚀 🪐 ⭐ 🌙 🎲 🎯 🧠 🔥`; màxim 8 jugadors; `simbol` amb `utf8mb4_bin` perquè `utf8mb4_unicode_ci` considera iguals `🚀` i `🪐` | Fase 2 ✅ |
+| D-11 | Desconnexions, sala buida i traspàs d'host | **Tancada 25/11**: gràcia de 60 s per a sala buida i host desconnectat; traspàs al primer jugador connectat si expira; timers cancel·lats en reconnexió i shutdown; validació del successor dins de la transacció i revalidació abans de mutar el `Map` | Fase 2 ✅ |
+| D-12 | Tirades no consumides | **Tancada 25/11**: *carry-over* al torn següent amb un esdeveniment `DICE_ROLLED` per tirada i tope de 3 per jugador; les tirades de qui es desconnecta abans de completar el torn es perden | Fase 4 ✅ |
+| D-13 | Usuari de BD per a l'adaptador de catàleg | **Tancada 25/11 (definitiva)**: usuari SQL dedicat amb `SELECT` només sobre les columnes permitides de `PREGUNTA`/`CATEGORIA`, configurat amb `CATALOG_DB_*` fora del repo. Cap secret al codi, docs, logs ni xat; `/catalog` no exposa `resposta_correcta` | Fase 3 ✅ |
+| D-14 | Incorporar la migració a `db-compat.sh` | **Tancada 25/11**: NO tocar `db-compat.sh`; migració manual idempotent i risc de fals verd documentat | Fase 6 |
+| D-15 | Paritat amb Unity i Electron | **Tancada 26/11**: Unity queda fora d'aquesta ampliació; Electron segueix carregant la mateixa SPA per HTTP, sense canvis al seu codi | Fase 5 ✅ |
 
 ## 11. Riscos tècnics
 
-1. **Fals verd de CI:** taules noves només a `init.sql` passarien a MySQL efímer però no existirien
-   al volum desplegat (`db-compat.sh` només aplica cinc migracions). Cal migració idempotent i
-   comprovació al volum real.
+1. **Fals verd de CI i de volum desplegat:** les set taules són a `init.sql` i les dues migracions
+   manuals s'han comprovat al contenidor local, però `db-compat.sh` només aplica cinc migracions.
+   Cap volum desplegat té les taules `IDEA_*`; caldrà aplicar-hi les dues migracions amb autorització
+   específica abans de qualsevol desplegament del servei.
 2. **Desplegament incomplet:** `deploy.yml:100` construeix només tres imatges; sense afegir un build
    seqüencial del servei nou, producció no tindria la seva imatge.
-3. **Doble sessió o doble socket:** un store propi pot xocar amb `router.beforeEach` i `rutaActual`,
-   que avui només llegeixen `stores/game.js`. Cal un únic propietari del token i del socket per
-   mode, amb una clau de sessió distintiva.
+3. **Doble sessió o doble socket:** resolt a Fase 5 amb `stores/ideaParty.js`, clau
+   `howmuch:idea-party-session`, socket propi i un `router.beforeEach` que tria el store segons el
+   prefix de la ruta. No s'ha provat encara una partida completa ni la coexistència de dues sessions
+   en el mateix navegador més enllà de la lectura del codi i el build.
 4. **Fuga del token:** no copiar el token a `localStorage`, logs ni components; el servidor no ha de
    registrar missatges WS complets.
-5. **Precisió BIGINT:** qualsevol `Number()` sobre valors grans perd exactitud; comparar amb
-   `BigInt` i mantenir cadenes decimals als DTO.
+5. **Precisió BIGINT:** resolt al servei amb `src/utils/bigint.js` (cadenes decimals, `BigInt`, sense
+   `Number()`); roman el deute dels clients futurs, especialment `SliderInt` de Unity, limitat a `int`.
 6. **Col·lisió de prefixos:** `/api`, `/ws` i `/manager` ja estan ocupats; `nginx.conf` està hornejat
    a la imatge i Vite té la seva pròpia taula. Un `proxy_pass` amb o sense barra final canvia el
    comportament.
@@ -633,8 +691,23 @@ recomanació per a la següent sessió, **no** un comportament implementat.
   els seus 43 tests d'integració i els 16 de dades sense canvis de contracte.
 - Proves amb diversos jugadors, sincronització del mateix dau/moviment/efecte a totes les pantalles
   i física de `db-compat.sh` quan s'afegeixi la migració.
-- No s'ha executat cap d'aquestes proves en Fase 0. El detall de les proves reals està a
-  `IDEA_PARTY_PROGRESS.md`.
+- A Fases 3 i 4 s'han executat realment `node --check`, 119/119 tests del servei, 12/12 de dades,
+  10/10 del gestor, comprovació `information_schema` de les set taules al MySQL local i un smoke
+  HTTP/WS contra MySQL real: `/health/db` 200, `/catalog/*` sense solució, filtre `categoria` aplicat
+  i handshake `/idea-party/ws` 101. Les proves de dau, moviment, efectes i victòria fan servir
+  repositoris i generadors falsos; **no s'han executat contra MySQL real ni en una partida completa
+  multijugador**. Tampoc el proxy, CI a GitHub, Compose ni desplegament.
+- A Fase 5 s'han validat realment els fitxers JS amb `node --input-type=module --check` al contenidor
+  `vue_frontend` i `vite build` al mateix contenidor amb sortida a `/tmp/vite-build-check` (1120
+  mòduls, sense errors; només l'advertència de *chunk* gran). La regressió del
+  joc tradicional amb el fallback de Vite dona **42/43**: l'únic fallo és una dada local, no un
+  canvi de contracte (deu preguntes de la categoria comodí tenen `unitat = NULL`). El detall de les
+  proves reals està a `IDEA_PARTY_PROGRESS.md`.
+- La revisió QA independent de Fase 5 va trobar **B1/B2** (el botó de dau queda deshabilitat i la SPA
+  no surt de resultats durant la fase de daus), **M1/M2/M3** (`PLAYER_MOVED`, modalitat i timeout de
+  `joined`) i **B3/B4** (doble clic i `jaHaRespost` tardà). L'usuari va decidir deixar aquestes
+  correccions **pendents**; **A1** (CORS/proxy) queda per Fase 6. Per això Fase 5 està compilada i
+  revisada, **no verificada funcionalment**.
 
 ## 13. Referències internes
 
