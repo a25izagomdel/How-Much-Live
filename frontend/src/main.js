@@ -7,6 +7,7 @@ import 'vuetify/styles'
 import { createVuetify } from 'vuetify'
 import * as components from 'vuetify/components'
 import * as directives from 'vuetify/directives'
+import { ca } from 'vuetify/locale'
 
 
 const howMuchTheme = {
@@ -32,6 +33,11 @@ const howMuchTheme = {
 const vuetify = createVuetify({
   components,
   directives,
+  locale: {
+    locale: 'ca',
+    fallback: 'ca',
+    messages: { ca },
+  },
   theme: {
     defaultTheme: 'howMuchTheme',
     themes: {

@@ -134,11 +134,12 @@ const unirse = async () => {
         <div class="bubble-body">
           <div class="caixa-formulari card card--dark form home-card">
             <div class="form__field">
-              <label class="etiqueta">Username</label>
+              <label class="etiqueta" for="nom-usuari">Nom d'usuari</label>
               <input
+                id="nom-usuari"
                 v-model="name"
                 type="text"
-                placeholder="Introdueix el teu username"
+                placeholder="Introdueix el teu nom d'usuari"
                 class="camp-text"
               />
             </div>
@@ -155,7 +156,7 @@ const unirse = async () => {
                 :disabled="reprendiendo"
                 @click="reprendre"
               >
-                Tornar a la partida
+                Torna a la partida
               </v-btn>
             </div>
 
@@ -163,15 +164,15 @@ const unirse = async () => {
               <!-- Botons d'Inici -->
               <div v-if="mostrarCrear" key="crear" class="form__section">
                 <div class="form__field">
-                  <label class="etiqueta">Categoria</label>
-                  <select v-model.number="idCategoria" class="camp-select">
+                  <label class="etiqueta" for="categoria-crear">Categoria</label>
+                  <select id="categoria-crear" v-model.number="idCategoria" class="camp-select">
                     <option v-for="c in categories" :key="c.id_categoria" :value="c.id_categoria">{{ c.nom_categoria }}</option>
                   </select>
                 </div>
 
                 <div class="form__field">
-                  <label class="etiqueta">Mode de joc</label>
-                  <select v-model="modeCrear" class="camp-select">
+                  <label class="etiqueta" for="mode-crear">Mode de joc</label>
+                  <select id="mode-crear" v-model="modeCrear" class="camp-select">
                     <option v-for="mode in modes" :key="mode.value" :value="mode.value">
                       {{ mode.label }}
                     </option>
@@ -179,8 +180,8 @@ const unirse = async () => {
                 </div>
 
                 <div class="form__field">
-                  <label class="etiqueta">Nombre de rondes</label>
-                  <select v-model.number="numRondas" class="camp-select">
+                  <label class="etiqueta" for="rondes-crear">Nombre de rondes</label>
+                  <select id="rondes-crear" v-model.number="numRondas" class="camp-select">
                     <option v-for="n in rondesOptions" :key="n" :value="n">{{ n }}</option>
                   </select>
                 </div>
@@ -194,10 +195,10 @@ const unirse = async () => {
                     :disabled="creandoSala"
                     @click="crear"
                   >
-                    Crear Sala
+                    Crea una sala
                   </v-btn>
                   <button class="boto-enrere" :disabled="creandoSala" @click="mostrarCrear = false">
-                    Enrere
+                    Torna
                   </button>
                 </div>
               </div>
@@ -205,11 +206,12 @@ const unirse = async () => {
               <!-- Formulari d'Unir-se amb codi -->
               <div v-else-if="mostrarUnirse" key="unirse" class="zona-codi form__section">
                 <div class="form__field">
-                  <label class="etiqueta">Codi de la Sala</label>
+                  <label class="etiqueta" for="codi-sala">Codi de la sala</label>
                   <input
+                    id="codi-sala"
                     v-model="code"
                     type="text"
-                    placeholder="Ex: 1234"
+                    placeholder="Ex.: 1234"
                     class="camp-text"
                     maxlength="5"
                   />
@@ -223,20 +225,20 @@ const unirse = async () => {
                     :disabled="uniendoseSala"
                     @click="unirse"
                   >
-                    Entrar
+                    Entra
                   </v-btn>
                   <button class="boto-enrere" :disabled="uniendoseSala" @click="mostrarUnirse = false">
-                    Enrere
+                    Torna
                   </button>
                 </div>
               </div>
 
               <div v-else key="accions" class="fila-botons">
                 <button class="boto-fosc" @click="mostrarCrear = true">
-                  Crear Sala
+                  Crea una sala
                 </button>
                 <button class="boto-fosc" @click="mostrarUnirse = true">
-                  Unir-se a Sala
+                  Uneix-te a una sala
                 </button>
               </div>
             </Transition>
@@ -250,7 +252,7 @@ const unirse = async () => {
                 class="admin-trigger__btn boto-enrere"
                 @click="mostrarAdmin = true"
               >
-                Administración
+                Administració
               </v-btn>
             </div>
           </div>

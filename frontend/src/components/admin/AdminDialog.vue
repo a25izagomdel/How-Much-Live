@@ -56,7 +56,7 @@ const loadAll = async () => {
       needsToken.value = true
     }
     loadError.value =
-      err.message || 'No se pudieron cargar los datos de administración.'
+      err.message || "No s'han pogut carregar les dades d'administració."
   } finally {
     loading.value = false
   }
@@ -98,9 +98,9 @@ watch(
     <v-card class="app-dialog-card admin-dialog-card">
       <v-card-title class="app-dialog-header d-flex align-center justify-space-between px-5 py-4 ga-3">
         <div>
-          <h2 class="app-dialog-title">Panel de administración</h2>
+          <h2 class="app-dialog-title">Panell d'administració</h2>
           <p class="app-dialog-subtitle mb-0">
-            Gestión de preguntas y categorías de HOW MUCH LIVE
+            Gestió de preguntes i categories de HOW MUCH LIVE
           </p>
         </div>
         <v-btn
@@ -109,18 +109,18 @@ watch(
           class="app-dialog-close-btn"
           @click="closeDialog"
         >
-          Cerrar
+          Tanca
         </v-btn>
       </v-card-title>
 
       <v-card-text class="pa-0 admin-dialog-body">
         <div class="admin-layout">
           <aside class="admin-menu">
-            <div class="admin-menu__label">Secciones</div>
+            <div class="admin-menu__label">Seccions</div>
             <v-list density="comfortable" nav class="bg-transparent pa-3 pt-1">
               <v-list-item
-                title="Gestionar preguntas"
-                :subtitle="`${questions.length} registradas`"
+                title="Preguntes"
+                :subtitle="`${questions.length} ${questions.length === 1 ? 'registrada' : 'registrades'}`"
                 :active="activeSection === 'questions'"
                 rounded="lg"
                 class="admin-menu__item mb-2"
@@ -128,8 +128,8 @@ watch(
                 @click="activeSection = 'questions'"
               />
               <v-list-item
-                title="Gestionar categorías"
-                :subtitle="`${categories.length} registradas`"
+                title="Categories"
+                :subtitle="`${categories.length} ${categories.length === 1 ? 'registrada' : 'registrades'}`"
                 :active="activeSection === 'categories'"
                 rounded="lg"
                 class="admin-menu__item"
@@ -151,14 +151,14 @@ watch(
                     :loading="loading"
                     @click="loadAll"
                   >
-                    Reintentar
+                    Torna-ho a provar
                   </v-btn>
                 </div>
 
                 <div v-if="needsToken" class="d-flex align-center ga-2 mt-2 flex-wrap">
                   <v-text-field
                     v-model="tokenInput"
-                    label="Token de administrador (x-admin-token)"
+                    label="Token d'administrador (x-admin-token)"
                     type="password"
                     density="compact"
                     variant="outlined"
@@ -172,7 +172,7 @@ watch(
                     :loading="loading"
                     @click="applyToken"
                   >
-                    Aplicar token
+                    Aplica el token
                   </v-btn>
                 </div>
               </div>
@@ -213,7 +213,7 @@ watch(
       {{ snackbar.text }}
       <template #actions>
         <v-btn variant="text" color="white" size="small" @click="snackbar.show = false">
-          OK
+          D'acord
         </v-btn>
       </template>
     </v-snackbar>

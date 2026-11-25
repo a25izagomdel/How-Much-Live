@@ -38,9 +38,9 @@ const categoryToDelete = ref(null)
 
 const headers = [
   { title: 'ID', key: 'id_categoria', width: 80, sortable: true },
-  { title: 'Nombre', key: 'nom_categoria', sortable: true },
-  { title: 'Preguntas asociadas', key: 'num_preguntas', align: 'center', sortable: true },
-  { title: 'Acciones', key: 'actions', align: 'end', sortable: false },
+  { title: 'Nom', key: 'nom_categoria', sortable: true },
+  { title: 'Preguntes associades', key: 'num_preguntas', align: 'center', sortable: true },
+  { title: 'Accions', key: 'actions', align: 'end', sortable: false },
 ]
 
 const filteredCategories = computed(() => {
@@ -52,8 +52,8 @@ const filteredCategories = computed(() => {
 })
 
 const nameRules = [
-  (v) => (v && v.trim().length > 0) || 'El nombre de la categoría es obligatorio',
-  (v) => !v || v.trim().length <= 100 || 'Máximo 100 caracteres',
+  (v) => (v && v.trim().length > 0) || 'El nom de la categoria és obligatori',
+  (v) => !v || v.trim().length <= 100 || 'Màxim 100 caràcters',
   (v) => {
     if (!v) return true
     const normalized = v.trim().toLowerCase()
@@ -62,7 +62,7 @@ const nameRules = [
         c.nom_categoria.trim().toLowerCase() === normalized &&
         Number(c.id_categoria) !== Number(editingId.value)
     )
-    return !duplicate || 'Ya existe una categoría con ese nombre'
+    return !duplicate || 'Ja existeix una categoria amb aquest nom'
   },
 ]
 
@@ -94,16 +94,16 @@ const saveCategory = async () => {
 
     if (editingId.value) {
       await updateCategory(editingId.value, payload)
-      emit('notify', { type: 'success', text: 'Categoría actualizada correctamente.' })
+      emit('notify', { type: 'success', text: 'Categoria actualitzada correctament.' })
     } else {
       await createCategory(payload)
-      emit('notify', { type: 'success', text: 'Categoría creada correctamente.' })
+      emit('notify', { type: 'success', text: 'Categoria creada correctament.' })
     }
 
     formDialog.value = false
     emit('refresh')
   } catch (err) {
-    formError.value = err.message || 'No se pudo guardar la categoría.'
+    formError.value = err.message || "No s'ha pogut desar la categoria."
   } finally {
     saving.value = false
   }
@@ -119,12 +119,12 @@ const confirmDelete = async () => {
   deleting.value = true
   try {
     await deleteCategory(categoryToDelete.value.id_categoria)
-    emit('notify', { type: 'success', text: 'Categoría eliminada correctamente.' })
+    emit('notify', { type: 'success', text: 'Categoria suprimida correctament.' })
     deleteDialog.value = false
     categoryToDelete.value = null
     emit('refresh')
   } catch (err) {
-    emit('notify', { type: 'error', text: err.message || 'No se pudo eliminar la categoría.' })
+    emit('notify', { type: 'error', text: err.message || "No s'ha pogut suprimir la categoria." })
     deleteDialog.value = false
   } finally {
     deleting.value = false
@@ -137,8 +137,8 @@ const confirmDelete = async () => {
     <div class="admin-section__toolbar">
       <v-text-field
         v-model="search"
-        label="Buscar categoría"
-        placeholder="Filtrar por nombre..."
+        label="Cerca una categoria"
+        placeholder="Filtra per nom..."
         density="compact"
         variant="outlined"
         hide-details
@@ -146,7 +146,7 @@ const confirmDelete = async () => {
         class="admin-section__search"
       />
       <v-btn variant="flat" class="app-btn-primary" @click="openCreate">
-        + Nueva categoría
+        + Nova categoria
       </v-btn>
     </div>
 
@@ -156,8 +156,8 @@ const confirmDelete = async () => {
       :loading="loading"
       item-value="id_categoria"
       density="comfortable"
-      no-data-text="No hay categorías registradas."
-      items-per-page-text="Filas por página"
+      no-data-text="No hi ha categories registrades."
+      items-per-page-text="Files per pàgina"
       class="admin-table"
     >
       <template #item.nom_categoria="{ item }">
@@ -180,28 +180,28 @@ const confirmDelete = async () => {
           :color="associatedQuestionsCount(item) > 0 ? 'primary' : 'default'"
           variant="tonal"
         >
-          {{ isGeneralCategory(item) ? `${item.num_preguntas} (todas)` : associatedQuestionsCount(item) }}
+          {{ isGeneralCategory(item) ? `${item.num_preguntas} (totes)` : associatedQuestionsCount(item) }}
         </v-chip>
       </template>
 
       <template #item.actions="{ item }">
         <div class="d-flex justify-end ga-2">
           <v-btn size="small" variant="outlined" class="app-btn-secondary" @click="openEdit(item)">
-            Editar
+            Edita
           </v-btn>
           <v-btn size="small" variant="tonal" color="error" class="app-btn-danger" @click="openDeleteConfirm(item)">
-            Eliminar
+            Suprimeix
           </v-btn>
         </div>
       </template>
     </v-data-table>
 
-    <!-- Diálogo Crear / Editar categoría -->
+    <!-- Diàleg Crea / Edita categoria -->
     <v-dialog v-model="formDialog" max-width="480" transition="dialog-bottom-transition">
       <v-card class="app-dialog-card">
         <v-card-title class="app-dialog-header px-5 py-4">
           <h3 class="app-dialog-title">
-            {{ editingId ? 'Editar categoría' : 'Nueva categoría' }}
+            {{ editingId ? 'Edita la categoria' : 'Nova categoria' }}
           </h3>
         </v-card-title>
         <v-card-text class="pt-5 px-5">
@@ -218,8 +218,8 @@ const confirmDelete = async () => {
           <v-form ref="formRef" @submit.prevent="saveCategory">
             <v-text-field
               v-model="formData.nom_categoria"
-              label="Nombre de la categoría *"
-              placeholder="Ej: Ciencia, Historia, Deportes..."
+              label="Nom de la categoria *"
+              placeholder="Ex.: Ciència, Història, Esports..."
               variant="outlined"
               density="comfortable"
               :rules="nameRules"
@@ -230,20 +230,20 @@ const confirmDelete = async () => {
         </v-card-text>
         <v-card-actions class="app-dialog-actions px-5 py-3 justify-end ga-2">
           <v-btn variant="outlined" class="app-btn-secondary" :disabled="saving" @click="formDialog = false">
-            Cancelar
+            Cancel·la
           </v-btn>
           <v-btn variant="flat" class="app-btn-primary" :loading="saving" @click="saveCategory">
-            {{ editingId ? 'Guardar cambios' : 'Crear categoría' }}
+            {{ editingId ? 'Desa els canvis' : 'Desa' }}
           </v-btn>
         </v-card-actions>
       </v-card>
     </v-dialog>
 
-    <!-- Diálogo Confirmar eliminación -->
+    <!-- Diàleg Confirma supressió -->
     <v-dialog v-model="deleteDialog" max-width="480" transition="dialog-bottom-transition">
       <v-card class="app-dialog-card">
         <v-card-title class="app-dialog-header px-5 py-4">
-          <h3 class="app-dialog-title">Confirmar eliminación</h3>
+          <h3 class="app-dialog-title">Confirma la supressió</h3>
         </v-card-title>
         <v-card-text class="pt-5 px-5">
           <v-alert
@@ -252,7 +252,7 @@ const confirmDelete = async () => {
             variant="tonal"
             class="mb-3"
           >
-            La categoría <strong>General</strong> es la categoría comodín del sistema y no puede eliminarse.
+            La categoria <strong>General</strong> és la categoria comodí del sistema i no es pot suprimir.
           </v-alert>
 
           <v-alert
@@ -261,20 +261,20 @@ const confirmDelete = async () => {
             variant="tonal"
             class="mb-3"
           >
-            La categoría <strong>{{ categoryToDelete?.nom_categoria }}</strong> tiene
+            La categoria <strong>{{ categoryToDelete?.nom_categoria }}</strong> té
             <strong>{{ associatedQuestionsCount(categoryToDelete) }}</strong>
-            {{ associatedQuestionsCount(categoryToDelete) === 1 ? 'pregunta asociada' : 'preguntas asociadas' }}.
-            Reasigna o elimina esas preguntas antes de borrarla.
+            {{ associatedQuestionsCount(categoryToDelete) === 1 ? 'pregunta associada' : 'preguntes associades' }}.
+            Reassigna o suprimeix aquestes preguntes abans d'esborrar-la.
           </v-alert>
 
           <p v-else class="mb-0">
-            ¿Estás seguro de que quieres eliminar la categoría
-            <strong>{{ categoryToDelete?.nom_categoria }}</strong>? Esta acción no se puede deshacer.
+            Segur que vols suprimir la categoria
+            <strong>{{ categoryToDelete?.nom_categoria }}</strong>? Aquesta acció no es pot desfer.
           </p>
         </v-card-text>
         <v-card-actions class="app-dialog-actions px-5 py-3 justify-end ga-2">
           <v-btn variant="outlined" class="app-btn-secondary" :disabled="deleting" @click="deleteDialog = false">
-            Cancelar
+            Cancel·la
           </v-btn>
           <v-btn
             v-if="!isGeneralCategory(categoryToDelete) && associatedQuestionsCount(categoryToDelete) === 0"
@@ -284,7 +284,7 @@ const confirmDelete = async () => {
             :loading="deleting"
             @click="confirmDelete"
           >
-            Eliminar
+            Suprimeix
           </v-btn>
         </v-card-actions>
       </v-card>

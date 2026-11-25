@@ -157,7 +157,7 @@ async function crearPartida(body = {}, sala) {
   const validation = CrearPartidaDTO.safeParse(partidaData);
 
   if (!validation.success) {
-    const error = new Error("Datos de partida no válidos");
+    const error = new Error("Dades de partida no vàlides");
     error.name = "ValidationError";
     error.issues = validation.error.issues;
     throw error;

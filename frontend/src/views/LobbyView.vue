@@ -81,7 +81,7 @@ const etiquetaMode = computed(() =>
 const nomCategoriaActual = computed(() => {
   const id = Number(game.configuracio.idCategoria || 8)
   const cat = categories.value.find(c => Number(c.id_categoria) === id)
-  return cat?.nom_categoria ?? (id === 8 ? 'General' : `Categoría #${id}`)
+  return cat?.nom_categoria ?? (id === 8 ? 'General' : `Categoria #${id}`)
 })
 
 const tempsPreguntaVisible = computed(() => {
@@ -136,32 +136,32 @@ const salir = async () => {
         <div class="bubble-body">
           <!-- Contenidor de 2 columnes -->
           <div class="contingut-lobby">
-            <!-- COLUMNA ESQUERRA: Resumen de la partida + Botón Editar partida -->
+            <!-- COLUMNA ESQUERRA: Resum de la partida + Botó Edita la partida -->
             <div class="columna-esquerra">
               <div class="partida-resum card card--dark">
-                <span class="etiqueta">Configuración de la partida</span>
+                <span class="etiqueta">Configuració de la partida</span>
 
                 <ul class="partida-resum__llista">
                   <li>
-                    <span class="partida-resum__clau">Categoría</span>
+                    <span class="partida-resum__clau">Categoria</span>
                     <strong class="partida-resum__valor">{{ nomCategoriaActual }}</strong>
                   </li>
                   <li>
-                    <span class="partida-resum__clau">Preguntas</span>
+                    <span class="partida-resum__clau">Preguntes</span>
                     <strong class="partida-resum__valor">{{ game.configuracio.numQuestions }}</strong>
                   </li>
                   <li>
-                    <span class="partida-resum__clau">Modo</span>
+                    <span class="partida-resum__clau">Mode</span>
                     <strong class="partida-resum__valor">{{ etiquetaMode }}</strong>
                   </li>
                   <li>
-                    <span class="partida-resum__clau">Jugadores</span>
+                    <span class="partida-resum__clau">Jugadors</span>
                     <strong class="partida-resum__valor">
                       {{ game.jugadores.length }} / {{ game.configuracio.numParticipants }}
                     </strong>
                   </li>
                   <li>
-                    <span class="partida-resum__clau">Tiempos</span>
+                    <span class="partida-resum__clau">Temps</span>
                     <strong class="partida-resum__valor">
                       {{ tempsPreguntaVisible }} · {{ tempsResultatsVisible }}
                     </strong>
@@ -176,14 +176,14 @@ const salir = async () => {
                   :disabled="!esHost"
                   @click="mostrarEditarPartida = true"
                 >
-                  Editar partida
+                  Edita la partida
                 </v-btn>
 
                 <p class="mode-pista">
                   {{
                     esHost
-                      ? 'Puedes editar las opciones antes de iniciar la partida.'
-                      : 'Solo el anfitrión puede editar la partida.'
+                      ? 'Pots editar les opcions abans d\'iniciar la partida.'
+                      : 'Només l\'amfitrió pot editar la partida.'
                   }}
                 </p>
               </div>
@@ -216,20 +216,22 @@ const salir = async () => {
                     </div>
                     <span class="jugador-nom">
                       {{ p.nom }}
-                      <span v-if="p.role === 'host'" class="host-badge">👑 Host</span>
+                      <span v-if="p.role === 'host'" class="host-badge">👑 Amfitrió</span>
                     </span>
                   </div>
 
-                  <!-- Checkbox "Listo" -->
+                  <!-- Checkbox "Llest" -->
                   <div class="jugador-listo">
                     <input
+                      :id="`llest-${p.playerId}`"
                       type="checkbox"
                       :checked="p.listo"
                       :disabled="p.playerId !== game.partida.playerId"
+                      :aria-label="`Marca ${p.nom} com a llest`"
                       @change="toggleReady(p)"
                       class="checkbox-listo"
                     />
-                    <label>Listo</label>
+                    <label :for="`llest-${p.playerId}`">Llest</label>
                   </div>
                 </div>
               </TransitionGroup>
@@ -239,7 +241,7 @@ const salir = async () => {
           <!-- BOTÓ INICIAR A BAIX A LA DRETA -->
           <div class="zona-iniciar">
             <button v-if="game.partida.role === 'host'" class="boto-iniciar" :disabled="!todosListos" @click="startGame">
-              Iniciar
+              Inicia
             </button>
             <v-btn
               color="#2c3e50"
@@ -248,7 +250,7 @@ const salir = async () => {
               class="boto-enrere"
               @click="salir"
             >
-              Salir
+              Surt
             </v-btn>
           </div>
         </div>
@@ -272,7 +274,7 @@ const salir = async () => {
       {{ snackbar.text }}
       <template #actions>
         <v-btn variant="text" color="white" size="small" @click="snackbar.show = false">
-          OK
+          D'acord
         </v-btn>
       </template>
     </v-snackbar>

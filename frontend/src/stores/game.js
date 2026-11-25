@@ -201,7 +201,7 @@ const salirSala = async () => {
       })
       if (!response.ok) {
         const data = await response.json().catch(() => ({}))
-        throw new Error(data.error || data.errors?.[0]?.message || 'Error al crear la sala')
+        throw new Error(data.error || data.errors?.[0]?.message || 'Error en crear la sala')
       }
       const data = await response.json()
       partida.value.id_participant = data.id_participant ?? null
@@ -225,7 +225,7 @@ const salirSala = async () => {
   const actualizarPartida = async (options = {}) => {
     const codi = partida.value.codi_partida
     if (!codi) {
-      throw new Error('No hay una partida activa para editar.')
+      throw new Error('No hi ha cap partida activa per editar.')
     }
 
     const response = await fetch(`${API_BASE}/rooms/${encodeURIComponent(codi)}`, {
@@ -244,7 +244,7 @@ const salirSala = async () => {
       const message =
         data.error ||
         data.errors?.[0]?.message ||
-        'No se pudo actualizar la partida.'
+        "No s'ha pogut actualitzar la partida."
       error.value = message
       errorSeq.value++
       throw new Error(message)
@@ -503,8 +503,8 @@ const salirSala = async () => {
         }
       }
     }
-    socket.onerror = () => {partida.value.estat_connexio = false; fallar('No s\'ha pogut conectar al servidor') }
-    socket.onclose = () => {partida.value.estat_connexio = false; fallar('Error de desconexió') }
+    socket.onerror = () => {partida.value.estat_connexio = false; fallar('No s\'ha pogut connectar al servidor') }
+    socket.onclose = () => {partida.value.estat_connexio = false; fallar('Error de desconnexió') }
 
   })
 
@@ -551,7 +551,7 @@ const cerrarRonda = () => {
 }
 const notificarNuevaPartida = (codi_partida) => {
   if (!socket || socket.readyState !== WebSocket.OPEN) {
-    throw new Error('No hay conexión con el servidor')
+    throw new Error('No hi ha connexió amb el servidor')
   }
 
   socket.send(JSON.stringify({

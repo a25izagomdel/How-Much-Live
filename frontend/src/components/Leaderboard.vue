@@ -28,7 +28,7 @@ const ordinal = ['1r', '2n', '3r']
 
         <div class="nombre">
           {{ j.nom }}
-          <span v-if="j.playerId === miId" class="yo">TÚ</span>
+          <span v-if="j.playerId === miId" class="yo">TU</span>
         </div>
 
         <div v-if="j.puntsRonda" class="punts-ronda">+{{ j.puntsRonda }}p</div>
