@@ -201,12 +201,6 @@ watch(
           </section>
         </div>
       </v-card-text>
-
-      <v-card-actions class="app-dialog-actions px-5 py-3 justify-end">
-        <v-btn variant="outlined" class="app-btn-secondary" @click="closeDialog">
-          Cerrar panel
-        </v-btn>
-      </v-card-actions>
     </v-card>
 
     <v-snackbar

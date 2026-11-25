@@ -281,22 +281,11 @@ const submitChanges = async () => {
     @update:model-value="emit('update:modelValue', $event)"
   >
     <v-card class="app-dialog-card">
-      <v-card-title class="app-dialog-header d-flex align-center justify-space-between px-5 py-4 ga-3">
-        <div>
-          <h2 class="app-dialog-title">Editar partida</h2>
-          <p class="app-dialog-subtitle mb-0">
-            Sala {{ game.partida.codi_partida || 'XXXX' }} · Ajusta todos los parámetros antes de empezar
-          </p>
-        </div>
-        <v-btn
-          variant="outlined"
-          size="small"
-          class="app-dialog-close-btn"
-          :disabled="saving"
-          @click="closeDialog"
-        >
-          Cerrar
-        </v-btn>
+      <v-card-title class="app-dialog-header px-5 py-4">
+        <h2 class="app-dialog-title">Editar partida</h2>
+        <p class="app-dialog-subtitle mb-0">
+          Sala {{ game.partida.codi_partida || 'XXXX' }} · Ajusta todos los parámetros antes de empezar
+        </p>
       </v-card-title>
 
       <v-card-text class="edit-dialog-body pa-5">
