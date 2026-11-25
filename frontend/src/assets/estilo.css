@@ -1895,25 +1895,30 @@
    10. Diálogos y controles Vuetify integrados con el sistema de diseño
    ========================================================================== */
 .app-dialog-card {
-  background-color: var(--color-surface) !important;
-  color: var(--color-text-dark) !important;
-  border: 2px solid var(--color-primary);
+  background: linear-gradient(
+    155deg,
+    #0d1622 0%,
+    #111e2b 52%,
+    #181233 100%
+  ) !important;
+  color: var(--color-text) !important;
+  border: 1.5px solid var(--color-primary);
   border-radius: var(--radius-lg) !important;
   box-shadow:
-    0 22px 54px rgba(3, 6, 18, 0.62),
-    0 0 28px rgba(197, 160, 89, 0.16) !important;
+    0 24px 58px rgba(3, 6, 18, 0.72),
+    0 0 30px rgba(197, 160, 89, 0.16) !important;
   overflow: hidden;
 }
 
 .app-dialog-header {
   background: linear-gradient(
     135deg,
-    var(--color-surface-dark) 0%,
-    var(--color-bg-elevated) 65%,
-    #191036 100%
+    rgba(9, 14, 28, 0.94) 0%,
+    rgba(24, 40, 58, 0.88) 65%,
+    rgba(25, 16, 54, 0.92) 100%
   );
   color: var(--color-text);
-  border-bottom: 1.5px solid var(--color-border-soft);
+  border-bottom: 1px solid var(--color-border-soft);
 }
 
 .app-dialog-title {
@@ -1934,8 +1939,8 @@
 }
 
 .app-dialog-actions {
-  background-color: var(--color-surface-soft);
-  border-top: 1px solid rgba(142, 101, 60, 0.24);
+  background-color: rgba(9, 14, 26, 0.86);
+  border-top: 1px solid rgba(197, 160, 89, 0.25);
 }
 
 .app-dialog-close-btn {
@@ -1971,17 +1976,18 @@
 
 .app-btn-secondary {
   background-color: transparent !important;
-  color: var(--color-secondary-dark) !important;
-  border: 1.5px solid var(--color-border) !important;
+  color: var(--color-primary) !important;
+  border: 1.5px solid rgba(197, 160, 89, 0.65) !important;
   font-weight: 700 !important;
   letter-spacing: 0.05em !important;
   text-transform: uppercase !important;
-  transition: transform var(--transition-fast), background-color var(--transition-fast), border-color var(--transition-fast) !important;
+  transition: transform var(--transition-fast), background-color var(--transition-fast), border-color var(--transition-fast), color var(--transition-fast) !important;
 }
 
 .app-btn-secondary:hover:not(:disabled) {
-  background-color: var(--color-surface-alt) !important;
-  border-color: var(--color-primary) !important;
+  background-color: rgba(197, 160, 89, 0.16) !important;
+  border-color: var(--color-primary-hover) !important;
+  color: var(--color-primary-hover) !important;
   transform: translateY(-1px);
 }
 
@@ -1994,27 +2000,27 @@
 
 .app-btn-danger:hover:not(:disabled) {
   transform: translateY(-1px);
-  box-shadow: 0 6px 14px rgba(201, 74, 74, 0.28) !important;
+  box-shadow: 0 6px 14px rgba(224, 90, 90, 0.3) !important;
 }
 
-/* Tabla Vuetify adaptada al tema crema y dorado */
+/* Tabla Vuetify adaptada al tema oscuro y dorado */
 .admin-table {
-  background-color: var(--color-surface) !important;
-  color: var(--color-text-dark) !important;
-  border: 1.5px solid rgba(142, 101, 60, 0.3) !important;
+  background-color: rgba(13, 22, 34, 0.78) !important;
+  color: var(--color-text) !important;
+  border: 1px solid rgba(197, 160, 89, 0.3) !important;
   border-radius: var(--radius-md) !important;
   overflow: hidden;
   box-shadow: var(--shadow-sm);
 }
 
 .admin-table .v-data-table__th {
-  background-color: var(--color-surface-soft) !important;
-  color: var(--color-secondary-dark) !important;
+  background-color: var(--color-bg-elevated) !important;
+  color: var(--color-primary) !important;
   font-size: var(--text-xs) !important;
   font-weight: 700 !important;
   letter-spacing: 0.07em !important;
   text-transform: uppercase !important;
-  border-bottom: 1.5px solid rgba(142, 101, 60, 0.25) !important;
+  border-bottom: 1px solid rgba(197, 160, 89, 0.28) !important;
 }
 
 .admin-table tbody tr {
@@ -2022,11 +2028,17 @@
 }
 
 .admin-table tbody tr:nth-child(even) {
-  background-color: rgba(245, 240, 229, 0.45);
+  background-color: rgba(24, 40, 58, 0.42);
 }
 
 .admin-table tbody tr:hover {
-  background-color: var(--color-surface-alt) !important;
+  background-color: rgba(197, 160, 89, 0.12) !important;
+}
+
+.admin-table .v-data-table-footer {
+  background-color: rgba(9, 14, 26, 0.72);
+  color: var(--color-text-muted);
+  border-top: 1px solid rgba(197, 160, 89, 0.2);
 }
 
 /* ==========================================================================

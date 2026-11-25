@@ -229,7 +229,7 @@ watch(
 <style scoped>
 .admin-dialog-body {
   min-height: 460px;
-  background-color: var(--color-surface);
+  background-color: transparent;
 }
 
 .admin-layout {
@@ -239,14 +239,14 @@ watch(
 }
 
 .admin-menu {
-  background-color: var(--color-surface-soft);
-  border-right: 1.5px solid rgba(142, 101, 60, 0.25);
+  background-color: rgba(9, 14, 26, 0.65);
+  border-right: 1px solid rgba(197, 160, 89, 0.24);
   padding-top: var(--space-3);
 }
 
 .admin-menu__label {
   padding: 0 var(--space-4) var(--space-2);
-  color: var(--color-secondary-dark);
+  color: var(--color-primary);
   font-size: var(--text-xs);
   font-weight: 700;
   letter-spacing: 0.1em;
@@ -255,7 +255,7 @@ watch(
 
 .admin-menu__item {
   border: 1.5px solid transparent;
-  color: var(--color-text-dark);
+  color: var(--color-text);
   transition:
     background-color var(--transition-fast),
     border-color var(--transition-fast),
@@ -264,13 +264,13 @@ watch(
 }
 
 .admin-menu__item:hover {
-  background-color: var(--color-surface-alt);
-  border-color: rgba(197, 160, 89, 0.45);
+  background-color: rgba(197, 160, 89, 0.12);
+  border-color: rgba(197, 160, 89, 0.4);
   transform: translateX(2px);
 }
 
 .admin-menu__item--active {
-  background: linear-gradient(135deg, var(--color-surface-dark) 0%, var(--color-bg-elevated) 100%) !important;
+  background: linear-gradient(135deg, rgba(36, 56, 44, 0.9) 0%, rgba(24, 40, 58, 0.95) 100%) !important;
   color: var(--color-text) !important;
   border-color: var(--color-primary) !important;
   box-shadow: var(--shadow-sm);
@@ -289,7 +289,7 @@ watch(
 .admin-content {
   min-width: 0;
   overflow-x: auto;
-  background-color: var(--color-surface);
+  background-color: transparent;
 }
 
 .admin-section-fade-enter-active,
@@ -314,7 +314,7 @@ watch(
 
   .admin-menu {
     border-right: none;
-    border-bottom: 1.5px solid rgba(142, 101, 60, 0.25);
+    border-bottom: 1px solid rgba(197, 160, 89, 0.24);
   }
 }
 </style>

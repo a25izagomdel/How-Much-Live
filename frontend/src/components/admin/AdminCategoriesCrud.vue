@@ -177,7 +177,7 @@ const confirmDelete = async () => {
       <template #item.num_preguntas="{ item }">
         <v-chip
           size="small"
-          :color="associatedQuestionsCount(item) > 0 ? 'secondary' : 'default'"
+          :color="associatedQuestionsCount(item) > 0 ? 'primary' : 'default'"
           variant="tonal"
         >
           {{ isGeneralCategory(item) ? `${item.num_preguntas} (todas)` : associatedQuestionsCount(item) }}

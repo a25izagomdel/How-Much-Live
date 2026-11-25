@@ -467,7 +467,7 @@ const submitChanges = async () => {
 
 <style scoped>
 .edit-dialog-body {
-  background-color: var(--color-surface);
+  background-color: transparent;
 }
 
 .edit-form {
@@ -477,8 +477,8 @@ const submitChanges = async () => {
 }
 
 .edit-section {
-  background-color: var(--color-surface-soft);
-  border: 1px solid rgba(142, 101, 60, 0.25);
+  background-color: rgba(17, 30, 43, 0.72);
+  border: 1px solid rgba(197, 160, 89, 0.28);
   border-radius: var(--radius-md);
   padding: var(--space-4);
   animation: formSectionIn 0.25s cubic-bezier(0.22, 1, 0.36, 1) both;
@@ -488,12 +488,12 @@ const submitChanges = async () => {
   font-family: var(--font-serif);
   font-size: var(--text-base);
   font-weight: 700;
-  color: var(--color-secondary-dark);
+  color: var(--color-primary);
   letter-spacing: 0.04em;
   text-transform: uppercase;
   margin-bottom: var(--space-3);
   padding-bottom: var(--space-2);
-  border-bottom: 1px solid rgba(142, 101, 60, 0.2);
+  border-bottom: 1px solid rgba(197, 160, 89, 0.22);
 }
 
 .edit-grid-2 {

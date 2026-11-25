@@ -373,7 +373,7 @@ const confirmDelete = async () => {
       </template>
 
       <template #item.nom_categoria="{ item }">
-        <v-chip size="small" color="secondary" variant="tonal">
+        <v-chip size="small" color="primary" variant="tonal">
           {{ item.nom_categoria || `ID ${item.id_categoria}` }}
         </v-chip>
       </template>
@@ -414,8 +414,8 @@ const confirmDelete = async () => {
         <v-tabs
           v-if="!editingId"
           v-model="createMode"
-          color="secondary"
-          bg-color="surface-variant"
+          color="primary"
+          bg-color="#0d1622"
           class="px-5 admin-tabs"
         >
           <v-tab value="manual">Creación manual</v-tab>

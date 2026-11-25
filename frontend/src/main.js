@@ -10,22 +10,22 @@ import * as directives from 'vuetify/directives'
 
 
 const howMuchTheme = {
-  dark: false,
+  dark: true,
   colors: {
     background: '#0d1622',
-    surface: '#fdfbf7',
-    'surface-variant': '#f5f0e5',
-    'on-surface': '#111e2b',
-    'on-surface-variant': '#5c4b3b',
+    surface: '#111e2b',
+    'surface-variant': '#18283a',
+    'on-surface': '#f7f3eb',
+    'on-surface-variant': '#c8c0b4',
     primary: '#c5a059',
     'on-primary': '#0d1622',
-    secondary: '#8e653c',
-    'on-secondary': '#fdfbf7',
+    secondary: '#d8b774',
+    'on-secondary': '#0d1622',
     accent: '#24382c',
-    info: '#18283a',
+    info: '#38bdf8',
     success: '#2e9e5b',
     warning: '#d99b26',
-    error: '#c94a4a',
+    error: '#e05a5a',
   },
 }
 
@@ -43,16 +43,24 @@ const vuetify = createVuetify({
       rounded: 'pill',
     },
     VTextField: {
-      color: 'secondary',
-      bgColor: '#fdfbf7',
+      color: 'primary',
+      baseColor: 'rgba(197, 160, 89, 0.5)',
+      bgColor: '#0d1622',
     },
     VSelect: {
-      color: 'secondary',
-      bgColor: '#fdfbf7',
+      color: 'primary',
+      baseColor: 'rgba(197, 160, 89, 0.5)',
+      bgColor: '#0d1622',
     },
     VTextarea: {
-      color: 'secondary',
-      bgColor: '#fdfbf7',
+      color: 'primary',
+      baseColor: 'rgba(197, 160, 89, 0.5)',
+      bgColor: '#0d1622',
+    },
+    VAutocomplete: {
+      color: 'primary',
+      baseColor: 'rgba(197, 160, 89, 0.5)',
+      bgColor: '#0d1622',
     },
     VDialog: {
       transition: 'dialog-bottom-transition',
