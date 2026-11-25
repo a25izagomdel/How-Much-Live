@@ -590,8 +590,10 @@ Otros ficheros: `preguntas.sql` es un extra opcional de preguntas (IDs 16–499,
 sin categoría General) que el deploy no aplica. Todas las respuestas y rangos son enteros y
 respetan el tipo `BIGINT` de `init.sql`: el script ya no altera el esquema de `PREGUNTA`. Los
 valores fraccionarios originales se redondearon al entero más cercano y las dos preguntas
-sub-unidad (IDs 269 y 284) se expresan ahora en mil·litres. `datos_prueba.sql` y
-`script_BBDD.sql` están obsoletos.
+sub-unidad (IDs 269 y 284) se expresan ahora en mil·litres. Los rangos están descentrados de forma
+determinista (ID par → respuesta al ~25 % del rango; ID impar → ~75 %) sin tocar la respuesta
+correcta; la migración manual `2026-11-24_rangos_preguntas_descentradas.sql` aplica el mismo ajuste
+a una base ya creada. `datos_prueba.sql` y `script_BBDD.sql` están obsoletos.
 
 ---
 

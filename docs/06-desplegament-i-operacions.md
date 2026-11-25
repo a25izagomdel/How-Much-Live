@@ -174,8 +174,14 @@ Docker de producció ni substituir `service-manager/`.
 | `2026-11-19_pregunta_imagen.sql` | Afegeix `PREGUNTA.imagen_url`, `imagen_keyword` i `imagen_alt`, i omple els metadats de les 15 preguntes inicials | **Automàticament** a cada desplegament, via `db-compat.sh`, en tercer lloc. Idempotent i sense efecte si ja hi és; la imatge final la resol Unsplash de forma opcional |
 | `2026-11-22_pregunta_duplicados_unique.sql` | Reassigna les `RONDA` de duplicats exactes i afegeix `UNIQUE (enunciat(190), id_categoria)` per evitar preguntes repetides en importar | **Automàticament** a cada desplegament, via `db-compat.sh`, en quart lloc. Idempotent; no esborra files alienes i aborta si hi ha col·lisions de prefix |
 | `2026-11-22_respuesta_valor_bigint.sql` | Passa `RESPUESTA.valor_estimat` de `INT` a `BIGINT` | **Automàticament** a cada desplegament, via `db-compat.sh`, en cinquè i darrer lloc. Idempotent i sense efecte si ja hi és |
+| `2026-11-24_rangos_preguntas_descentradas.sql` | Descentra els rangs de les preguntes 16-499: manté `resposta_correcta` i mou `minimo`/`maximo` (id parell ~25 %, imparell ~75 %) | **Manual**; no l'aplica `db-compat.sh` perquè és un canvi de dades, no d'esquema. Idempotent i amb guarda per enunciat i valors antics |
 | `2026-11-15_compat_rejoin_token_nullable.sql` | Fa nullable `PARTICIPANTS.rejoin_token`; no elimina res | Històric. Ja **no** s'aplica automàticament; el substitueix la migració del 17/11 |
 | `2026-11-15_rollback_rejoin_token.sql` | Elimina `PARTICIPANTS.rejoin_token` i el seu índex únic i torna `RESPUESTA.id_participant` a `RESTRICT` | Manual i opcional, **incompatible** amb el codi actual: el deixaria sense poder desar el token |
+
+La migració de rangs del 24/11 és de dades i **no** entra a `db-compat.sh`: s'ha de llançar a mà,
+en una finestra sense sales actives (una ronda oberta té el rang a memòria). No sobrescriu les
+preguntes editades per un administrador perquè la guarda comprova enunciat i valors antics, i una
+segona execució no fa res.
 
 Per a un volum antic, `db-compat.sh` aplica les cinc migracions vigents en ordre; no cal executar-les
 a mà. Si cal llançar alguna manualment (diagnòstic, per exemple):
