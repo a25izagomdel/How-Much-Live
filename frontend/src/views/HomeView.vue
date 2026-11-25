@@ -199,9 +199,10 @@ const unirse = async () => {
             <div class="admin-trigger">
               <v-btn
                 variant="outlined"
-                color="#c5a059"
+                color="primary"
+                rounded="pill"
                 block
-                class="admin-trigger__btn"
+                class="admin-trigger__btn boto-enrere"
                 @click="mostrarAdmin = true"
               >
                 Administración

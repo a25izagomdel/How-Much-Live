@@ -1891,6 +1891,144 @@
   }
 }
 
+/* ==========================================================================
+   10. Diálogos y controles Vuetify integrados con el sistema de diseño
+   ========================================================================== */
+.app-dialog-card {
+  background-color: var(--color-surface) !important;
+  color: var(--color-text-dark) !important;
+  border: 2px solid var(--color-primary);
+  border-radius: var(--radius-lg) !important;
+  box-shadow:
+    0 22px 54px rgba(3, 6, 18, 0.62),
+    0 0 28px rgba(197, 160, 89, 0.16) !important;
+  overflow: hidden;
+}
+
+.app-dialog-header {
+  background: linear-gradient(
+    135deg,
+    var(--color-surface-dark) 0%,
+    var(--color-bg-elevated) 65%,
+    #191036 100%
+  );
+  color: var(--color-text);
+  border-bottom: 1.5px solid var(--color-border-soft);
+}
+
+.app-dialog-title {
+  font-family: var(--font-serif);
+  font-size: clamp(1.15rem, 2.2vw, 1.45rem);
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--color-primary);
+  margin: 0;
+  line-height: 1.25;
+}
+
+.app-dialog-subtitle {
+  font-size: var(--text-sm);
+  color: var(--color-text-muted);
+  margin: 2px 0 0;
+}
+
+.app-dialog-actions {
+  background-color: var(--color-surface-soft);
+  border-top: 1px solid rgba(142, 101, 60, 0.24);
+}
+
+.app-dialog-close-btn {
+  border-color: var(--color-primary) !important;
+  color: var(--color-primary) !important;
+  font-weight: 700 !important;
+  letter-spacing: 0.06em !important;
+  text-transform: uppercase !important;
+  transition: transform var(--transition-fast), background-color var(--transition-fast), box-shadow var(--transition-fast) !important;
+}
+
+.app-dialog-close-btn:hover {
+  background-color: rgba(197, 160, 89, 0.16) !important;
+  transform: translateY(-1px);
+}
+
+.app-btn-primary {
+  background-color: var(--color-action) !important;
+  color: var(--color-text) !important;
+  border: 1.5px solid var(--color-primary) !important;
+  font-weight: 700 !important;
+  letter-spacing: 0.06em !important;
+  text-transform: uppercase !important;
+  transition: transform var(--transition-fast), background-color var(--transition-fast), color var(--transition-fast), box-shadow var(--transition-fast) !important;
+}
+
+.app-btn-primary:hover:not(:disabled) {
+  background-color: var(--color-primary) !important;
+  color: var(--color-bg) !important;
+  transform: translateY(-2px);
+  box-shadow: 0 8px 18px rgba(197, 160, 89, 0.3) !important;
+}
+
+.app-btn-secondary {
+  background-color: transparent !important;
+  color: var(--color-secondary-dark) !important;
+  border: 1.5px solid var(--color-border) !important;
+  font-weight: 700 !important;
+  letter-spacing: 0.05em !important;
+  text-transform: uppercase !important;
+  transition: transform var(--transition-fast), background-color var(--transition-fast), border-color var(--transition-fast) !important;
+}
+
+.app-btn-secondary:hover:not(:disabled) {
+  background-color: var(--color-surface-alt) !important;
+  border-color: var(--color-primary) !important;
+  transform: translateY(-1px);
+}
+
+.app-btn-danger {
+  font-weight: 700 !important;
+  letter-spacing: 0.05em !important;
+  text-transform: uppercase !important;
+  transition: transform var(--transition-fast), box-shadow var(--transition-fast) !important;
+}
+
+.app-btn-danger:hover:not(:disabled) {
+  transform: translateY(-1px);
+  box-shadow: 0 6px 14px rgba(201, 74, 74, 0.28) !important;
+}
+
+/* Tabla Vuetify adaptada al tema crema y dorado */
+.admin-table {
+  background-color: var(--color-surface) !important;
+  color: var(--color-text-dark) !important;
+  border: 1.5px solid rgba(142, 101, 60, 0.3) !important;
+  border-radius: var(--radius-md) !important;
+  overflow: hidden;
+  box-shadow: var(--shadow-sm);
+}
+
+.admin-table .v-data-table__th {
+  background-color: var(--color-surface-soft) !important;
+  color: var(--color-secondary-dark) !important;
+  font-size: var(--text-xs) !important;
+  font-weight: 700 !important;
+  letter-spacing: 0.07em !important;
+  text-transform: uppercase !important;
+  border-bottom: 1.5px solid rgba(142, 101, 60, 0.25) !important;
+}
+
+.admin-table tbody tr {
+  transition: background-color var(--transition-fast);
+}
+
+.admin-table tbody tr:nth-child(even) {
+  background-color: rgba(245, 240, 229, 0.45);
+}
+
+.admin-table tbody tr:hover {
+  background-color: var(--color-surface-alt) !important;
+}
+
 /* --------------------------------------------------------------------------
    Accesibilidad: reduce o desactiva animaciones si el usuario lo prefiere
    -------------------------------------------------------------------------- */

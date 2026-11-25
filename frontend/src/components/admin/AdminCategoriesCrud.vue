@@ -145,7 +145,7 @@ const confirmDelete = async () => {
         clearable
         class="admin-section__search"
       />
-      <v-btn color="primary" variant="flat" @click="openCreate">
+      <v-btn variant="flat" class="app-btn-primary" @click="openCreate">
         + Nueva categoría
       </v-btn>
     </div>
@@ -177,7 +177,7 @@ const confirmDelete = async () => {
       <template #item.num_preguntas="{ item }">
         <v-chip
           size="small"
-          :color="associatedQuestionsCount(item) > 0 ? 'primary' : 'default'"
+          :color="associatedQuestionsCount(item) > 0 ? 'secondary' : 'default'"
           variant="tonal"
         >
           {{ isGeneralCategory(item) ? `${item.num_preguntas} (todas)` : associatedQuestionsCount(item) }}
@@ -186,10 +186,10 @@ const confirmDelete = async () => {
 
       <template #item.actions="{ item }">
         <div class="d-flex justify-end ga-2">
-          <v-btn size="small" variant="tonal" color="primary" @click="openEdit(item)">
+          <v-btn size="small" variant="outlined" class="app-btn-secondary" @click="openEdit(item)">
             Editar
           </v-btn>
-          <v-btn size="small" variant="tonal" color="error" @click="openDeleteConfirm(item)">
+          <v-btn size="small" variant="tonal" color="error" class="app-btn-danger" @click="openDeleteConfirm(item)">
             Eliminar
           </v-btn>
         </div>
@@ -197,13 +197,14 @@ const confirmDelete = async () => {
     </v-data-table>
 
     <!-- Diálogo Crear / Editar categoría -->
-    <v-dialog v-model="formDialog" max-width="480">
-      <v-card>
-        <v-card-title class="text-h6 pt-4 px-5">
-          {{ editingId ? 'Editar categoría' : 'Nueva categoría' }}
+    <v-dialog v-model="formDialog" max-width="480" transition="dialog-bottom-transition">
+      <v-card class="app-dialog-card">
+        <v-card-title class="app-dialog-header px-5 py-4">
+          <h3 class="app-dialog-title">
+            {{ editingId ? 'Editar categoría' : 'Nueva categoría' }}
+          </h3>
         </v-card-title>
-        <v-divider />
-        <v-card-text class="pt-4 px-5">
+        <v-card-text class="pt-5 px-5">
           <v-alert
             v-if="formError"
             type="error"
@@ -227,12 +228,11 @@ const confirmDelete = async () => {
             />
           </v-form>
         </v-card-text>
-        <v-divider />
-        <v-card-actions class="px-5 py-3 justify-end">
-          <v-btn variant="text" :disabled="saving" @click="formDialog = false">
+        <v-card-actions class="app-dialog-actions px-5 py-3 justify-end ga-2">
+          <v-btn variant="outlined" class="app-btn-secondary" :disabled="saving" @click="formDialog = false">
             Cancelar
           </v-btn>
-          <v-btn color="primary" variant="flat" :loading="saving" @click="saveCategory">
+          <v-btn variant="flat" class="app-btn-primary" :loading="saving" @click="saveCategory">
             {{ editingId ? 'Guardar cambios' : 'Crear categoría' }}
           </v-btn>
         </v-card-actions>
@@ -240,13 +240,12 @@ const confirmDelete = async () => {
     </v-dialog>
 
     <!-- Diálogo Confirmar eliminación -->
-    <v-dialog v-model="deleteDialog" max-width="480">
-      <v-card>
-        <v-card-title class="text-h6 pt-4 px-5">
-          Confirmar eliminación
+    <v-dialog v-model="deleteDialog" max-width="480" transition="dialog-bottom-transition">
+      <v-card class="app-dialog-card">
+        <v-card-title class="app-dialog-header px-5 py-4">
+          <h3 class="app-dialog-title">Confirmar eliminación</h3>
         </v-card-title>
-        <v-divider />
-        <v-card-text class="pt-4 px-5">
+        <v-card-text class="pt-5 px-5">
           <v-alert
             v-if="isGeneralCategory(categoryToDelete)"
             type="warning"
@@ -273,15 +272,15 @@ const confirmDelete = async () => {
             <strong>{{ categoryToDelete?.nom_categoria }}</strong>? Esta acción no se puede deshacer.
           </p>
         </v-card-text>
-        <v-divider />
-        <v-card-actions class="px-5 py-3 justify-end">
-          <v-btn variant="text" :disabled="deleting" @click="deleteDialog = false">
+        <v-card-actions class="app-dialog-actions px-5 py-3 justify-end ga-2">
+          <v-btn variant="outlined" class="app-btn-secondary" :disabled="deleting" @click="deleteDialog = false">
             Cancelar
           </v-btn>
           <v-btn
             v-if="!isGeneralCategory(categoryToDelete) && associatedQuestionsCount(categoryToDelete) === 0"
             color="error"
             variant="flat"
+            class="app-btn-danger"
             :loading="deleting"
             @click="confirmDelete"
           >
@@ -311,10 +310,5 @@ const confirmDelete = async () => {
 .admin-section__search {
   min-width: 240px;
   flex: 1 1 260px;
-}
-
-.admin-table {
-  border: 1px solid rgba(0, 0, 0, 0.12);
-  border-radius: 8px;
 }
 </style>
