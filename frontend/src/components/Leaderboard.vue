@@ -9,7 +9,12 @@ const ordinal = ['1r', '2n', '3r']
 
 <template>
   <div class="leaderboard">
-    <div v-for="(j, i) in jugadores" :key="j.playerId" class="fila">
+    <div
+      v-for="(j, i) in jugadores"
+      :key="j.playerId"
+      class="fila"
+      :style="{ animationDelay: `${Math.min(i, 8) * 45}ms` }"
+    >
       <v-card
         class="tarjeta"
         :class="{ 'tarjeta--yo': j.playerId === miId }"
@@ -50,6 +55,24 @@ const ordinal = ['1r', '2n', '3r']
   display: flex;
   align-items: center;
   gap: var(--space-3);
+  animation: leaderboardIn 0.28s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes leaderboardIn {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fila {
+    animation: none;
+  }
 }
 
 .tarjeta {

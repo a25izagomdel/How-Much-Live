@@ -268,7 +268,16 @@ watch(
           </v-alert>
 
           <div class="botones">
-            <v-btn color="#2c3e50" v-if="game.partida.role === 'host'" @click="tornarASala" :disabled="creandoNuevaPartida" class="boto-enrere">Tornar a sala</v-btn>
+            <v-btn
+              v-if="game.partida.role === 'host'"
+              color="#2c3e50"
+              :loading="creandoNuevaPartida"
+              :disabled="creandoNuevaPartida"
+              class="boto-enrere"
+              @click="tornarASala"
+            >
+              Tornar a sala
+            </v-btn>
             <v-btn color="#2c3e50" @click="salir" class="boto-enrere">Salir</v-btn>
           </div>
         </div>
@@ -437,6 +446,13 @@ watch(
   border: 1px solid rgba(142, 101, 60, 0.2);
   color: var(--color-text-dark);
   text-align: left;
+  transition: transform var(--transition-fast), box-shadow var(--transition-fast), border-color var(--transition-fast);
+}
+
+.resultat-fila:hover {
+  transform: translateY(-2px);
+  border-color: var(--color-primary);
+  box-shadow: var(--shadow-sm);
 }
 
 .resultat-fila--yo {

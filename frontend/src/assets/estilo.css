@@ -2029,6 +2029,66 @@
   background-color: var(--color-surface-alt) !important;
 }
 
+/* ==========================================================================
+   11. Mejoras visuales ligeras (diálogos, tarjetas, listas y formularios)
+   ========================================================================== */
+.v-overlay__scrim {
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
+}
+
+.caixa-codi,
+.codi-sala {
+  transition: transform var(--transition-fast), box-shadow var(--transition-fast), border-color var(--transition-fast);
+}
+
+.caixa-codi:hover,
+.codi-sala:hover {
+  transform: translateY(-1px);
+  border-color: var(--color-primary-hover);
+  box-shadow: 0 6px 18px rgba(197, 160, 89, 0.25);
+}
+
+.card--dark {
+  box-shadow: 0 10px 26px rgba(3, 6, 18, 0.38);
+  transition: border-color var(--transition-base), box-shadow var(--transition-base);
+}
+
+.card--dark:hover {
+  border-color: rgba(197, 160, 89, 0.58);
+  box-shadow: 0 14px 32px rgba(3, 6, 18, 0.46), 0 0 18px rgba(197, 160, 89, 0.1);
+}
+
+.admin-section {
+  animation: uiFadeUp 0.24s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes uiFadeUp {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.form-slide-enter-active,
+.form-slide-leave-active {
+  transition: opacity 0.22s ease, transform 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.form-slide-enter-from {
+  opacity: 0;
+  transform: translateY(8px);
+}
+
+.form-slide-leave-to {
+  opacity: 0;
+  transform: translateY(-6px);
+}
+
 /* --------------------------------------------------------------------------
    Accesibilidad: reduce o desactiva animaciones si el usuario lo prefiere
    -------------------------------------------------------------------------- */
@@ -2065,9 +2125,15 @@
 
   .question-card--enter,
   .app-bubble,
-  .question-image__img {
+  .question-image__img,
+  .admin-section {
     animation: none;
     opacity: 1;
     transform: none;
+  }
+
+  .form-slide-enter-active,
+  .form-slide-leave-active {
+    transition: none;
   }
 }
