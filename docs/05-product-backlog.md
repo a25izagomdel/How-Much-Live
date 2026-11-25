@@ -97,3 +97,36 @@ format de les dades s'han de tancar abans d'implementar-les.
 | El gestor necessita el socket de Docker | Alt | Muntar `/var/run/docker.sock` només al gestor i validar-ho en local |
 | Sales en memòria es perden en reiniciar | Mitjà | Acceptat a l'MVP; documentat a `AGENTS.md` i `docs/03` |
 | Temps de la setmana 3 | Alt | Congelar abast: P0 abans que cap P1 |
+
+## 6. Backlog d'IDEA PARTY (proposta, no implementada)
+
+Aquestes històries són **additives** al backlog del joc tradicional i encara no compten com a fetes.
+La font de veritat del pla és [`IDEA_PARTY.md`](IDEA_PARTY.md) §§8–10; l'estat viu a
+[`IDEA_PARTY_PROGRESS.md`](IDEA_PARTY_PROGRESS.md).
+
+| ID | Història d'usuari | Àmbit | Prio. | Depèn de | Estat |
+|---|---|---|---|---|---|
+| IP-01 | Com a jugador, vull triar IDEA PARTY a l'inici abans de crear sala. | DI | P0 | Fase 1 | [ ] |
+| IP-02 | Com a jugador, vull triar IDEA PARTY des del lobby existent sense crear un lobby nou. | DI | P0 | IP-01 | [ ] |
+| IP-03 | Com a amfitrió, vull crear una sala IDEA PARTY i rebre el meu token privat. | Servei, DI | P0 | Fase 1 | [ ] |
+| IP-04 | Com a jugador, vull unir-me amb codi i veure tothom al lobby. | Servei, DI | P0 | IP-03 | [ ] |
+| IP-05 | Com a amfitrió, vull configurar la longitud del taulell i els torns abans de començar. | DI, Servei | P0 | IP-04, D-07 | [ ] |
+| IP-06 | Com a amfitrió, vull iniciar la partida i que tothom arribi al taulell. | Servei, DI | P0 | IP-05 | [ ] |
+| IP-07 | Com a jugador, vull respondre la pregunta comuna del torn una sola vegada. | Servei, DI | P0 | IP-06 | [ ] |
+| IP-08 | Com a jugador, vull veure la distància de tothom i qui té dret a tirada. | Servei, DI | P0 | IP-07, D-02 | [ ] |
+| IP-09 | Com a jugador, vull que el servidor generi el dau i animi el meu moviment. | Servei, DI | P0 | IP-08 | [ ] |
+| IP-10 | Com a jugador, vull veure les caselles especials i els seus efectes sincronitzats. | Servei, DI | P0 | IP-09 | [ ] |
+| IP-11 | Com a jugador, vull un símbol únic i estable que em representi al taulell. | Servei, DI | P0 | IP-06, D-10 | [ ] |
+| IP-12 | Com a jugador, vull recuperar la partida després d'un F5 amb la meva posició. | Servei, DI | P0 | IP-04 | [ ] |
+| IP-13 | Com a jugador, vull saber qui ha guanyat en arribar a la darrera casella. | Servei, DI | P0 | IP-10, D-06 | [ ] |
+| IP-14 | Com a amfitrió, vull tornar al lobby amb una partida nova del mateix mode. | Servei, DI | P1 | IP-13 | [ ] |
+| IP-15 | Com a operador, vull registrar i supervisar `idea-party-service` al gestor M9. | M9, Servei | P0 | Fase 6 | [ ] |
+| IP-16 | Com a jugador, vull que el mode tradicional segueixi funcionant igual. | Servei, DI | P0 | Fase 7 | [ ] |
+| IP-17 | Com a jugador, vull que IDEA PARTY funcioni amb `game-service` aturat. | Servei, M9 | P0 | Fase 7 | [ ] |
+
+Llegenda específica: `[ ]` pendent · `[x]` fet i verificat · `[~]` en curs · `[!]` bloquejat.
+
+Aquestes històries no s'han d'assignar als sprints de §4 fins que es tanqui la decisió d'abast i
+s'aprovi la Fase 1. Les decisions D-01…D-15 de `IDEA_PARTY.md` condicionen IP-02, IP-05, IP-07,
+IP-09, IP-10, IP-11, IP-13, IP-15 i IP-17. La incoherència preexistent de US-18…US-21 es manté
+fora d'aquesta ampliació.

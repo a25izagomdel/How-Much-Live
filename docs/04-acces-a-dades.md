@@ -243,3 +243,36 @@ uneix `PARTIDA`, `RONDA`, `PREGUNTA`, `RESPUESTA` i `PARTICIPANTS`.
 
 `GET /api/partidas/:id/classificacio` → `{ codi_partida, classificacio: [{ id_participant,
 participant, punts_totals }] }`, ordenada per punts i nom amb `SUM`/`GROUP BY`.
+
+## 8. IDEA PARTY: esquema proposat `IDEA_*` (cap taula creada)
+
+La decisió aprovada per a IDEA PARTY és **MariaDB compartida amb taules noves amb prefix `IDEA_`**.
+A 25/11 no existeixen: `init.sql` continua tenint només les sis taules descrites a §§1–2 i
+`db-compat.sh` continua aplicant només les cinc migracions vigents.
+
+| Entitat | Finalitat | Restriccions proposades |
+|---|---|---|
+| `IDEA_PARTIDA` | sala, estat, categoria, longitud i torns | `codi_partida UNIQUE`; `longitud_taulell > 1` |
+| `IDEA_JUGADOR` | nom, símbol, posició, rol i token | `UNIQUE (codi_partida, nom)`; `rejoin_token UNIQUE NOT NULL` |
+| `IDEA_TABLERO` / `IDEA_CASILLA` | taulell i tipus de casella | `UNIQUE (id_partida)`, `UNIQUE (id_tablero, numero)` |
+| `IDEA_TURNO` | pregunta, estat, modalitat i termini | `UNIQUE (id_partida, numero)` |
+| `IDEA_PREGUNTA` | còpia pública de la pregunta del torn | `UNIQUE (id_turno)`; **sense FK** a `PREGUNTA` |
+| `IDEA_RESPUESTA` | estimació i distància calculada | `UNIQUE (id_turno, id_jugador)` |
+| `IDEA_EFECTO` | registre central d'efectes | `codi_efecte UNIQUE`; probabilitat dins `[0,1]` |
+
+Regles addicionals:
+
+- **Catàleg només de lectura:** l'adaptador propi llegeix `PREGUNTA`/`CATEGORIA` amb un usuari
+  dedicat amb `SELECT`; no fa servir `node_user` ni cap client de `game-service`. No exposa
+  `resposta_correcta` en DTO públics i tracta `BIGINT` com a cadena decimal amb `BigInt`.
+- **Precisió:** `resposta_correcta`, `minimo`, `maximo`, `valor_estimat` i `distancia` són `BIGINT`;
+  pool amb `supportBigNumbers`/`bigNumberStrings`. JS només és exacte fins a `2^53`.
+- **Bloqueig:** ordre fix proposat `IDEA_PARTIDA → IDEA_TURNO → IDEA_RESPUESTA`, sense transaccions
+  distribuïdes amb `game-service`.
+- **Migracions:** cal una migració nova idempotent i reflectir l'esquema a `init.sql`. **No s'ha
+  d'afegir a `db-compat.sh` sense aprovació explícita**; si només s'afegeix a `init.sql`, el CI
+  efímer passaria però el volum desplegat no tindria les taules. El terme d'aquesta decisió és D-14.
+- **CHECK:** es proposen restriccions noves, però s'han de validar contra la versió real de MariaDB
+  i replicar-les als DTO; no es modifiquen les taules existents.
+
+Detall i model complet a [`IDEA_PARTY.md`](IDEA_PARTY.md) §7. Res està implementat ni aplicat.

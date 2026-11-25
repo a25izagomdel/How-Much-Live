@@ -105,6 +105,8 @@ buits funcionals (`CHECK`, entre d'altres).
 | **Seguretat d'administració** | 🟡 | GET públics de preguntes sense `resposta_correcta`; CRUD i import/export darrere `x-admin-token` (`ADMIN_TOKEN`; `dev-admin-token` només en desenvolupament; fail-closed en producció). `/api/health` exposa `adminConfigured` i `/api/health/db` fa `SELECT 1`. |
 | **Proves** | 🟡 | 43 proves d'integració a `game-service/tests/microservices.test.js`, 12 proves unitàries i 4 proves REST a `game-service/tests/dades.test.js` (`DADES_INTEGRATION=1`, 16/16 en total) i 10 proves del gestor a `service-manager/tests/control.test.js` amb un Docker fals. Totes s'executen a `ci.yml`. Passades locals documentades: 38/38 el 18/11, **38/38 el 22/11** amb la tanda fase 1+2 i **43/43 el 23/11** amb el tercer mode; 12/12 unitàries i 16/16 amb REST el 22/11 i 12/12 de nou el 23/11, amb les cinc migracions aplicades; **10/10** del gestor el 24/11. La combinació de 43 + 10 després d'aquesta fusió encara no té una passada completa registrada aquí; els commits de l'editor del 25/11 tampoc tenen una passada registrada i no han afegit casos de prova nous. |
 
+| **IDEA PARTY (microservei independent)** | ❌ | Proposta documentada el 25/11, sense codi ni contenidor. La derivació en client, el servei `idea-party-service`, les taules `IDEA_*`, els prefixos `/idea-party/api` i `/idea-party/ws` i el registre al gestor són plans, no realitat. Font: `IDEA_PARTY.md` i `IDEA_PARTY_PROGRESS.md` |
+
 Llegenda: ✅ complert · 🟡 parcial · ❌ absent.
 
 ## 3. Bugs i forats funcionals
@@ -341,3 +343,27 @@ completa del joc necessita dues pestanyes (amfitrió i jugador), i el traspàs c
 és manual. Si el volum MySQL és antic, `db-compat.sh` aplica automàticament les cinc migracions
 vigents abans de reconstruir el stack. Unity s'ha de validar a Unity Hub `6000.3.28f1`; Electron
 s'ha provat arrencant contra el stack local, però el paquetat i la icona no s'han validat aquí.
+
+## 7. IDEA PARTY — proposta documentada, no implementada (25/11)
+
+El 25/11 s'ha completat la **Fase 0 (anàlisi i documentació)** d'una ampliació anomenada IDEA PARTY:
+un segon mode inspirat en Mario Party amb preguntes, tirades de dau, taulell, caselles especials i
+símbols de jugador. La decisió arquitectònica aprovada és **derivació en client** des del lobby
+existent, amb un microservei nou `idea-party-service/` independent de `game-service`. No s'afegeix
+un quart valor a `utils/modes.js` i no s'estenen `/api`, `/ws` ni els seus payloads.
+
+Estat real a la data: **cap línia de codi, contenidor, endpoint, esdeveniment ni taula d'IDEA PARTY**.
+No hi ha `idea-party-service/`, no hi ha prefixos `/idea-party/api` ni `/idea-party/ws`, no hi ha
+taules `IDEA_*` i `db-compat.sh` segueix aplicant només les cinc migracions vigents. Per això la
+fila de la matriu §2 és ❌ i no 🟡.
+
+La proposta completa —visió, independència obligatòria, estructura del servei, REST/WS, model
+`IDEA_*`, riscos, backlog IP-01…IP-17, fases 1–7 i 15 decisions pendents— és a
+[`IDEA_PARTY.md`](IDEA_PARTY.md). L'estat persistent, inclòs el punt de represa, és a
+[`IDEA_PARTY_PROGRESS.md`](IDEA_PARTY_PROGRESS.md). Els documents d'UX, arquitectura, dades,
+backlog, desplegament i codi s'han ampliat de manera additiva amb seccions que indiquen
+explícitament «proposta, no implementada».
+
+Qualsevol pas de la Fase 1 endavant requereix una aprovació nova i específica: aquesta auditoria
+només registra la documentació, no autoritza a crear el servei, migracions, infraestructura ni
+canvis al client.

@@ -32,6 +32,7 @@ actualizan a 24 de noviembre de 2026 (sección 6 y §9.4).
 12. [Lo que todavía no existe](#12-lo-que-todavía-no-existe)
 13. [Convenciones y seguridad](#13-convenciones-y-seguridad)
 14. [Referencias](#14-referencias)
+15. [IDEA PARTY (propuesta, no implementada)](#15-idea-party-propuesta-no-implementada)
 
 ---
 
@@ -980,3 +981,57 @@ Orden pendiente: **icono y paquete de Electron + validación del gestor M9 en pr
 | [`06-desplegament-i-operacions.md`](06-desplegament-i-operacions.md) | Deploy, migraciones y rollback |
 | [`../EXPLICACION_PROYECTO.md`](../EXPLICACION_PROYECTO.md) | Explicación centrada en el cliente Unity |
 | [`../Unity/My project/Assets/UI/README.md`](../Unity/My%20project/Assets/UI/README.md) | UXML, endpoints y configuración de Unity |
+
+---
+
+## 15. IDEA PARTY (propuesta, no implementada)
+
+A 25 de noviembre solo existe la **documentación de Fase 0**. No hay carpeta `idea-party-service/`,
+Dockerfile, contenedor, endpoint, evento WebSocket, tabla `IDEA_*` ni cambio en Vue, Unity,
+Electron, Compose, Nginx, CI o migraciones. Esta sección es una guía de lectura de la propuesta, no
+una descripción del código.
+
+**Fuente de verdad:** [`IDEA_PARTY.md`](IDEA_PARTY.md) (visión, arquitectura, reglas, API, datos,
+plan y decisiones D-01…D-15) y [`IDEA_PARTY_PROGRESS.md`](IDEA_PARTY_PROGRESS.md) (estado, tareas y
+`CONTINUAR DESDE AQUÍ`).
+
+### 15.1 Frontera con el código existente
+
+- La derivación se hace **en el cliente**: se reutilizan `HomeView.vue` y `LobbyView.vue`, pero la
+  sesión, el store, el token y el socket apuntan al servicio nuevo. `game-service/src/utils/modes.js`
+  sigue cerrado en `clasic|impostor|contrarellotge`; no se añade `idea`.
+- `idea-party-service` será CommonJS, con `package.json`, `Dockerfile`, `Dockerfile.dev`, `src/` y
+  `tests/` propios. Seguirá el patrón `routes → controllers → services → repositories → pool/mysql2`,
+  DTO zod, `AppError`, errores 500 opacos, un único pool con `supportBigNumbers`/`bigNumberStrings`,
+  SQL parametrizado y transacciones con `commit`/`rollback`/`release` en `finally`.
+- No importará ni llamará a `game-service`, no usará su `Map rooms`, sus DTO ni
+  `utils/puntuacio.js`, y no escribirá en `PARTIDA`, `RONDA`, `RESPUESTA` ni `PARTICIPANTS`. Deberá
+  funcionar con `game-service` parado. Compartirá solo infraestructura: red, MariaDB con tablas
+  propias, catálogo en lectura, Nginx/Vite, gestor y convenciones de CI.
+- El adaptador de catálogo hará `SELECT` sobre `PREGUNTA`/`CATEGORIA` con un usuario dedicado de
+  solo lectura; no usará `node_user` ni exponrá `resposta_correcta`. Los valores `BIGINT` viajarán
+  como cadenas decimales y se compararán con `BigInt` en el servidor.
+
+### 15.2 Contratos propuestos (todavía no creados)
+
+| Superficie | Valor previsto | Estado |
+|---|---|---|
+| REST | `/idea-party/api/health`, `/health/db`, `/rooms`, `/catalog/...` | ❌ no existe |
+| WebSocket | `/idea-party/ws`, cliente plano y servidor `{ type, payload }` | ❌ no existe |
+| Eventos propios | `GAME_STARTED`, `QUESTION_STARTED`, `QUESTION_RESULTS`, `DICE_ROLLED`, `PLAYER_MOVED`, `EFFECT_APPLIED`, `TURN_STARTED`, `GAME_FINISH`, `GAME_RESET` | ❌ no existen |
+| Datos | `IDEA_PARTIDA`, `IDEA_JUGADOR`, `IDEA_TABLERO`, `IDEA_CASILLA`, `IDEA_TURNO`, `IDEA_PREGUNTA`, `IDEA_RESPUESTA`, `IDEA_EFECTO` | ❌ no existen |
+| Infraestructura | servicio `:3100`, proxy en Nginx/Vite, allowlist `idea-party`, build secuencial en deploy | ❌ no aplicado |
+
+El dau, el movimiento, los efectos y la victoria los decide el servidor; el cliente solo recibe y
+anima el resultado. El token de reconexión es propio del nuevo servicio y nunca se registra en logs.
+
+### 15.3 Convenciones que se deberán conservar al implementarlo
+
+CommonJS en servicios Node, ESM en Vue; identificadores SQL y enums en catalán; nunca `sync()` de
+Sequelize para alterar el esquema; migración idempotent nueva, sin añadirla a `db-compat.sh` sin
+aprobación (D-14); `SliderInt` de Unity limitado a `int` frente a DTO `long`; y paridad de nombres
+de evento entre Vue y Unity si se decide ampliar esos clientes (D-15). Cualquier cambio de contrato
+debe documentarse primero en `IDEA_PARTY.md` y `03-arquitectura-i-protocol.md`.
+
+No dar por hecha ninguna fila de esta sección: las comprobaciones reales de esta fase se limitan a
+documentación y `git diff --check`.

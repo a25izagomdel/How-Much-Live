@@ -371,3 +371,39 @@ Pendent de validació: execució real des d'Unity en Play i en producció.
 - **Dues capes de proxy, rols distints.** Caddy termina TLS i fa `reverse_proxy frontend:80`; Nginx,
   dins del contenidor `frontend`, serveix l'SPA i proxya `/api`, `/ws` i `/manager`. El gestor no
   enruta tràfic de joc; només registra i supervisa.
+
+## 6. IDEA PARTY: frontera de servei i protocol proposat (no implementat)
+
+IDEA PARTY és una **proposta de segon servei de negoci**, no una extensió d'aquest protocol. El codi
+actual no conté cap ruta, esdeveniment, mode ni taula `idea`; aquesta secció descriu el límit que
+s'ha de respectar si se n'aprova la implementació.
+
+```text
+Vue/Electron ── /idea-party/api, /idea-party/ws ──▶ idea-party-service :3100
+                                                     │ propi Map + mysql2 + adaptador SELECT
+                                                     ▼
+                                          MariaDB (taules IDEA_*)
+game-service ── /api, /ws ──▶ MariaDB (taules actuals)
+```
+
+- **Independència:** `idea-party-service` no pot importar ni cridar `game-service`, reutilitzar el
+  `Map rooms`, els DTO, `utils/puntuacio.js` ni `utils/modes.js`, ni desar a `PARTIDA`/`RONDA`/
+  `RESPUESTA`/`PARTICIPANTS`. Ha de funcionar amb `game-service` aturat. Només comparteix xarxa,
+  MariaDB amb taules pròpies, Nginx/Vite, gestor i convencions.
+- **No s'amplia el contracte actual:** `SET_MODE` continua acceptant només `clasic`, `impostor` i
+  `contrarellotge`. No s'afegeix un valor `idea` ni nous camps als missatges existents. Els noms
+  `joined`, `ROOM_STATE`, `ROUND_STARTED`, `ROUND_RESULTS` i `NEW_GAME` d'aquest document continuen
+  sent exclusius del joc tradicional.
+- **Protocol propi proposat:** REST sota `/idea-party/api` (`/health`, `/health/db`, `/rooms`,
+  `/catalog/...`) i WS a `/idea-party/ws`, amb la mateixa convenció de client pla i servidor
+  `{ type, payload }`. Els esdeveniments propis (`GAME_STARTED`, `QUESTION_STARTED`,
+  `QUESTION_RESULTS`, `DICE_ROLLED`, `PLAYER_MOVED`, `EFFECT_APPLIED`, `TURN_STARTED`,
+  `GAME_RESET`, …) viuen en el servei nou. El client no pot enviar dau, posició ni resultats.
+- **Proxy i gestor:** caldrien `location /idea-party/api/` i `/idea-party/ws/` a Nginx i Vite, una
+  entrada `idea-party` a l'allowlist del gestor i el seu `POST /services/register` amb
+  `x-manager-password`. Caddy no canvia. No s'han afegit aquestes línies al codi.
+- **Token i logs:** token privat propi, generat al servidor i reenviat en reconnexió; mai en logs
+  ni en `GET`. Els missatges WS complets no s'han de registrar.
+
+Taules REST/WS proposes i decisions de congelació a [`IDEA_PARTY.md`](IDEA_PARTY.md) §6. Cap
+element d'aquesta secció està implementat ni verificat.

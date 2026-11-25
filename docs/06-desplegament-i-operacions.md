@@ -420,3 +420,34 @@ existeix: tots dos punts són pendents. El client necessita el stack desplegat; 
 | Electron mostra `Failed to fetch` en crear sala | La finestra s'ha obert amb `loadFile`/`file://` o apunta a un origen sense stack | Comprovar que `main.js` fa `loadURL(APP_URL)` i que `HOW_MUCH_URL` sigui assolible: `http://localhost:5173` en dev, la URL HTTPS en producció |
 | Electron no connecta el WebSocket | `APP_URL` i `WS_URL` no comparteixen hostname o el stack no és accessible | Fer servir sempre la mateixa URL a `HOW_MUCH_URL`; no barrejar `localhost` amb `127.0.0.1` en producció; revisar Caddy/Nginx i `scripts/health-check.sh` |
 | L'executable obre `localhost:5173` en un altre equip | El valor per defecte de `main.js` és local i la variable no s'ha posat a l'arrencada | Posar la URL de producció com a valor per defecte o en un accés directe que defineixi `HOW_MUCH_URL` |
+
+## 10. IDEA PARTY: infraestructura planificada (no aplicada)
+
+A 25/11 **no s'ha modificat** `docker-compose.yml`, `frontend/nginx.conf`,
+`frontend/vite.config.js`, `service-manager`, `.github/workflows/` ni `scripts/`. Aquesta secció
+descriu el que caldria aprovar i fer en la Fase 6; res d'això està desplegat ni provat.
+
+- **Contenidor:** servei nou `idea-party-service`, `build: ./idea-party-service`, port intern
+  `3100` amb `expose` (sense publicar a l'host), `env_file: .env`, xarxa `backend_network`,
+  healthcheck propi i `depends_on` de XAMPP i gestor. **No ha de muntar `/var/run/docker.sock`**.
+- **Proxy:** afegir `/idea-party/api/` i `/idea-party/ws/` a Nginx (amb `Upgrade`, `Connection`,
+  `proxy_read_timeout 3600s` i `proxy_buffering off`) i els seus `target` a Vite. Com que
+  `nginx.conf` s'hornea a la imatge, caldria reconstruir `frontend`. Caddy i `/api`, `/ws`,
+  `/manager` no canvien.
+- **Gestor:** entrada `idea-party` a `MANAGED_SERVICES_JSON`/allowlist i registre amb la capçalera
+  `x-manager-password`, copiant el patró de `game-service/src/register.js`. Sense
+  `MANAGER_PASSWORD` en producció, el registre falla tancat.
+- **CI/deploy:** `node --check` i proves del servei nou al job de build, smoke del seu `/health`,
+  un `docker-compose build idea-party-service` **seqüencial** a `deploy.yml` i un check del prefix
+  a `scripts/health-check.sh`. El desplegament continua amb `workflow_run`, aprovació manual de
+  `production` i SHA exacte.
+- **Base de dades:** migració nova idempotent per a les taules `IDEA_*` i esquema reflectit a
+  `init.sql`. **No s'afegeix a `db-compat.sh` sense autorització explícita** (D-14): avui el script
+  només aplica les cinc migracions vigents. Si la migració només va a `init.sql`, el CI efímer dona
+  un fals verd i el volum desplegat es queda sense taules.
+- **Verificació prevista:** partida completa amb `game-service` aturat (IP-17), regressió dels 43
+  tests d'integració, 16 de dades i 10 del gestor, i comprovació manual dels dos prefixos nous.
+  Cap d'aquestes ordres s'ha executat en aquesta fase documental.
+
+Pla detallat a [`IDEA_PARTY.md`](IDEA_PARTY.md) §2.7 i estat a
+[`IDEA_PARTY_PROGRESS.md`](IDEA_PARTY_PROGRESS.md).
