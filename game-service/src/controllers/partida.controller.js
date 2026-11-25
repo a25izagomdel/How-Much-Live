@@ -1,5 +1,9 @@
 const PartidaService = require("../services/partida.service.js");
-const { CrearPartidaDTO, PartidaResponseDTO } = require("../dtos/partida.dto.js");
+const {
+    CrearPartidaDTO,
+    ActualitzarPartidaDTO,
+    PartidaResponseDTO
+} = require("../dtos/partida.dto.js");
 const { RondaResponseDTO } = require("../dtos/ronda.dto.js");
 const { enviarError } = require("../utils/http-error.js");
 
@@ -72,6 +76,34 @@ class PartidaController {
             );
 
             res.json(PartidaResponseDTO(partida));
+
+        } catch (error) {
+            enviarError(res, error);
+        }
+    }
+
+    static async update(req, res) {
+        try {
+            const validation = ActualitzarPartidaDTO.safeParse(req.body);
+
+            if (!validation.success) {
+                return res.status(400).json({
+                    errors: validation.error.issues
+                });
+            }
+
+            const partida = await service.update(
+                Number(req.params.id),
+                validation.data
+            );
+
+            const resposta = PartidaResponseDTO(partida);
+
+            if (partida.rondes) {
+                resposta.rondes = partida.rondes.map(RondaResponseDTO);
+            }
+
+            res.json(resposta);
 
         } catch (error) {
             enviarError(res, error);

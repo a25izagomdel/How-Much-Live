@@ -163,6 +163,16 @@ class RondaRepository {
 
         return result.affectedRows > 0;
     }
+
+    async deleteByPartida(codi_partida, conn = null) {
+        const result = await consulta(
+            "DELETE FROM RONDA WHERE codi_partida = ?",
+            [codi_partida],
+            conn
+        );
+
+        return result.affectedRows;
+    }
 }
 
 module.exports = RondaRepository;

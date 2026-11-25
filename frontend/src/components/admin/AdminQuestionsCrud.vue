@@ -340,15 +340,16 @@ const confirmDelete = async () => {
       />
 
       <div class="d-flex ga-2 flex-wrap">
-        <v-btn color="primary" variant="flat" @click="openCreate('manual')">
+        <v-btn variant="flat" class="app-btn-primary" @click="openCreate('manual')">
           + Nueva pregunta
         </v-btn>
-        <v-btn color="secondary" variant="tonal" @click="openCreate('json')">
+        <v-btn variant="outlined" class="app-btn-secondary" @click="openCreate('json')">
           Importar JSON
         </v-btn>
         <v-btn
           color="success"
           variant="tonal"
+          class="font-weight-bold"
           :loading="exportingCsv"
           @click="handleExportCsv"
         >
@@ -391,10 +392,10 @@ const confirmDelete = async () => {
 
       <template #item.actions="{ item }">
         <div class="d-flex justify-end ga-2">
-          <v-btn size="small" variant="tonal" color="primary" @click="openEdit(item)">
+          <v-btn size="small" variant="outlined" class="app-btn-secondary" @click="openEdit(item)">
             Editar
           </v-btn>
-          <v-btn size="small" variant="tonal" color="error" @click="openDeleteConfirm(item)">
+          <v-btn size="small" variant="tonal" color="error" class="app-btn-danger" @click="openDeleteConfirm(item)">
             Eliminar
           </v-btn>
         </div>
@@ -402,20 +403,28 @@ const confirmDelete = async () => {
     </v-data-table>
 
     <!-- Diálogo Crear / Editar / Importar JSON -->
-    <v-dialog v-model="formDialog" max-width="700" scrollable>
-      <v-card>
-        <v-card-title class="text-h6 pt-4 px-5">
-          {{ editingId ? 'Editar pregunta' : 'Crear pregunta' }}
+    <v-dialog v-model="formDialog" max-width="700" scrollable transition="dialog-bottom-transition">
+      <v-card class="app-dialog-card">
+        <v-card-title class="app-dialog-header px-5 py-4">
+          <h3 class="app-dialog-title">
+            {{ editingId ? 'Editar pregunta' : 'Crear pregunta' }}
+          </h3>
         </v-card-title>
 
-        <v-tabs v-if="!editingId" v-model="createMode" color="primary" class="px-5">
+        <v-tabs
+          v-if="!editingId"
+          v-model="createMode"
+          color="primary"
+          bg-color="#0d1622"
+          class="px-5 admin-tabs"
+        >
           <v-tab value="manual">Creación manual</v-tab>
           <v-tab value="json">Creación mediante JSON</v-tab>
         </v-tabs>
 
         <v-divider />
 
-        <v-card-text class="pt-4 px-5">
+        <v-card-text class="pt-5 px-5">
           <!-- MODO MANUAL -->
           <div v-if="editingId || createMode === 'manual'">
             <v-alert
@@ -559,11 +568,10 @@ const confirmDelete = async () => {
           </div>
         </v-card-text>
 
-        <v-divider />
-
-        <v-card-actions class="px-5 py-3 justify-end">
+        <v-card-actions class="app-dialog-actions px-5 py-3 justify-end ga-2">
           <v-btn
-            variant="text"
+            variant="outlined"
+            class="app-btn-secondary"
             :disabled="saving || importing"
             @click="formDialog = false"
           >
@@ -572,8 +580,8 @@ const confirmDelete = async () => {
 
           <v-btn
             v-if="editingId || createMode === 'manual'"
-            color="primary"
             variant="flat"
+            class="app-btn-primary"
             :loading="saving"
             @click="saveManual"
           >
@@ -582,8 +590,8 @@ const confirmDelete = async () => {
 
           <v-btn
             v-else
-            color="primary"
             variant="flat"
+            class="app-btn-primary"
             :loading="importing"
             @click="handleImportJson"
           >
@@ -594,24 +602,22 @@ const confirmDelete = async () => {
     </v-dialog>
 
     <!-- Diálogo Confirmar eliminación -->
-    <v-dialog v-model="deleteDialog" max-width="480">
-      <v-card>
-        <v-card-title class="text-h6 pt-4 px-5">
-          Confirmar eliminación
+    <v-dialog v-model="deleteDialog" max-width="480" transition="dialog-bottom-transition">
+      <v-card class="app-dialog-card">
+        <v-card-title class="app-dialog-header px-5 py-4">
+          <h3 class="app-dialog-title">Confirmar eliminación</h3>
         </v-card-title>
-        <v-divider />
-        <v-card-text class="pt-4 px-5">
+        <v-card-text class="pt-5 px-5">
           <p class="mb-2">¿Estás seguro de que quieres eliminar esta pregunta?</p>
           <v-alert type="warning" variant="tonal" density="compact">
             {{ questionToDelete?.enunciat }}
           </v-alert>
         </v-card-text>
-        <v-divider />
-        <v-card-actions class="px-5 py-3 justify-end">
-          <v-btn variant="text" :disabled="deleting" @click="deleteDialog = false">
+        <v-card-actions class="app-dialog-actions px-5 py-3 justify-end ga-2">
+          <v-btn variant="outlined" class="app-btn-secondary" :disabled="deleting" @click="deleteDialog = false">
             Cancelar
           </v-btn>
-          <v-btn color="error" variant="flat" :loading="deleting" @click="confirmDelete">
+          <v-btn color="error" variant="flat" class="app-btn-danger" :loading="deleting" @click="confirmDelete">
             Eliminar
           </v-btn>
         </v-card-actions>
@@ -644,9 +650,8 @@ const confirmDelete = async () => {
   flex: 0 1 220px;
 }
 
-.admin-table {
-  border: 1px solid rgba(0, 0, 0, 0.12);
-  border-radius: 8px;
+.admin-tabs {
+  border-bottom: 1px solid rgba(142, 101, 60, 0.22);
 }
 
 .grid-3 {

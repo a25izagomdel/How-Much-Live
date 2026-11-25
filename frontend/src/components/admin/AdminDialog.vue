@@ -92,42 +92,48 @@ watch(
     :model-value="modelValue"
     max-width="1100"
     scrollable
+    transition="dialog-bottom-transition"
     @update:model-value="emit('update:modelValue', $event)"
   >
-    <v-card class="admin-dialog-card">
-      <v-card-title class="admin-dialog-header d-flex align-center justify-space-between px-5 py-4">
+    <v-card class="app-dialog-card admin-dialog-card">
+      <v-card-title class="app-dialog-header d-flex align-center justify-space-between px-5 py-4 ga-3">
         <div>
-          <h2 class="admin-dialog-title">Panel de administración</h2>
-          <p class="admin-dialog-subtitle mb-0">
+          <h2 class="app-dialog-title">Panel de administración</h2>
+          <p class="app-dialog-subtitle mb-0">
             Gestión de preguntas y categorías de HOW MUCH LIVE
           </p>
         </div>
-        <v-btn variant="outlined" color="white" size="small" @click="closeDialog">
+        <v-btn
+          variant="outlined"
+          size="small"
+          class="app-dialog-close-btn"
+          @click="closeDialog"
+        >
           Cerrar
         </v-btn>
       </v-card-title>
 
-      <v-divider />
-
       <v-card-text class="pa-0 admin-dialog-body">
         <div class="admin-layout">
           <aside class="admin-menu">
-            <v-list density="comfortable" nav class="bg-transparent pa-3">
+            <div class="admin-menu__label">Secciones</div>
+            <v-list density="comfortable" nav class="bg-transparent pa-3 pt-1">
               <v-list-item
                 title="Gestionar preguntas"
                 :subtitle="`${questions.length} registradas`"
                 :active="activeSection === 'questions'"
-                color="primary"
                 rounded="lg"
-                class="mb-2"
+                class="admin-menu__item mb-2"
+                :class="{ 'admin-menu__item--active': activeSection === 'questions' }"
                 @click="activeSection = 'questions'"
               />
               <v-list-item
                 title="Gestionar categorías"
                 :subtitle="`${categories.length} registradas`"
                 :active="activeSection === 'categories'"
-                color="primary"
                 rounded="lg"
+                class="admin-menu__item"
+                :class="{ 'admin-menu__item--active': activeSection === 'categories' }"
                 @click="activeSection = 'categories'"
               />
             </v-list>
@@ -138,7 +144,13 @@ watch(
               <div class="d-flex flex-column ga-2">
                 <div class="d-flex align-center justify-space-between flex-wrap ga-2">
                   <span>{{ loadError }}</span>
-                  <v-btn size="small" variant="outlined" color="error" @click="loadAll">
+                  <v-btn
+                    size="small"
+                    variant="outlined"
+                    color="error"
+                    :loading="loading"
+                    @click="loadAll"
+                  >
                     Reintentar
                   </v-btn>
                 </div>
@@ -153,40 +165,42 @@ watch(
                     hide-details
                     class="flex-grow-1"
                   />
-                  <v-btn size="small" color="primary" variant="flat" @click="applyToken">
+                  <v-btn
+                    size="small"
+                    variant="flat"
+                    class="app-btn-primary"
+                    :loading="loading"
+                    @click="applyToken"
+                  >
                     Aplicar token
                   </v-btn>
                 </div>
               </div>
             </v-alert>
 
-            <AdminQuestionsCrud
-              v-if="activeSection === 'questions'"
-              :questions="questions"
-              :categories="categories"
-              :loading="loading"
-              @refresh="handleRefresh"
-              @notify="showSnackbar"
-            />
+            <Transition name="admin-section-fade" mode="out-in">
+              <AdminQuestionsCrud
+                v-if="activeSection === 'questions'"
+                key="questions"
+                :questions="questions"
+                :categories="categories"
+                :loading="loading"
+                @refresh="handleRefresh"
+                @notify="showSnackbar"
+              />
 
-            <AdminCategoriesCrud
-              v-else
-              :categories="categories"
-              :loading="loading"
-              @refresh="handleRefresh"
-              @notify="showSnackbar"
-            />
+              <AdminCategoriesCrud
+                v-else
+                key="categories"
+                :categories="categories"
+                :loading="loading"
+                @refresh="handleRefresh"
+                @notify="showSnackbar"
+              />
+            </Transition>
           </section>
         </div>
       </v-card-text>
-
-      <v-divider />
-
-      <v-card-actions class="px-5 py-3 justify-end">
-        <v-btn variant="tonal" color="primary" @click="closeDialog">
-          Cerrar panel
-        </v-btn>
-      </v-card-actions>
     </v-card>
 
     <v-snackbar
@@ -194,6 +208,7 @@ watch(
       :color="snackbar.color"
       timeout="4000"
       location="bottom right"
+      rounded="pill"
     >
       {{ snackbar.text }}
       <template #actions>
@@ -206,50 +221,84 @@ watch(
 </template>
 
 <style scoped>
-.admin-dialog-card {
-  background-color: #fdfbf7;
-  color: #111e2b;
-  border: 2px solid #c5a059;
-  border-radius: 14px;
-  overflow: hidden;
-}
-
-.admin-dialog-header {
-  background-color: #111e2b;
-  color: #f7f3eb;
-}
-
-.admin-dialog-title {
-  font-family: Georgia, 'Times New Roman', serif;
-  font-size: 1.35rem;
-  letter-spacing: 0.05em;
-  color: #c5a059;
-  margin: 0;
-}
-
-.admin-dialog-subtitle {
-  font-size: 0.85rem;
-  color: #c8c0b4;
-}
-
 .admin-dialog-body {
   min-height: 460px;
+  background-color: transparent;
 }
 
 .admin-layout {
   display: grid;
-  grid-template-columns: 240px 1fr;
+  grid-template-columns: 248px 1fr;
   min-height: 460px;
 }
 
 .admin-menu {
-  background-color: #f5f0e5;
-  border-right: 1px solid rgba(142, 101, 60, 0.25);
+  background-color: rgba(9, 14, 26, 0.65);
+  border-right: 1px solid rgba(197, 160, 89, 0.24);
+  padding-top: var(--space-3);
+}
+
+.admin-menu__label {
+  padding: 0 var(--space-4) var(--space-2);
+  color: var(--color-primary);
+  font-size: var(--text-xs);
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.admin-menu__item {
+  border: 1.5px solid transparent;
+  color: var(--color-text);
+  transition:
+    background-color var(--transition-fast),
+    border-color var(--transition-fast),
+    transform var(--transition-fast),
+    box-shadow var(--transition-fast);
+}
+
+.admin-menu__item:hover {
+  background-color: rgba(197, 160, 89, 0.12);
+  border-color: rgba(197, 160, 89, 0.4);
+  transform: translateX(2px);
+}
+
+.admin-menu__item--active {
+  background: linear-gradient(135deg, rgba(36, 56, 44, 0.9) 0%, rgba(24, 40, 58, 0.95) 100%) !important;
+  color: var(--color-text) !important;
+  border-color: var(--color-primary) !important;
+  box-shadow: var(--shadow-sm);
+}
+
+.admin-menu__item--active :deep(.v-list-item-title) {
+  color: var(--color-primary);
+  font-weight: 700;
+}
+
+.admin-menu__item--active :deep(.v-list-item-subtitle) {
+  color: var(--color-text-muted);
+  opacity: 0.95;
 }
 
 .admin-content {
   min-width: 0;
   overflow-x: auto;
+  background-color: transparent;
+}
+
+.admin-section-fade-enter-active,
+.admin-section-fade-leave-active {
+  transition: opacity 0.2s ease, transform 0.2s ease;
+}
+
+.admin-section-fade-enter-from {
+  opacity: 0;
+  transform: translateY(6px);
+}
+
+.admin-section-fade-leave-to {
+  opacity: 0;
+  transform: translateY(-4px);
 }
 
 @media (max-width: 820px) {
@@ -259,7 +308,7 @@ watch(
 
   .admin-menu {
     border-right: none;
-    border-bottom: 1px solid rgba(142, 101, 60, 0.25);
+    border-bottom: 1px solid rgba(197, 160, 89, 0.24);
   }
 }
 </style>

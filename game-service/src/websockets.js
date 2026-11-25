@@ -145,9 +145,10 @@ function connect(server, rooms) {
     [MODES.CONTRARELLOTGE]: CONTRARELLOTGE_TIMEOUT_MS,
   };
   const duradaVotPerMode = (sala) =>
-    DURADA_VOT_PER_MODE[modeDeLaSala(sala)] ?? VOTE_TIMEOUT_MS;
+    sala?.tempsVotMs ?? DURADA_VOT_PER_MODE[modeDeLaSala(sala)] ?? VOTE_TIMEOUT_MS;
 
   const TEMPS_RESULTATS = 8_000; // 8 segons mostrant el resultat de la ronda
+  const tempsResultatsPerSala = (sala) => sala?.tempsResultatsMs ?? TEMPS_RESULTATS;
 
   const partidaService = new PartidaService();
   const participantService = new ParticipantService();
@@ -230,14 +231,14 @@ function connect(server, rooms) {
 
   const dadesResultats = (sala) => ({
     deadline_resultats: sala.deadlineResultats ?? null,
-    durada_resultats_ms: sala.duradaResultats ?? TEMPS_RESULTATS,
+    durada_resultats_ms: sala.duradaResultats ?? tempsResultatsPerSala(sala),
     ara_servidor_ms: Date.now(),
   });
 
   const dadesTemporitzadors = (sala) => ({
     ...dadesVot(sala),
     deadline_resultats: sala.deadlineResultats ?? null,
-    durada_resultats_ms: sala.duradaResultats ?? TEMPS_RESULTATS,
+    durada_resultats_ms: sala.duradaResultats ?? tempsResultatsPerSala(sala),
   });
 
   // Estat de la sala que rep el frontend
@@ -245,6 +246,14 @@ function connect(server, rooms) {
     type: "ROOM_STATE",
     payload: {
       codi_partida: sala.codi_partida,
+      nom_partida: sala.nom_partida ?? "",
+      id_categoria: sala.id_categoria ?? 8,
+      num_rondas: sala.num_rondas ?? sala.preguntes.length,
+      num_participants: sala.num_participants ?? 5,
+      temps_vot_segons: sala.tempsVotMs ? Math.round(sala.tempsVotMs / 1000) : null,
+      temps_resultats_segons: sala.tempsResultatsMs
+        ? Math.round(sala.tempsResultatsMs / 1000)
+        : null,
       count: sala.jugadors.size,
       answered: sala.respostes.size,
       mode: modeDeLaSala(sala),
@@ -561,13 +570,14 @@ function connect(server, rooms) {
       sala.ultimsResultats &&
       !sala.timer
     ) {
-      sala.deadlineResultats = Date.now() + TEMPS_RESULTATS;
-      sala.duradaResultats = TEMPS_RESULTATS;
+      const duradaRes = tempsResultatsPerSala(sala);
+      sala.deadlineResultats = Date.now() + duradaRes;
+      sala.duradaResultats = duradaRes;
       sala.timer = setTimeout(() => {
         seguentRonda(sala).catch((e) =>
           console.error("[WS] error en la següent ronda:", e.message)
         );
-      }, TEMPS_RESULTATS);
+      }, duradaRes);
     }
 
     enviar(ws, {
@@ -577,6 +587,13 @@ function connect(server, rooms) {
         id_participant: jugador.id_participant,
         nom: jugador.nom,
         codi_partida: sala.codi_partida,
+        nom_partida: sala.nom_partida ?? "",
+        id_categoria: sala.id_categoria ?? 8,
+        num_participants: sala.num_participants ?? 5,
+        temps_vot_segons: sala.tempsVotMs ? Math.round(sala.tempsVotMs / 1000) : null,
+        temps_resultats_segons: sala.tempsResultatsMs
+          ? Math.round(sala.tempsResultatsMs / 1000)
+          : null,
         role: jugador.role,
         punts: jugador.punts,
         listo: jugador.listo,
@@ -1026,8 +1043,9 @@ function connect(server, rooms) {
       return a.posicio - b.posicio;
     });
 
-    sala.deadlineResultats = Date.now() + TEMPS_RESULTATS;
-    sala.duradaResultats = TEMPS_RESULTATS;
+    const duradaRes = tempsResultatsPerSala(sala);
+    sala.deadlineResultats = Date.now() + duradaRes;
+    sala.duradaResultats = duradaRes;
 
     // Estat fresc amb els punts acumulats ja actualitzats. Així el
     // classificador es posa al dia fins i tot si ROUND_RESULTS es perd.
@@ -1054,7 +1072,7 @@ function connect(server, rooms) {
       seguentRonda(sala).catch((e) =>
         console.error("[WS] error en la següent ronda:", e.message)
       );
-    }, TEMPS_RESULTATS);
+    }, duradaRes);
   }
 
   async function acabarPartida(sala) {
