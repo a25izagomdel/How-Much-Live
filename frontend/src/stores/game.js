@@ -1,6 +1,8 @@
 import {ref, computed} from 'vue'
 import {defineStore} from 'pinia'
 import { API_BASE, WS_URL } from '../config'
+import { apiFetch } from '../services/httpClient'
+import { notify } from '../composables/useNotification'
 
 const estadoInicial = () => ({
   playerId: '',
@@ -173,6 +175,8 @@ const salirSala = async () => {
   const reset = () => {
     tancarSocket()
     eliminarSession()
+    notify.clear()
+    notify.resetProcessedEvents()
     partida.value = estadoInicial()
     configuracio.value = configuracioInicial()
     jugadores.value = []
@@ -194,16 +198,12 @@ const salirSala = async () => {
 
   const crearSala = async (options = {}) =>{
     try{
-      const response = await fetch(`${API_BASE}/rooms`, {
+      const data = await apiFetch(`${API_BASE}/rooms`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(options)
+        body: JSON.stringify(options),
+        notifyError: false
       })
-      if (!response.ok) {
-        const data = await response.json().catch(() => ({}))
-        throw new Error(data.error || data.errors?.[0]?.message || 'Error en crear la sala')
-      }
-      const data = await response.json()
       partida.value.id_participant = data.id_participant ?? null
       partida.value.rejoin_token = data.token ?? null
       configuracio.value.nomPartida = data.nom_partida ?? options.nom_partida ?? ''
@@ -228,7 +228,7 @@ const salirSala = async () => {
       throw new Error('No hi ha cap partida activa per editar.')
     }
 
-    const response = await fetch(`${API_BASE}/rooms/${encodeURIComponent(codi)}`, {
+    const data = await apiFetch(`${API_BASE}/rooms/${encodeURIComponent(codi)}`, {
       method: 'PUT',
       headers: {
         'Content-Type': 'application/json',
@@ -236,19 +236,13 @@ const salirSala = async () => {
           ? { 'x-rejoin-token': partida.value.rejoin_token }
           : {})
       },
-      body: JSON.stringify(options)
-    })
-
-    const data = await response.json().catch(() => ({}))
-    if (!response.ok) {
-      const message =
-        data.error ||
-        data.errors?.[0]?.message ||
-        "No s'ha pogut actualitzar la partida."
-      error.value = message
+      body: JSON.stringify(options),
+      notifyError: false
+    }).catch((err) => {
+      error.value = err.message
       errorSeq.value++
-      throw new Error(message)
-    }
+      throw err
+    })
 
     configuracio.value.nomPartida = data.nom_partida ?? ''
     configuracio.value.idCategoria = data.id_categoria ?? configuracio.value.idCategoria
@@ -396,6 +390,7 @@ const salirSala = async () => {
         }
 
         // El rol i els punts poden canviar si l'amfitrió marxa.
+        const rolAnterior = partida.value.role
         const jo = jugadores.value.find(j => j.playerId === partida.value.playerId)
         if (jo) {
           partida.value.role = jo.role
@@ -404,6 +399,12 @@ const salirSala = async () => {
           // Manté coherent el bloqueig de resposta després d'un F5 o d'una
           // reconnexió: el servidor ja envia aquest estat a `ROOM_STATE`.
           partida.value.jaHaRespost = jo.haRespost ?? partida.value.jaHaRespost
+          if (rolAnterior && rolAnterior !== 'host' && jo.role === 'host') {
+            notify.info("Ara ets l'amfitrió de la sala.", {
+              title: "Canvi d'amfitrió",
+              id: `ws-host-transfer:${partida.value.codi_partida}`
+            })
+          }
         }
       } 
       else if (msg.type === 'ROUND_STARTED') {
@@ -464,6 +465,11 @@ const salirSala = async () => {
         const nuevoCodigo = msg.payload.codi_partida
         mode.value = msg.payload.mode ?? mode.value
         esImpostor.value = false
+        notify.info("S'ha creat una nova partida. Entrant a la sala...", {
+          title: 'Nova partida',
+          id: `ws-new-game:${nuevoCodigo}`,
+          eventId: `NEW_GAME:${nuevoCodigo}`
+        })
         const nombreActual = partida.value.nom
         const nuevoIdParticipant = partida.value.role === 'host'
           ? msg.payload.id_participant_host
@@ -479,6 +485,7 @@ const salirSala = async () => {
           nuevoToken
         ).catch(err => {
           error.value = err.message
+          notify.error(err.message, { id: `ws-new-game-err:${nuevoCodigo}` })
         })
       }else if (msg.type === 'ERROR') {
         error.value = msg.payload.message
@@ -500,6 +507,10 @@ const salirSala = async () => {
 
           fallar(msg.payload.message)
           tancarSocket()
+        } else {
+          notify.error(msg.payload.message, {
+            id: `ws-error:${msg.payload.code || 'generic'}`
+          })
         }
       }
     }

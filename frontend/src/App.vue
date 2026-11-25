@@ -1,5 +1,6 @@
 <script setup>
 import { RouterView } from 'vue-router'
+import ToastContainer from './components/notifications/ToastContainer.vue'
 </script>
 
 
@@ -120,5 +121,7 @@ import { RouterView } from 'vue-router'
     <v-main>
       <RouterView />
     </v-main>
+
+    <ToastContainer />
   </v-app>
 </template>
