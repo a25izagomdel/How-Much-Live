@@ -40,10 +40,12 @@ jobs:
             frontend/package.json
             game-service/package.json
             service-manager/package.json
+            idea-party-service/package.json
 
       - name: node --check (serveis CommonJS i tests)
         run: |
           find game-service/src game-service/tests service-manager/src service-manager/tests \
+            idea-party-service/src idea-party-service/tests \
             -type f -name '*.js' -print0 \
             | xargs -0 -r -n 1 node --check
 
@@ -57,6 +59,11 @@ jobs:
         run: |
           npm install --no-audit --no-fund
           npm run test:dades
+
+      - name: Proves d'idea-party-service (sense BD)
+        run: |
+          npm --prefix idea-party-service install --no-audit --no-fund
+          npm --prefix idea-party-service test
 
       - name: Build del frontend
         working-directory: frontend
