@@ -14,7 +14,7 @@ Prioritat: **P0** imprescindible per a l'MVP · **P1** ampliació o millora · *
 | US-05 | Com a jugador, vull marcar-me com a *listo* perquè l'amfitrió sàpiga quan pot començar. | DI, Servidor | P0 | US-03 | ✅ |
 | US-06 | Com a amfitrió, vull iniciar la partida perquè tots els jugadors rebin la mateixa pregunta alhora. | Servidor | P0 | US-04, US-05 | ✅ |
 | US-07 | Com a jugador, vull enviar una estimació numèrica i que només compti una vegada. | Servidor, DI, Unity | P0 | US-06 | ✅ |
-| US-08 | Com a jugador, vull veure quants participants han respost, sense veure els valors. | Servidor, DI, Unity | P0 | US-07 | ✅ |
+| US-08 | Com a jugador, vull veure quants participants han respost, sense veure els valors. | Servidor, DI, Unity | P0 | US-07 | 🟡 (servidor ✅ amb `answered`/`VOTE_PROGRESS`; el tauler d'IDEA PARTY retira la barra «han respost» per decisió D-17 del 26/11, el client clàssic i Unity la conserven) |
 | US-09 | Com a amfitrió, vull tancar la ronda quan algun jugador no respon per no bloquejar la partida. | Servidor, DI, Unity | P0 | US-08 | ✅ (`CLOSE_ROUND`, 18/11) |
 | US-10 | Com a jugador, vull que la ronda es tanqui sola en esgotar-se el temps perquè ningú no es quedi esperant. | Servidor, DI, Unity | P0 | US-09 | ✅ (`VOTE_TIMEOUT_MS`, timer en memòria) |
 | US-11 | Com a jugador, vull veure la resposta correcta, la meva estimació i la diferència en acabar la ronda. | Servidor, DI, Unity | P0 | US-07 | 🟡 (web ✅ amb `distancia` i barres; Unity no pinta la distància) |

@@ -20,13 +20,15 @@
 > i build seqüencial al deploy. **A1 queda resolt al codi, però no s'ha desplegat ni verificat en
 > producció.** Les dues migracions manuals s'han aplicat al contenidor MySQL local; **no s'han
 > aplicat a cap volum desplegat** i **no s'han afegit a `db-compat.sh`** (D-14). La Fase 4 està
-> verificada amb 119/119 tests propis, 12/12 de dades i 10/10 del gestor; el build del frontend
-> passa, però **no hi ha verificació E2E en dues pantalles**. Les decisions D-01…D-15 han quedat
+> verificada amb 129/129 tests propis amb `IDEA_E2E=1` (128 pass / 1 skipped a la suite base),
+> 22/22 de dades, 20/20 de frontend i 10/10 del gestor; el build del frontend passa, però
+> **no hi ha verificació E2E en dues pantalles**.
+> Les decisions D-01…D-15 i D-17 han quedat
 > tancades per escrit amb els valors que s'indiquen a §10. La resta del que apareix com a *proposat*
 > continua pendent. L'estat d'execució, llista de tasques i proper pas viuen a
 > [`IDEA_PARTY_PROGRESS.md`](IDEA_PARTY_PROGRESS.md).
 
-Data: 26 de novembre de 2026 · Fase 6 (infraestructura) implementada al repositori; E2E, catàleg real, volums desplegats i producció pendents · Branch de treball: `feature/idea-party` (lots de codi commitejats sense push; les correccions de Fase 5 i Fase 6, al working tree).
+Data: 26 de novembre de 2026 · Fase 6 (infraestructura) implementada al repositori; E2E, catàleg real, volums desplegats i producció pendents · Branch de treball: `feature/idea-party` / `develop` local (lots de codi commitejats en ordre lògic i merge / *fast-forward* local executat; **sense push a `origin/develop` ni a `origin/feature/idea-party`**). La revisió 26/11 va registrar 25 incidències com a pendents, no corregides.
 
 ## 1. Visió general d'IDEA PARTY
 
@@ -157,6 +159,14 @@ Nginx/Vite, gestor i variables d'entorn). Aturar `game-service` no ha d'afectar 
 **Pot** compartir: `backend_network`, MariaDB amb taules pròpies, el catàleg de preguntes en lectura,
 Nginx/Vite, `service-manager`, `.env_example` i les convencions de CI/deploy.
 
+**Excepció aprovada 26/11 (D-19):** per evitar que el mateix codi de 4 caràcters existeixi a
+`PARTIDA` i a `IDEA_PARTIDA`, ambdós serveis adquireixen `GET_LOCK(CONCAT(DATABASE(), ':codi:', ?), 2)`
+amb la connexió de la seva transacció i fan **una lectura** de l'altra taula abans d'insertar. És una
+excepció limitada a la reserva del codi: cap importació, crida REST/WS, escriptura fora de les taules
+pròpies ni dependència de disponibilitat de l'altre servei. El lock es libera amb `RELEASE_LOCK` al
+`finally`, després de `commit` o `rollback`. No hi ha DDL ni migració nova i `db-compat.sh` continua
+amb les cinc migracions habituals.
+
 Evidència del codi actual que motiva la frontera: `game-service/src/utils/modes.js:3-13` (llista
 tancada de three modos), `routes.js:137-145` i `355-359` (validació), `websockets.js:640-670`
 (`SET_MODE`), `stores/game.js:22,29,100-105,308-317,574-602` (un sol socket i una sola sessió) i
@@ -276,10 +286,13 @@ Inici (Home)
 
 ### 3.1 Selecció del mode
 
-- **A l'inici:** `HomeView.vue:24-29` té els tres modos actuals i `:172-179` el selector. S'hi afegeix
-  l'opció IDEA PARTY; en seleccionar-la, l'acció `crear()` (`HomeView.vue:90-106`) ha de derivar cap
-  al client del servei nou, no enviar un `mode` desconegut a `POST /api/rooms` (el servidor el
-  rebutjaria amb 400, `routes.js:137-145`).
+- **A l'inici (26/11):** `HomeView.vue` mostra el selector **«Joc»** només dins del formulari de
+  creació (`mostrarCrear`), amb `HOW MUCH?! LIVE` i `IDEA PARTY`. `crear()` deriva al client del
+  servei corresponent sense enviar un `mode` desconegut a `POST /api/rooms` (`routes.js:137-145`).
+  En unir-se **no hi ha selector**: `detectarJoc()` (`src/utils/detectarJoc.js`) consulta en paral·lel
+  `GET /api/rooms/:codi` i `GET /idea-party/api/rooms/:codi`, normalitza el codi a 4 caràcters i tria
+  l'únic servei que respon 200; si ambdós o cap responen, mostra un error clar. La detecció és de
+  lectura i no exposa tokens; el `JOIN_ROOM` segueix sent l'autoritat final.
 - **Al lobby:** el resumen de configuració i el botó «Editar partida»
   (`LobbyView.vue:141-189,258-263`, `EditGameDialog.vue:231-263`) s'han d'adaptar perquè mostri
   només les opcions compatibles amb Party i amagui les exclusives del mode tradicional. No s'han
@@ -523,6 +536,7 @@ en català quan formen part del contracte; cap log amb el missatge complet.
 | S→C | `EFFECT_APPLIED` | `codi_partida`, `codi_efecte`, `tipus`, `parametres`, `sentit`, `afectats[]` | Tota la sala |
 | S→C | `TURN_STARTED` | `codi_partida`, `num_torn`, `id_jugador` | Tota la sala, una vegada en entrar a daus |
 | S→C | `GAME_FINISH` | `codi_partida`, `guanyador`, `classificacio[]`, `num_torn` | Tota la sala, en acabar la fase de daus |
+| S→C | `NEXT_QUESTION_IN` | `codi_partida`, `num_torn`, `restant_ms`, `deadline_ms`, `ara_servidor_ms` | Present al codi des de `4cc8329` i comprovat a l'E2E; **deute D-16**: encara sense decisió aprovada ni incorporació formal a aquesta taula |
 | S→C | `GAME_RESET` | `codi_partida` nova | Proposat; no s'emet |
 | S→C | `ERROR` | `code`, `message` | Segons cas |
 
@@ -539,7 +553,9 @@ servidor genera cada dau i emet els moviments/efectes, i només després s'obre 
 es difon `GAME_FINISH`. `GAME_RESET` i `NEW_GAME` segueixen proposats i no s'han activat. El client
 no pot enviar `posicio`, `simbol`, `role`, `valor` del dau, `punts` ni cap resultat calculat.
 `TURN_STARTED` indica l'inici de la finestra de daus amb el primer jugador amb tirades pendents
-(ordre `id_jugador ASC`), sense donar-li cap dret extra.
+(ordre `id_jugador ASC`), sense donar-li cap dret extra. D-16 (deute obert): `distancies[]` també
+porta `haRespost` des de `4cc8329`; l'E2E l'ha observat, però la decisió i la forma del contracte no
+estan encara aprovades per escrit.
 
 ## 7. Model de dades (7 taules implementades; efectes en JSON, sense `IDEA_EFECTO`)
 
@@ -599,9 +615,9 @@ l'últim efecte al `Map` de la sala. Aquest criteri replica `docs/04-acces-a-dad
 | **2** | Gestió de partides | Crear/unir sales, participants, símbols, posicions, taulell, token i persistència | [x] implementada i verificada (47/47 tests); migració aplicada al MySQL local |
 | **3** | Torns i preguntes | Pregunta comuna, distàncies BIGINT, top 3, encert exacte, tirades, desempat, tancament i catàleg readonly | [x] implementada i verificada (77/77 tests); 3 taules noves aplicades al MySQL local |
 | **4** | Taulell i moviment | Dau del servidor, posicions, caselles, efectes centralitzats, modalitats, *carry-over* i victòria; correcció de B-1 (`tancarIObrir` en una transacció) | [x] implementada i verificada (119/119 tests); sense DDL ni migració nova |
-| **5** | Integració del frontend | Selecció a Home, store i WS propis, sessió independent, rutes `/idea-party/*`, vistes de lobby/taulell/resultats i navegació | [~] implementada, compilada amb `vite build` i amb B1/B2, M1–M3 i B3/B4 corregits al client; D-01/D-08/D-15 tancades; **A1 (proxy), E2E i verificació en dues pantalles pendents** |
-| **6** | Infraestructura | Compose, Nginx/Vite, allowlist i registre del gestor, health-check, CI i deploy seqüencial | [~] implementat al repo i validat localment; producció, volums antics i E2E pendents |
-| **7** | Proves i estabilització | Partides completes, multijugador, reconnexió, sincronització, efectes, victòria, regressió del mode tradicional i independència | [ ] pendent |
+| **5** | Integració del frontend | Selecció a Home, store i WS propis, sessió independent, rutes `/idea-party/*`, vistes de lobby/taulell/resultats i navegació | [~] implementada, compilada amb `vite build` i amb B1/B2, M1–M3 i B3/B4 corregits al client; D-01/D-08/D-15 tancades; **A1 verificat al proxy, E2E WS automatitzat; dues pantalles pendents** |
+| **6** | Infraestructura | Compose, Nginx/Vite, allowlist i registre del gestor, health-check, CI i deploy seqüencial | [~] implementat al repo i validat localment; producció, volums antics i partida en dues pantalles pendents |
+| **7** | Proves i estabilització | Partides completes, multijugador, reconnexió, sincronització, efectes, victòria, regressió del mode tradicional i independència | [~] E2E automatitzat amb dos clients WS i MySQL real executat (123/123 amb el gate actiu), també amb `game-service` aturat; D-17 aplicada i coberta per tres casos nous; falten dues pantalles i regresió clàssica neta |
 
 Cada fase s'ha de tancar amb el seu codi, les seves proves i la corresponent actualització de
 `IDEA_PARTY_PROGRESS.md`. No es pot marcar res com a completat només perquè estigui documentat.
@@ -661,7 +677,37 @@ implementat.
 | D-12 | Tirades no consumides | **Tancada 25/11**: *carry-over* al torn següent amb un esdeveniment `DICE_ROLLED` per tirada i tope de 3 per jugador; les tirades de qui es desconnecta abans de completar el torn es perden | Fase 4 ✅ |
 | D-13 | Usuari de BD per a l'adaptador de catàleg | **Tancada 25/11** amb usuari dedicat `idea_catalog` i `CATALOG_DB_*`; **override explícit de l'operador 26/11**: Compose fa servir `DB_USER`/`DB_PASSWORD` de game-service perquè la contrasenya dedicat no estava disponible. L'adaptador continua fent només `SELECT` de columnes concretes i `/catalog` no exposa `resposta_correcta`; cap secret al codi, docs, logs ni xat | Fase 3 ✅ / Fase 6 🟡 |
 | D-14 | Incorporar la migració a `db-compat.sh` | **Tancada 25/11**: NO tocar `db-compat.sh`; migració manual idempotent i risc de fals verd documentat | Fase 6 |
-| D-15 | Paritat amb Unity i Electron | **Tancada 26/11**: Unity queda fora d'aquesta ampliació; Electron segueix carregant la mateixa SPA per HTTP, sense canvis al seu codi | Fase 5 ✅ |
+| D-15 | Paritat amb Unity i Electron | **Tancada 26/11**: Unity queda fora d'aquesta ampliació; Electron segueix carregant la mateixa SPA per HTTP. `a4da613` ja afegeix el workflow de releases per tags, iconos i ajustos a `electron/`; **la construcció i validació reals de l'instal·lador continuen pendents** | Fase 5 ✅ / Electron 🟡 |
+| D-17 | Termini de la pregunta i indicador de respostes | **Tancada 26/11**: el termini de 60 s s'arma en mostrar `QUESTION_STARTED`. Si el timer en memòria es perd amb la sala buida, es força el tancament en reprendre (`tempsRestantVotMs <= 0`) o en rebutjar una resposta tardana amb `TURN_NOT_OPEN` (revalidació del `deadline_vot` dins de la transacció, tolerància d'1 s). Qui no respon roman a `distancies[]` amb `haRespost: false` i no rep tirada nova; el *carry-over* de D-12 es manté. El client IDEA PARTY retira la barra de «han respost», centra l'enunciat, mostra el slider contra el fons fosc i situa el registre a l'esquerra en pantalles amples sense buidar-lo a cada pregunta. **Refinament aprovat 26/11**: s'elimina l'indicador superior «Pregunta/Taulell» (el temporitzador roman dins la targeta), el registre conserva només les 10 últimes entrades i no té barra de desplaçament, i es corregeix el bloqueig «Resposta enviada» en canviar de pregunta (`answered` s'aclar a `QUESTION_STARTED` i el flag local se sincronitza amb `jaHaRespost`). **Segon refinament aprovat 26/11**: el `TimerBar` rep `rebutLocal: performance.now()` (abans `Date.now()`, que congelava la barra en barrejar rellotges), el registre mostra l'autor de cada acció amb el seu color, la capçalera mostra tots els jugadors amb casella/dau/tirades i el marcador de torn queda centrat; la pantalla final adapta el podi del mode clàssic a caselles del taulell. Cap canvi al protocol ni a l'esquema | Fase 7 🟡 |
+| D-18 | Sortida de partida i notificacions | **Aprovada 26/11 (variant A)**: les tres pantalles IDEA PARTY comparteixen `sortirSala()`, que tanca el socket, elimina la sessió i mostra un toast de confirmació; el taulell afegeix un botó «Surt» a la capçalera. El store usa el sistema global de toasts per a creació/entrada, resposta, dau, final, errors WS i errors d'enviament, amb `id` estable per evitar duplicats. Com en el mode clàssic en acabar, no s'elimina el participant de BD: el servidor conserva la gràcia de 60 s i el traspàs d'host. **Variant B apuntada, no implementada**: `DELETE /participants/:id` amb `x-rejoin-token` i neteja al `Map` del servidor, només amb sala `esperant` per la FK `RESTRICT` de `IDEA_RESPUESTA` | Fase 7 🟡 |
+| D-19 | Selector «Joc», unió automàtica i codis sense col·lisió | **Aprovada i implementada 26/11**: el selector es diu «Joc» i només apareix en crear; en unir-se `detectarJoc()` consulta les dues REST i deriva al joc correcte (error si ambigu o inexistent). Per evitar col·lisions, ambdós serveis reserven el codi amb `GET_LOCK` sobre la BD compartida, comproven l'altra taula amb la mateixa connexió de transacció i reintenten fins a 20 candidats; `RELEASE_LOCK` al `finally`. El codi clàssic es genera a `utils/codi.js` i el definitiu sincronitza la clau del `Map`. Cap DDL, migració ni canvi de contracte REST/WS. **Regressió coneguda i pendent**: la sincronització pot deixar una sala sense clau al `Map` (`routes.js:87-99`); no s'ha corregit ni verificat | Fase 7 🟡 — pendent |
+
+### Pendiente tras revisión 26/11 (registrado, no corregido)
+
+La revisió independent de QA, servei, client Vue i BD va trobar **25 incidències**, totes deixades
+apuntades per a una aprovació posterior i **cap corregida en aquesta tanda**. El detall complet amb
+`fitxer:línia`, reproducció i estat és a [`IDEA_PARTY_PROGRESS.md`](IDEA_PARTY_PROGRESS.md) →
+`## PENDIENTE` → `### Pendiente tras revisión 26/11`. Resum prioritzat:
+
+- **Alta (5):** regressió D-19 del `Map` (`game-service/src/routes.js:87-99`, reproduïda); crash del
+  procés per frame WS invàlid (`idea-party-service/src/websockets.js:732-801`, reproduït); fuga de
+  missatges interns de MySQL a tots els jugadors (`websockets.js:297-306`, reproduïda); codi en
+  minúscules acceptat per REST però rebutjat per WS (`sala.dto.js:12-14`, `websockets.js:405-423`);
+  ruta admin amb codi explícit que salta el `GET_LOCK` de D-19 (`partida.controller.js:38-56` →
+  `partida.service.js:64-90`).
+- **Mitjana (11):** BIGINT convertit amb `Number()` al slider (`IdeaPartyBoardView.vue:223-224,236-238,429-437`);
+  timer amb rellotge local en lloc de `ara_servidor_ms`; rejoin que descarta `ultims_resultats` i
+  modalitat; sense reconnexió automàtica; `respostaEnviada` bloquejat; `END_TURN` no exposat al
+  client; caselles especials inalcanzables i no pintades; `RELEASE_LOCK` fallit retingut al pool;
+  migracions IDEA fora de `db-compat.sh`; `/health/db` sense validació de forma; qualsevol
+  `ER_DUP_ENTRY` reintentat com a col·lisió de codi.
+- **Baixa / deuda (9):** socket obsolet després de rejoin, desbordament BIGINT al ranking clàssic,
+  `detectarJoc()` confon xarxa amb sala inexistent, animació de dau global i timers sense netejar,
+  navegació redundant en sortir, `Math.random()` al generador clàssic, `NEW_GAME`/`SET_MODE` sense
+  implementar, test de detecció fora del gate de CI i documents desactualitzats.
+
+Aquestes incidències **no bloquegen el merge local**, però sí que impedeixen donar Fase 7 per tancada
+ni per verificada. D-19 roman «implementada amb regressió coneguda», no «resolta».
 
 ## 11. Riscos tècnics
 
@@ -712,8 +758,8 @@ implementat.
   10/10 del gestor, comprovació `information_schema` de les set taules al MySQL local i un smoke
   HTTP/WS contra MySQL real: `/health/db` 200, `/catalog/*` sense solució, filtre `categoria` aplicat
   i handshake `/idea-party/ws` 101. Les proves de dau, moviment, efectes i victòria fan servir
-  repositoris i generadors falsos; **no s'han executat contra MySQL real ni en una partida completa
-  multijugador**. Fase 6 afegeix validació local de Compose i del proxy; el CI remot i el desplegament segueixen sense executar aquí.
+  repositoris i generadors falsos en aquell moment; Fase 7 ha afegit després un E2E contra MySQL
+  real (vegeu el darrer punt d'aquesta secció). Fase 6 afegeix validació local de Compose i del proxy; el CI remot i el desplegament segueixen sense executar aquí.
 - A Fase 5 s'han validat realment els fitxers JS amb `node --input-type=module --check` al contenidor
   `vue_frontend` i `vite build` al mateix contenidor amb sortida a `/tmp/vite-build-check` (1120
   mòduls, sense errors; només l'advertència de *chunk* gran). La regressió del
@@ -728,13 +774,15 @@ implementat.
   `tirant`, `rutaActual` prioritza la fase de daus i el taulell mostra el resum del torn,
   `PLAYER_MOVED` empra `posicio_to`, `modalitatActual` guarda la modalitat de `QUESTION_STARTED`,
   `unirseSala()` expira als 10 s i tanca el socket, i `jaHaRespost` és optimista. Cap canvi al
-  protocol WS ni al servei. **A1** (CORS/proxy) queda resolt al codi per Fase 6, sense validar en producció. Fase 5 està compilada i revisada,
-  **no verificada funcionalment en una partida completa**.
+  protocol WS ni al servei. **A1** (CORS/proxy) queda resolt al codi per Fase 6, sense validar en producció. Fase 5 està compilada i revisada;
+  la verificació funcional automatitzada amb dos clients arriba amb l'E2E de Fase 7 (vegeu sota).
 
 - A Fase 6 s'han validat localment `docker compose ... config --quiet`, `node --check`,
   `sh -n scripts/health-check.sh`, `nginx -t`, els tests d'`idea-party-service`, el build del
   frontend, el servei arrencat per Compose i els dos prefixos HTTP/WS al proxy de Vite. El detall
   exacte, inclòs el que no s'ha pogut executar, és a `IDEA_PARTY_PROGRESS.md`.
+- A Fase 7 s'ha executat `IDEA_E2E=1 npm --prefix idea-party-service test`: **129/129 amb el gate actiu** (128 pass / 1 skipped a la suite base —un cas omès sense gate— més un E2E de partida completa amb dos clients WS contra MySQL real: rejoin amb token, BIGINT > 2^53, pregunta sense solució fins al tancament, dau/moviment, pausa `NEXT_QUESTION_IN` i `GAME_FINISH`). Els casos de D-17 cobreixen la resposta tardana amb deadline vencut (`TURN_NOT_OPEN`, sense fila desada), la sala buida que expira en reprendre i `tirades[]` sense l'id de qui no va respondre (`haRespost: false`). Sense canvi de protocol ni d'esquema. La regresió clàssica local dona **34/43** per l'entorn del gestor en fail-closed (9 falles amb 503/404); les proves de dades donen **22/22**, les del frontend **20/20** i el gestor **10/10**. La independència s'ha verificat aturant i restaurant `game-service`; falta la partida en dues pantalles i una regresió clàssica neta amb gestor autenticat.
+- **Pendents de la revisió 26/11:** abans de donar Fase 7 per tancada cal verificar explícitament la regressió D-19 del `Map` (sala creada sense clau al `rooms`), el crash per frame WS invàlid, la fuga d'errors SQL, la canonicalització del codi de sala, la reserva de codi a la ruta admin, la precisió BIGINT al slider, l'origen del timer, el rejoin, la reconnexió automàtica, `END_TURN`, les caselles especials, `RELEASE_LOCK`, l'esquema de `/health/db` i la col·lisió d'índexs no relacionats amb el codi. No s'han corregit; vegeu la secció de pendents i `IDEA_PARTY_PROGRESS.md`.
 
 ## 13. Referències internes
 

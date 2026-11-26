@@ -393,7 +393,10 @@ game-service ── /api, /ws ──▶ MariaDB (taules actuals)
 - **Independència:** `idea-party-service` no pot importar ni cridar `game-service`, reutilitzar el
   `Map rooms`, els DTO, `utils/puntuacio.js` ni `utils/modes.js`, ni desar a `PARTIDA`/`RONDA`/
   `RESPUESTA`/`PARTICIPANTS`. Ha de funcionar amb `game-service` aturat. Només comparteix xarxa,
-  MariaDB amb taules pròpies, Nginx/Vite, gestor i convencions.
+  MariaDB amb taules pròpies, Nginx/Vite, gestor i convencions. **Excepció D-19 (26/11):** en crear
+  sala, ambdós serveis fan `GET_LOCK`/`RELEASE_LOCK` sobre `DATABASE():codi:<codi>` amb la connexió
+  de la transacció i una lectura de l'altra taula (`IDEA_PARTIDA` / `PARTIDA`) per evitar codis
+  duplicats. No és una crida ni una escriptura a l'altre servei i no requereix que estigui actiu.
 - **No s'amplia el contracte actual:** `SET_MODE` continua acceptant només `clasic`, `impostor` i
   `contrarellotge`. No s'afegeix un valor `idea` ni nous camps als missatges existents. Els noms
   `joined`, `ROOM_STATE`, `ROUND_STARTED`, `ROUND_RESULTS` i `NEW_GAME` d'aquest document continuen
@@ -409,13 +412,14 @@ game-service ── /api, /ws ──▶ MariaDB (taules actuals)
   si el timeout o un nou torn canvia la generació de la fase: es fa rollback i no es difon res.
   `GAME_RESET`, `NEW_GAME` i `SET_MODE` segueixen proposats/rebutjats. El client no pot enviar dau,
   posició ni resultats. Els valors `BIGINT` viatgen com a cadenes decimals.
-- **Proxy i gestor:** caldrien `location /idea-party/api/` i `/idea-party/ws/` a Nginx i Vite, una
-  entrada `idea-party` a l'allowlist del gestor i el seu `POST /services/register` amb
-  `x-manager-password`. Caddy no canvia. No s'han afegit aquestes línies al codi.
+- **Proxy i gestor (estat real 26/11):** `frontend/nginx.conf` i `frontend/vite.config.js` ja tenen
+  `location /idea-party/api/` i `/idea-party/ws/`, i `service-manager` té l'entrada `idea-party` a
+  l'allowlist amb el seu `POST /services/register`. Caddy no canvia. Les comprovacions de
+  `scripts/health-check.sh` cobreixen `/idea-party/api/health/db` i el WS amb un `Origin` permès.
 - **Token i logs:** token privat propi, generat al servidor i reenviat en reconnexió; mai en logs
   ni en `GET`. Els missatges WS complets no s'han de registrar.
 
 Taules REST/WS i decisions de congelació a [`IDEA_PARTY.md`](IDEA_PARTY.md) §6. El prefix
-`/idea-party/*` **no està exposat** a Nginx ni a Vite; `/api`, `/ws` i `/manager` continuen
-reservats al joc existent. La descripció de les proves i els recounts de tests són a
+`/idea-party/*` **està exposat** a Nginx i a Vite al costat de `/api`, `/ws` i `/manager`, que
+continuen reservats al joc existent. La descripció de les proves i els recounts de tests són a
 [`IDEA_PARTY_PROGRESS.md`](IDEA_PARTY_PROGRESS.md).

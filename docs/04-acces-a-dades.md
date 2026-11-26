@@ -272,6 +272,14 @@ Regles addicionals:
   `DB_USER`/`DB_PASSWORD` de game-service perquè la contrasenya dedicada no estava disponible.
   L'adaptador segueix fent només `SELECT` de columnes concretes i `resposta_correcta` no apareix en
   DTO públics ni en esdeveniments abans del tancament.
+- **Codi sense col·lisió (D-19, 26/11):** les dues línies comparteixen la BD `HowMuch`, però cap
+  taula nova. En crear sala, `game-service` i `idea-party-service` adquireixen
+  `GET_LOCK(CONCAT(DATABASE(), ':codi:', ?), 2)` amb la connexió de la seva transacció, comproven
+  amb aquesta mateixa connexió que el codi no existeix a l'altra taula (`IDEA_PARTIDA` / `PARTIDA`)
+  i alliberen amb `RELEASE_LOCK` al `finally`, després de `commit` o `rollback`. Un codi que xoca es
+  descarta i es torna a generar fins a 20 candidats; les `UNIQUE` existents són l'últim recurs. Un
+  volum antic sense l'altra taula (`ER_NO_SUCH_TABLE`) es tracta com a "codi lliure". Cap migració,
+  cap canvi a `db-compat.sh` i cap transacció distribuïda.
 - **Precisió:** `resposta_correcta`, `minimo`, `maximo`, `valor_estimat` i `distancia` són `BIGINT`
   al volum local. El pool té `supportBigNumbers`/`bigNumberStrings` i `src/utils/bigint.js` compara
   amb `BigInt` i cadenes decimals, sense `Number()`; JS només és exacte fins a `2^53`.

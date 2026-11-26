@@ -2,10 +2,12 @@
 
 > Document de seguiment **persistent**. La font de veritat de la proposta és
 > [`IDEA_PARTY.md`](IDEA_PARTY.md); aquest fitxer només descriu **on estem, què està fet, què falta i
-> com reprendre**. Estat: 26 de novembre de 2026 · Fase 5 (client Vue propi) implementada,
-> compilada i amb les correccions QA de client (B1/B2, M1/M2/M3, B3/B4) aplicades; Fase 6
-> (infraestructura) aplicada al repo i validada localment; A1 resolt al codi; E2E, volums
-> desplegats i producció pendents · mode supervisat actiu.
+> com reprendre**. Estat: 26 de novembre de 2026 · Fases 0–6 implementades i commitejades a
+> `feature/idea-party @ 4cc8329`; A1 verificat al proxy local; independència operativa verificada
+> amb `game-service` aturat; **E2E automatitzat d'una partida completa amb dos clients WS, MySQL
+> real i BIGINT: 123/123**; ajustos de UI, registre i termini de pregunta aprovats i aplicats en
+> aquesta tanda. Fase 7 segueix oberta: falten la verificació manual en dues pantalles, la
+> regressió clàssica neta i els volums desplegats · mode supervisat actiu.
 >
 > **No marqueu res com a completat només perquè estigui escrit aquí.** `[x]` vol dir documentació
 > realment escrita o codi executat i verificat; `[ ]` tasca sense fer; `[~]` tasca en curs; `[!]`
@@ -13,9 +15,11 @@
 
 ## ESTADO ACTUAL
 
-- [x] Branch `feature/idea-party` (abans dels commits d'aquest lot, `d19134d`). El codi de Fases 1,
-  2, 3, 4 i 5 està **commitejat en revisions separades, sense push ni operacions Git destructives**.
-  L'antiga referència `develop @ 29159bb` està corregida.
+- [x] Branch `feature/idea-party @ 4cc8329` (`en progresso`), sense canvis al working tree abans
+  d'aquesta sessió i present a `origin/feature/idea-party`. El codi de Fases 1–6 està commitejat en
+  revisions separades; no s'han fet commits, push ni operacions Git destructives en aquesta sessió.
+  L'antiga referència `develop @ 29159bb` està corregida. La afirmació antiga de «Fase 6 sense
+  commit» al document era incorrecta.
 - [x] Fase 0 documentada i Fase 1 executada (esquelet CommonJS amb salut, WS propi i registre
   opcional). Fases 2, 3 i 4 **aprovades explícitament per l'usuari** el 25/11 amb l'abast exacte:
   sales, token, símbols, posicions, taulell i persistència (Fase 2); pregunta comuna, distàncies
@@ -40,7 +44,7 @@
   entre el timeout de dau i un `ROLL_DICE` en vol: generació per fase de daus, revalidació abans del
   `commit` i abans de mutar el `Map`, i `ERROR` determinista únic si falla l'obertura del torn següent.
   Cap DDL ni migració nova.
-- [x] **Fase 5 executada i compilada amb build**: selector de servei a Home, store Pinia
+- [x] **Fase 5 executada i compilada amb build**: selector de joc a Home, store Pinia
   `stores/ideaParty.js`, socket i sessió `howmuch:idea-party-session` independents, rutes
   `/idea-party/lobby|board|results`, guard del router per prefix i vistes de lobby, taulell/pregunta
   i resultats. Les respostes viatgen com a cadena decimal; cap `Number()` sobre BIGINT. No s'han
@@ -82,6 +86,20 @@
   lobby, rutes i store propis, Unity fora i Electron sense canvis.
 - [!] Fase 6 (Compose, proxy Nginx/Vite, registre al gestor i health-check), aplicar les migracions a
   un volum desplegat i qualsevol canvi a Unity/Electron requereixen una aprovació nova i explícita.
+- [x] **Fase 7 iniciada amb aprovació explícita del pla de verificació E2E (26/11)**: s'ha
+  construït i arrencat `idea-party-service` amb Compose, s'han comprovat `/health`,
+  `/idea-party/api/health`, `/idea-party/api/health/db` i `/catalog/categories` a través del proxy de
+  Vite, i s'ha afegit `idea-party-service/tests/e2e-partida.test.js` (gate `IDEA_E2E=1`, sense
+  dependències noves). Aquesta prova fa una partida sencera amb dos clients WS contra MySQL real:
+  rejoin amb token, `GAME_STARTED`, `QUESTION_STARTED` sense solució, resposta BIGINT > 2^53,
+  `QUESTION_RESULTS`, tirades/dau/moviment, pausa `NEXT_QUESTION_IN` i `GAME_FINISH`, i comprova
+  que cap difusió pública conté token. Cap canvi al protocol ni a l'esquema.
+- [x] **Independència operativa verificada (26/11)**: amb autorització explícita s'ha aturat
+  `game-service`; `/api/health` va passar a 502 mentre `/idea-party/api/health` i l'E2E complet
+  van seguir funcionant (120/120). S'ha reiniciat `game-service`, ha tornat a `healthy` i les
+  suite de dades (16/16) i E2E (120/120) segueixen passant. La verificació en dues pantalles no
+  s'ha pogut fer perquè l'entorn no té controlador de navegador (només Firefox sense
+  geckodriver/Playwright).
 
 ## COMPLETADO
 
@@ -172,19 +190,143 @@
   `docs/07-codigo-y-tecnologias.md`, `docs/06-desplegament-i-operacions.md`, `docs/05-product-backlog.md`,
   `docs/IDEA_PARTY.md` i aquest fitxer reflecten Fases 0–6. `docs/03-arquitectura-i-protocol.md`
   conserva una nota històrica de Fase 5 i queda com a deute documental menor fora de l'abast aprovat.
+- [~] **Fase 7 (verificació)**: E2E automatitzat executat amb èxit (123/123 amb el gate actiu),
+  inclòs amb `game-service` aturat; després s'ha reiniciat el servei clàssic i tornen a passar les
+  proves. S'han aplicat els ajustos de UI, registre i termini aprovats el 26/11 (D-17). Encara no hi
+  ha partida en dues pantalles del navegador ni regressió clàssica neta. `NEW_GAME`/`GAME_RESET`
+  segueixen sense implementar.
+- [x] **D-17 (aprovada 26/11)**: el termini de 60 s s'arma en mostrar `QUESTION_STARTED`; si el
+  timer en memòria es perd amb la sala buida, es tanca en reprendre o en rebutjar una resposta
+  tardana amb `TURN_NOT_OPEN`. Qui no respon segueix a `distancies[]` amb `haRespost: false` i no
+  rep tirada nova; el *carry-over* de D-12 es manté. El client pixela el rango, centra l'enunciat,
+  mostra el slider contra el fons fosc, retira la barra de respostes i situa el registre a l'esquerra
+  en pantalles amples sense buidar-lo a cada pregunta.
+- [x] **Refinament de UI aprovat 26/11**: s'ha retirat l'indicador superior «Pregunta/Taulell»
+  (`.phase-indicator` i el seu `phaseLabel`; el `TimerBar` de la targeta de pregunta es manté), el
+  registre conserva les **10** últimes entrades (`MAX_ESDEVENIMENTS`) i ja no té `overflow-y`/scrollbar,
+  i s'ha corregit el bloqueig en canviar de pregunta: `QUESTION_STARTED` aclareix `answered` al store
+  i la vista sincronitza el seu flag local amb `jaHaRespost` en rebre el `ROOM_STATE` següent. Només
+  Vue; cap canvi al servidor, al protocol ni a la BD.
+- [x] **Segon refinament de UI aprovat 26/11**: `preguntaTimer` i `NEXT_QUESTION_IN` fan servir
+  `rebutLocal: performance.now()` com `TimerBar`; abans `Date.now()` feia que la resta de temps
+  quedés a 0 i la barra no avancés. El registre desa l'`idJugador` de dau, moviment, resposta, efecte
+  i victòria i mostra el nom amb el color del jugador. La capçalera del taulell mostra tots els
+  jugadors (fitxa, nom, `TU`/`HOST`, casella, dau i tirades), `.turn-counter` centra el text i la
+  vista final copia el podi del mode clàssic adaptat a caselles. El límit del registre és 10 entrades
+  a petició del client. Només Vue; cap canvi al servidor, al protocol ni a la BD.
+- [x] **D-18 (variant A aprovada 26/11)**: les tres vistes IDEA PARTY (lobby, taulell i resultats)
+  criden `ideaParty.sortirSala()`, que tanca el socket amb els handlers anul·lats, esborra la sessió,
+  neteja els toasts i mostra «Has sortit de la partida.». El taulell afegeix un botó «Surt» a la
+  capçalera al costat de la tira de jugadors. S'han afegit toasts de creació/entrada/recuperació a
+  `HomeView` i, al store, de resposta correcta, dau propi, final, error WS, error d'enviament i
+  resposta invàlida, amb `id` estable per no duplicar. El catch de `HomeView` respecta
+  `err.notified`. Només Vue; cap canvi al servidor, al protocol ni a la BD. La **variant B**
+  (`DELETE /participants/:id` amb token i neteja al `Map`) queda apuntada per a una aprovació
+  posterior.
+- [~] **D-19 (aprovada; implementada al working tree; regressió coneguda pendent — revisió 26/11)**: el selector de `HomeView` es diu **«Joc»** i només
+  es mostra en crear (`mostrarCrear`); en unir-se no hi ha selector i `src/utils/detectarJoc.js`
+  consulta en paral·lel `GET /api/rooms/:codi` i `GET /idea-party/api/rooms/:codi`, normalitza el
+  codi i retorna `classic` o `idea-party`, amb errors propis per codi invàlid, sala inexistent i
+  col·lisió. Per evitar noves col·lisions, `game-service` i `idea-party-service` reserven el codi amb
+  `GET_LOCK(CONCAT(DATABASE(), ':codi:', ?), 2)` a la connexió de la transacció, llegeixen l'altra
+  taula amb aquesta mateixa connexió (`IDEA_PARTIDA` des del joc clàssic, `PARTIDA` des d'IDEA PARTY)
+  i alliberen amb `RELEASE_LOCK` al `finally`, fins i tot en rollback. Els candidats que xoquen es
+  descarten i el límit és 20; la `UNIQUE` de cada taula és l'últim recurs. El codi clàssic s'ha
+  extret a `game-service/src/utils/codi.js` i el codi definitiu sincronitza la clau del `Map`.
+  8 proves noves de detecció i proves de reserva addicionals; cap DDL, migració, canvi de
+  `db-compat.sh` ni canvi de protocol REST/WS. **Regressió pendent detectada en la revisió posterior
+  (vegeu `## PENDIENTE`): la sincronització de la clau del `Map` pot deixar una sala creada en BD sense
+  clau disponible a memòria. No s'ha corregit i no es dona per verificada.**
 
 ## PENDIENTE
 
+### Pendiente tras revisión 26/11 (registrado, no corregido)
+
+S'han registrat els trobades de les quatre revisions independents (QA global, servei, client Vue i
+BD). **Cap d'ells s'ha corregut en aquesta tanda**: es deixen apuntats per a una aprovació posterior.
+Els elements amb `[!]` a `## PROBLEMAS` són els mateixos, no s'han duplicat com a corregits.
+
+**Alta**
+
+1. `[!]` **`Map` sense clau final (D-19)** — `game-service/src/routes.js:87-99`: si el codi definitiu
+   d'una sala coincideix amb el codi provisional d'una altra, no es fa `rooms.set()` i la sala queda a
+   BD amb HTTP 201 però injugable (`GET`/JOIN 404). **Reproduït amb `node -e`**. Cal no registrar fins
+   a tenir el codi definitiu o resoldre la col·lisió de claus.
+2. `[!]` **Crash del procés per frame WS invàlid** — `idea-party-service/src/websockets.js:732-801`
+   no té `ws.on("error")`; `0xC1 0x00` produeix `uncaughtException`. **Reproduït**. Afegir listener
+   que no registri payloads.
+3. `[!]` **Fuga de missatges interns de MySQL** — `idea-party-service/src/websockets.js:297-306`
+   difon `error.message` a `ERROR`/`error_daus`, saltant l'enmascarament de `:782-788`. **Reproduït**.
+4. `[!]` **Codi en minúscules: REST sí, WS no** — `idea-party-service/src/dtos/sala.dto.js:12-14`
+   accepta `a7k2`, la BD és `utf8mb4_unicode_ci` (`init.sql:161,177`) i `websockets.js:405-423`
+   cerca al `Map` sense normalitzar → `ROOM_NOT_FOUND`. Canonicalitzar a la frontera.
+5. `[!]` **La ruta admin saltan el lock D-19** — `game-service/src/controllers/partida.controller.js:38-56`
+   → `partida.service.js:64-90` accepta codi explícit sense `GET_LOCK` ni lectura de
+   `IDEA_PARTIDA`; poden existir codis duplicats i el client dona `JOC_AMBIGU`.
+
+**Mitjana**
+
+6. `[!]` **BIGINT perdut al slider** — `IdeaPartyBoardView.vue:223-224,236-238,429-437` fa
+   `Number()` sobre `minimo`/`maximo`/`valor` i envia `String(resposta.value)` ja arrodonit. El
+   servidor i el store sí que fan servir cadenes. Cal validar amb `BigInt` i camp textual per a
+   rangs > `2^53`.
+7. `[!]` **Timer amb rellotge local** — el servidor envia `ara_servidor_ms`
+   (`websockets.js:153-164`), però `ideaParty.js:401-418` no el conserva i
+   `IdeaPartyBoardView.vue:137` fa servir `Date.now()`. Desincronització del client → barra a 0 o
+   massa llarga.
+8. `[!]` **Rejoin incomplet** — `ideaParty.js:372-385` descarta `ultims_resultats` i cerca
+   `modalitat` en una projecció pública que no la conté. Es perd el resum del torn i el badge de
+   modalitat en reconnectar.
+9. `[!]` **Sense reconnexió automàtica** — `ideaParty.js:576-579` només posa `connectat=false`; amb
+   `dinsSala=true` no reintenta ni avisa. El taulell es congela fins a tornar a Home.
+10. `[!]` **`respostaEnviada` bloquejat** — `ideaParty.js:562` allibera el flag només per
+    `INVALID_ANSWER`; un `TURN_LIMIT` o un altre `ERROR` deixa el botó deshabilitat.
+11. `[!]` **No s'exposa `END_TURN` al client** — el servidor el té a
+    `idea-party-service/src/dtos/sala.dto.js:44-46,58-60,81` i `websockets.js:769-770`, però el
+    store (`ideaParty.js:611-650`) i la vista no ofereixen botó; l'host ha d'esperar el timeout.
+12. `[!]` **Caselles especials inalcanzables** — `sala.repository.js:142-155` crea totes les
+    caselles com a `inici|normal|final` amb `codi_efecte=NULL`; els efectes només apareixen en tests
+    amb injecció manual. A més, el taulell Vue (`IdeaPartyBoardView.vue:32-50,517-545`) no pinta
+    `tipus`.
+13. `[!]` **`RELEASE_LOCK` fallit retingut al pool** — `sala.service.js:89-103` i
+    `partida.service.js:153-169` ignoren l'error i retornen la connexió igualment; futurs intents
+    poden esgotar 20 candidats amb un 503 espuri.
+14. **Migracions IDEA fora de `db-compat.sh`** — `scripts/db-compat.sh:40-44` només aplica les cinc
+    clàssiques (D-14). En un volum antic `/idea-party/api/health/db` i el gate de deploy fallen.
+15. **`/health/db` només comprova existència** — `idea-party-service/src/routes.js:34-55` no valida
+    columnes, tipus BIGINT ni índexs; un esquema derivat passaria el health i fallaria després.
+16. **Qualsevol `ER_DUP_ENTRY` es reintenta com a codi** — `sala.service.js:135-146`: un duplicat de
+    `rejoin_token` o de nom acaba en 503 després de 20 reintents inútils.
+
+**Baixa / deuda**
+
+17. Socket obsolet després de rejoin pot seguir enviant ordres (`gestor-sales.js:116-131`).
+18. `game-service/src/repositories/partida.repository.js:166` resta BIGINT amb possible desbordament.
+19. `detectarJoc.js:13-24` informa errors de xarxa com a «sala no trobada» i no ofereix selector
+    manual al cas ambigu.
+20. Animació de dau global i `setTimeout` sense netejar (`IdeaPartyBoardView.vue:215-219,353-356`).
+21. `IdeaPartyResultsView.vue:30-39` fa navegació redundant en sortir des de resultats.
+22. `game-service/src/utils/codi.js:6-11` fa servir `Math.random()` en lloc de `crypto.randomInt`.
+23. `NEW_GAME`/`SET_MODE` segueixen sense implementar-se.
+24. `frontend/tests/detectar-joc.test.js` no entra al gate de `ci.yml`.
+25. Documents amb SHAs, recomptes i D-15 desactualitzats després de `a4da613` (aquesta tanda ja ho
+    corregeix).
+
 - [ ] **Aplicar les dues migracions a un volum desplegat** amb autorització nova i específica; la
   comprovació local no cobreix producció ni `db-compat.sh`.
-- [ ] **Verificació funcional de Fase 5** — cal una partida completa en dues pantalles contra MySQL
-  real per confirmar dau, modalitat, resultats al taulell i doble clic; A1 ja no bloqueja el codi,
-  però cal comprovar-ho al navegador i al desplegament. `NEW_GAME` i `GAME_RESET` segueixen sense
+- [ ] **Verificació funcional en dues pantalles** — l'E2E automatitzat ja cobreix el cicle WS amb
+  MySQL real, però falta repetir la partida al navegador (dau, modalitat, resultats al taulell,
+  doble clic i reconnexió F5) i al desplegament. `NEW_GAME` i `GAME_RESET` segueixen sense
   implementar.
+- [x] **Independència operativa** — amb autorització explícita s'ha aturat només `game-service`
+  (`docker compose stop game-service`): `/api/health` va donar 502 i l'E2E d'IDEA PARTY va passar
+  120/120 contra MySQL real. Després s'ha restaurat amb `docker compose start game-service`
+  (`healthy`, `/api/health` 200) i s'han repetit 16/16 dades i 120/120 E2E.
 - [x] **Fase 6** — Compose, Nginx/Vite, allowlist, health-check, CI complet i deploy seqüencial
   aplicats al repositori. D-14 resta tancada: no es replanteja `db-compat.sh` sense autorització nova.
-- [ ] **Fase 7** — partides completes, sincronització, efectes, victòria, regressió del mode
-  tradicional i prova d'independència amb `game-service` aturat.
+- [~] **Fase 7** — partides completes, sincronització, efectes i victòria verificats per E2E;
+  independència amb `game-service` aturat verificada; falta la partida en dues pantalles i una
+  regressió clàssica neta amb gestor autenticat.
 - [ ] No donar per verificat el CI remot, el desplegament, la producció, Unity Play ni Electron si no
   s'han executat realment. Docker Compose i el proxy s'han validat localment dins d'aquesta fase.
 
@@ -241,6 +383,38 @@
   partida completa multijugador.
 - [!] **Traspàs de host durant la fase de daus**: la gràcia de 60 s i el torn de dau conviuen, però
   no hi ha prova end-to-end del traspàs mentre hi ha tirades pendents.
+- [!] **D-16 no documentada**: el codi difon `NEXT_QUESTION_IN` amb `restant_ms`/`deadline_ms` i
+  afegeix `haRespost` a `distancies[]` (`websockets.js:167-183,235-245,462-465`,
+  `utils/classificacio.js:52-60`); ni la taula de protocol ni la llista de decisions de
+  `IDEA_PARTY.md` ho recullen. L'E2E ha comprovat que l'esdeveniment existeix, però no s'ha aprovat
+  com a decisió ni s'ha documentat com a contracte formal. Deute obert, sense canvi de codi.
+- [!] **Gestor en fail-closed a l'entorn local**: en recrear `service_manager` amb Compose, 9 dels
+  43 tests d'integració clàssica fallen amb 503 perquè no hi ha `MANAGER_PASSWORD` configurat per a
+  aquestes proves. No és una regressió de codi; cal un entorn de gestor amb autenticació coneguda
+  per repetir la bateria. El desè fall és el known issue preexistent `unitat = NULL` a la categoria
+  8.
+- [!] **Flag optimista de resposta en errors BIGINT**: revisió QA va detectar que
+  `stores/ideaParty.js` només allibera `respostaEnviada` per `INVALID_ANSWER`; un `TURN_LIMIT`
+  podria deixar el botó bloquejat fins a recarregar. No s'ha tocat perquè queda fora de l'abast
+  aprovat d'aquesta tanda.
+- [!] **Regressió D-19 no corregida (revisió 26/11)**: `game-service/src/routes.js:87-99` pot deixar
+  una sala creada a BD sense clau al `Map`; reproduït amb `node -e`. HTTP 201 però `GET`/JOIN 404.
+- [!] **Servei IDEA PARTY abatible per un frame WS invàlid (revisió 26/11)**: falta
+  `ws.on("error")` a `idea-party-service/src/websockets.js:732-801`; reproduït amb `0xC1 0x00`.
+- [!] **Filtratge d'errors SQL a tots els jugadors (revisió 26/11)**: `websockets.js:297-306` difon
+  `error.message` en `ERROR` i `error_daus`.
+- [!] **Codi en minúscules incoherent REST/WS (revisió 26/11)**: DTO `sala.dto.js:12-14` accepta
+  minúscules i el `Map` de `websockets.js:405-423` no les canonicalitza.
+- [!] **Reserva de codi D-19 saltada per la ruta admin (revisió 26/11)**:
+  `partida.controller.js:38-56` → `partida.service.js:64-90` no fa `GET_LOCK` amb codi explícit.
+- [!] **BIGINT, timer, rejoin i `END_TURN` al client (revisió 26/11)**: detall complet a la secció
+  `Pendiente tras revisión 26/11`; cap d'aquests punts s'ha corregit.
+- [!] **Caselles especials i `RELEASE_LOCK` (revisió 26/11)**: efectes inalcanzables en partides
+  reals i lock retingut al pool si falla l'alliberament; vegeu la secció de pendents.
+- [!] **Estat documental desactualitzat**: `a4da613` ja conté el workflow Electron, els iconos i els
+  canvis d'Electron; D-15 deia «sense canvis». Els recomptes 123/123 i 33/43 també estaven desfasats
+  enfront de 129/129 i 34/43. S'actualitza en aquesta tanda; la validació real d'Electron segueix
+  pendent.
 
 ## ARCHIVOS MODIFICADOS
 
@@ -267,6 +441,17 @@
   `.github/workflows/ci.yml` i `.github/workflows/deploy.yml`.
 - [x] Fase 6 (docs): `docs/IDEA_PARTY.md`, aquest fitxer, `docs/06-desplegament-i-operacions.md`,
   `docs/README.md`, `docs/07-codigo-y-tecnologias.md` i `docs/05-product-backlog.md` (IP-15 `[~]`).
+- [x] `idea-party-service/tests/e2e-partida.test.js` — nou, opcional (`IDEA_E2E=1`), sense
+  dependències ni importacions de `game-service`; no modifica cap event ni payload.
+- [x] `docs/IDEA_PARTY_PROGRESS.md` i `docs/IDEA_PARTY.md` — resultats de la verificació E2E i
+  deute detectat (D-16, gestor local, flag optimista). Cap canvi a `docs/00`, `docs/03`, `docs/06`
+  ni `docs/07` en aquesta tanda.
+- [x] Ajustos D-17 (26/11): `frontend/src/views/idea-party/IdeaPartyBoardView.vue`,
+  `frontend/src/stores/ideaParty.js`, `idea-party-service/src/services/torn.service.js`,
+  `idea-party-service/src/services/gestor-sales.js`, `idea-party-service/src/websockets.js`,
+  `idea-party-service/tests/torn.test.js`, `idea-party-service/tests/gracia.test.js`,
+  `idea-party-service/tests/e2e-partida.test.js`, `docs/IDEA_PARTY.md`, aquest fitxer i
+  `docs/05-product-backlog.md`. D-17 no toca esquema, migracions ni contracte de missatges.
 - [ ] Cap fitxer de `game-service`, Unity, Electron, `db-compat.sh`, migracions ni `.env`.
   Tampoc `frontend/src/stores/game.js` ni `utils/modes.js`. `opencode.json` i els fitxers Unity del
   usuari romanen intactes.
@@ -345,22 +530,62 @@
   `/health` i `/health/db` → 200, `/api/health` → 200 i un client WS real (`JOIN_ROOM` + `START_GAME`)
   → `GAME_STARTED`. Abans del canvi la connexió directa donava `ER_ACCESS_DENIED_ERROR` i el HTTP 500;
   cap credencial mostrada ni registrada.
+- [x] **Fase 7, sessió del 26/11 (comandes reals)**: `docker compose up -d --build idea-party-service`
+  — imatge construïda i contenidor `healthy` (el gestor es va recrear com a dependència);
+  `curl` a `:5173/idea-party/api/health` i `/health/db` → 200, `/catalog/categories` → 200;
+  handshake amb `Origin: http://localhost:5173` → 403 perquè Compose arrenca en producció
+  (comportament conegut; els clients sense `Origin` connecten). `npm --prefix idea-party-service
+  test` → 119/119 sense gate i **120/120 amb `IDEA_E2E=1`**; `node --check` del nou test → OK.
+  `DADES_INTEGRATION=1 ... npm --prefix game-service run test:dades` → **16/16**.
+  `API_BASE_TEST=http://localhost:5173 WS_URL_TEST=ws://localhost:5173/ws
+  MANAGER_VIA_NGINX=http://localhost:5173/manager npm --prefix game-service test` → **33/43**:
+  9 falles del gestor per `MANAGER_PASSWORD`/absent en fail-closed després de recrear
+  `service_manager`, i 1 fall preexistent per `unitat = NULL` a la categoria 8. Cap dada ni
+  esquema modificat per l'E2E llevat de les files normals d'una sala de prova a les taules
+  `IDEA_*` locals. Build de Vue dins de `vue_frontend` → correcte, només avís de *chunk* > 500 kB.
+- [x] **Independència, sessió del 26/11**: `docker compose stop game-service` → `/api/health` 502,
+  `/idea-party/api/health` 200 i `IDEA_E2E=1 npm --prefix idea-party-service test` → **120/120**.
+  `docker compose start game-service` → `healthy`, `/api/health` 200; repetició de dades
+  (**16/16**) i E2E (**120/120**). El servei clàssic s'ha restaurat al mateix estat que abans de la
+  prova; no s'han esborrat volums ni dades.
+- [x] **Neteja de dades de prova RAD-5, 26/11 (aprovada)**: les importacions JSON/CSV de
+   `game-service/tests/dades.test.js` inserien les preguntes a la categoria comodí 8 i no les
+   esborraven (9 parelles acumulades, IDs 16-33, i 9 categories). Amb respaldo previ
+   (`/tmp/opencode/howmuch-backup-20261126-195736.sql`) s'han esborrat en una transacció i en ordre
+   `RESPUESTA` (30), `RONDA` (146), `IDEA_RESPUESTA` (6), `IDEA_PREGUNTA`/`IDEA_TURNO` (15),
+   `PREGUNTA` (18) i `CATEGORIA` (9). Queden 15 preguntes i 8 categories, sense referències
+   penjants. El test ara importa a una categoria pròpia del sufix i esborra les seves files al final
+   amb token d'admin; `DADES_INTEGRATION=1 ... npm --prefix game-service run test:dades` → **16/16**
+   i la BD segueix sense residus. Cap canvi al servei ni al protocol.
+- [x] **Reverificació després de la revisió 26/11**: `git diff --check` net, `node --check` dels fitxers
+  JS implicats OK, `docker exec vue_frontend npm test` **20/20**, build de Vue OK,
+  `IDEA_E2E=1 npm --prefix idea-party-service test` **129/129** (sense gate **128 pass / 1 skipped**),
+  `DADES_INTEGRATION=1 API_BASE_TEST=http://localhost:5173 npm --prefix game-service run test:dades`
+  **22/22**, `npm --prefix service-manager test` **10/10** i regresió clàssica **34/43** amb les 9
+  falles conegudes del gestor en fail-closed. **Cap d'aquestes proves cobreix les 25 incidències
+  pendents**: s'han registrat, no corregits. Comparativa `git merge-tree --write-tree
+  origin/develop HEAD` sense conflictes abans del merge local.
 - [ ] No s'han executat el CI complet a GitHub, el desplegament, les migracions sobre un volum
-  desplegat, Unity Play, Electron ni producció. **No hi ha partida completa multijugador: el servei
-  té preguntes, tirades, dau, moviment, efectes i victòria, i el client Vue està compilat, però no
-  s'han provat junts en dues pantalles.** A1 ja no bloqueja el codi; cal comprovar-ho al navegador i
-  al desplegament.
+  desplegat, Unity Play, Electron ni producció. **Hi ha una partida completa automatitzada amb DOS
+  clients WS i MySQL real, també amb `game-service` aturat, però encara no s'ha provat en dues
+  pantalles del navegador.** A1 està verificat al proxy local; falta comprovar-ho al desplegament.
 
 ## SIGUIENTE PASO
 
-1. **Fase 6 està aplicada al working tree de `feature/idea-party`, sense commit ni push**. Les
-   correccions de Fase 5 i la infraestructura de Fase 6 conviuen en fitxers modificats; cap canvi
-   s'ha descartat ni sobreescrit.
-2. Abans de desplegar: configurar `CATALOG_DB_*` i `MANAGER_PASSWORD` al `.env` del servidor i
+1. **Estat Git real**: Fases 1–6 estaven commitejades a `feature/idea-party @ 4cc8329`; `a4da613`
+   afegeix el workflow de releases d'Electron. En aquesta sessió s'han registrat els pendents de la
+   revisió 26/11, s'han commitejat els canvis de D-17/D-18/D-19 en lots lògics i s'ha executat el
+   merge / *fast-forward* local de `develop` des de `feature/idea-party`. `origin/develop` i
+   `origin/feature/idea-party` **no s'han actualitzat amb push**: cal autorització nova i específica.
+   No s'han descartat ni sobreescrit canvis i `stash@{0}` roman intacte.
+2. Independència ja verificada i servei clàssic restaurat. Següent pas de Fase 7: repetir la
+   partida en dues pantalles del navegador per confirmar visualment el slider, l'enunciat centrat,
+   el registre a l'esquerra i la barra del termini (l'entorn no té geckodriver ni Playwright), i
+   repetir la regresió clàssica amb un gestor amb autenticació coneguda.
+3. Abans de desplegar: configurar `CATALOG_DB_*` i `MANAGER_PASSWORD` al `.env` del servidor i
    aplicar les dues migracions IDEA al volum desplegat amb autorització nova i específica. Sense
-   això, `START_GAME` falla segur i el gate `/idea-party/api/health/db` no passa.
-3. Després: verificar el build seqüencial remot, el registre al gestor, els dos prefixos a Nginx,
-   la partida completa en dues pantalles i la independència amb `game-service` aturat (Fase 7).
+   això, `START_GAME` falla segur i el gate `/idea-party/api/health/db` no passa. Verificar després
+   el build seqüencial remot, el registre al gestor i els dos prefixos a Nginx.
 4. No crear taules `IDEA_EFECTO`, migracions addicionals ni activar `NEW_GAME`/`GAME_RESET` sense
    aprovació. `ROLL_DICE`, `DICE_ROLLED`, `PLAYER_MOVED`, `EFFECT_APPLIED`, `TURN_STARTED` i
    `GAME_FINISH` ja estan aprovats i implementats a Fase 4 i consumits per Fase 5.
@@ -373,11 +598,14 @@
    i aquest `IDEA_PARTY_PROGRESS.md`.
 2. Llegeix després els documents específics rellevants (`00`, `02`, `03`, `04`, `05`, `06`, `07`) i
    **verifica el codi real**: `idea-party-service/` ja té sales/token/taulell, preguntes, distàncies,
-   tirades, dau, moviment, efectes JSON i victòria, i el frontend ja té client Vue propi; encara no
-   hi ha integració al proxy ni partida completa verificada.
-3. Comprova `git status --short --branch`, `git diff` i `git log -5 --oneline`. El codi de Fases 1, 2,
-   3, 4 i 5, incloses les correccions post-QA de Fase 4, està commitejat en revisions separades sense
-   push; no descartis ni sobreescriguis res.
+   tirades, dau, moviment, efectes JSON i victòria; el frontend ja té client Vue propi; els prefixos
+   estan integrats al proxy i hi ha un E2E automatitzat amb dos clients WS i MySQL real. Falta la
+   verificació en dues pantalles, la independència i els volums desplegats.
+3. Comprova `git status --short --branch`, `git diff` i `git log -5 --oneline`. El codi de Fases 1–6
+   està commitejat en revisions separades des de `feature/idea-party @ 4cc8329`, amb `a4da613` per a
+   Electron i els lots nous de D-17/D-18/D-19 i pendents; `develop` local ja està sincronitzat per
+   *fast-forward*. No descartis ni sobreescriguis res i no toquis `stash@{0}`. `docs/00` i `docs/03`
+   encara contenen notes desfasades: tracta-les com a deute documental, no com a estat real.
 4. Mantén el mode supervisat: presentació del pla amb diagnòstic, evidències, fitxers, riscos i
    proves; **espera aprovació inequívoca abans de qualsevol escriptura**.
 5. Un sol agent propietari de cada fitxer compartit. No afegeixis dependències sense justificar, no
@@ -391,17 +619,22 @@
 > **Prompt de recuperació (copiable):**
 >
 > «Continua des d'aquí. Abans de tocar res, llegeix `AGENTS.md`, `docs/IDEA_PARTY_PROGRESS.md` i
-> `docs/IDEA_PARTY.md`; després verifica `git status`, `git diff` i el codi real. IDEA PARTY té la
-> Fase 0 documentada i les Fases 1, 2, 3, 4 i 5 executades: `idea-party-service/` té sales, token
-> privat, símbols, posicions, taulell, gràcia, traspàs, pregunta comuna, distàncies `BIGINT`, tirades,
-> catàleg readonly, dau de 6 cares al servidor, moviment amb *clamp*, 8 efectes en JSON, modalitat
-> d'una pregunta, *carry-over* i victòria, amb **119/119 tests**. El frontend té store, socket i rutes
-> propis, el build de Vue passa i **B1/B2, M1/M2/M3 i B3/B4 estan corregits al client Vue, sense
-> commit ni push**; **A1 (CORS/proxy) resolt al codi a Fase 6** i no hi ha E2E en dues pantalles. La
-> Fase 6 ha afegit Compose, Nginx/Vite, allowlist del gestor, health-check, CI i deploy seqüencial,
-> validats localment amb el contenidor retirat i recreat per Compose. Set taules `IDEA_*` a
-> `init.sql` i dues migracions manuals **aplicades al MySQL local**, cap a volum desplegat; Fase 4 no
-> ha afegit DDL. D-01…D-15 estan tancades i D-14 segueix tancada (`db-compat.sh` intacte). Mantén el
-> mode supervisat, presenta el pla i demana aprovació explícita abans de qualsevol canvi nou,
-> migracions a volums desplegats o canvis a Unity/Electron. Quan acabis, actualitza aquest document
-> amb les proves reals.»
+> `docs/IDEA_PARTY.md`; després verifica `git status`, `git diff` i el codi real. IDEA PARTY té les
+> Fases 0–6 commitejades des de `feature/idea-party @ 4cc8329`, amb `a4da613` per a Electron i els
+> lots de D-17/D-18/D-19 i pendents de revisió; `develop` local està sincronitzat per *fast-forward*,
+> sense push remot. `idea-party-service/` té sales, token privat, taulell, preguntes, distàncies
+> `BIGINT`, tirades, catàleg readonly, dau, efectes i victòria; frontend amb store/socket/rutes
+> propis; Compose, Nginx/Vite, allowlist, health-check, CI i deploy. Set taules `IDEA_*` a `init.sql`
+> i dues migracions manuals aplicades al MySQL local, cap a volum desplegat; `db-compat.sh` intacte
+> (D-14). A1 està resolt i verificat al proxy. E2E opcional amb dos clients WS i MySQL real:
+> **129/129** amb `IDEA_E2E=1` i **128 pass / 1 skipped** a la suite base; dades **22/22**, frontend
+> **20/20**, gestor **10/10** i regresió clàssica **34/43** per entorn del gestor en fail-closed.
+> La revisió 26/11 va trobar 25 incidències registrades com a pendents, **no corregides**; la crítica
+> és la regressió D-19 del `Map` (`game-service/src/routes.js:87-99`). Independència verificada
+> aturant i restaurant `game-service`; falta Fase 7: dues pantalles i regresió clàssica neta amb un
+> gestor autenticat. D-16
+> (`NEXT_QUESTION_IN`, `haRespost`) està al codi i provada, però no documentada ni aprovada com a
+> decisió. Mantén el mode supervisat, presenta el pla i demana aprovació explícita abans de qualsevol
+> canvi nou, tornar a aturar `game-service`, migracions a volums desplegats o canvis a
+> Unity/Electron. Quan
+> acabis, actualitza aquest document amb les proves reals.»
