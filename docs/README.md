@@ -18,7 +18,7 @@ més l'auditoria de l'estat real i el pla de treball.
 | [`05-product-backlog.md`](05-product-backlog.md) | Històries d'usuari prioritzades, àmbits i dependències |
 | [`06-desplegament-i-operacions.md`](06-desplegament-i-operacions.md) | Desplegament automàtic, migracions, rollback, verificació i stack de demo |
 | [`07-codigo-y-tecnologias.md`](07-codigo-y-tecnologias.md) | Guia de lectura del codi per subprojecte, stack tecnològic, protocol i deute pendent (en castellà) |
-| [`IDEA_PARTY.md`](IDEA_PARTY.md) | Proposta d'IDEA PARTY com a microservei independent: visió, arquitectura, mecàniques, API, dades i pla per fases (**no implementat**) |
+| [`IDEA_PARTY.md`](IDEA_PARTY.md) | Proposta i estat d'IDEA PARTY com a microservei independent: visió, arquitectura, mecàniques, API, dades i pla per fases (Fases 0–6 al codi; Fase 7 pendent) |
 | [`IDEA_PARTY_PROGRESS.md`](IDEA_PARTY_PROGRESS.md) | Seguiment persistent d'IDEA PARTY: estat, decisions pendents, tasques i `CONTINUAR DESDE AQUÍ` |
 
 **Client Unity:** Unity 6.3 LTS (`6000.3.28f1`), projecte a `Unity/My project/`; la interfície
@@ -41,8 +41,9 @@ validació en producció i Unity Play. El 25/11 s'ha afegit l'editor de la confi
 (`PUT /api/rooms/:id`, camps additius al WS i temps per sala); no ha afegit proves noves ni el client
 Unity el reflecteix. Detall i prioritats a `00-auditoria-i-pla.md`.
 
-**IDEA PARTY (25/11):** només hi ha documentació de Fase 0. És una proposta de microservei
-independent amb carpeta, contenidor, REST/WS, estat i taules `IDEA_*` propis; reutilitza el lobby i
-el sistema visual del joc actual. No hi ha codi, contenidor, rutes, esdeveniments ni taules nous, i
-no s'ha de marcar res com a implementat fins a la seva fase corresponent. Seguiment a
-`IDEA_PARTY_PROGRESS.md`.
+**IDEA PARTY (26/11):** microservei independent amb carpeta, REST/WS, estat i taules `IDEA_*`
+propis, client Vue amb rutes `/idea-party/*` i infraestructura de Fase 6 (Compose, Nginx/Vite,
+allowlist del gestor, health-check, CI i deploy seqüencial). El contenedor ja és gestionat per
+Compose, però el desplegament remot, els secrets `CATALOG_DB_*`/`MANAGER_PASSWORD`, els volums
+desplegats i la partida completa en dues pantalles segueixen pendents. `db-compat.sh` no incorpora
+les migracions IDEA (D-14). Seguiment a `IDEA_PARTY_PROGRESS.md`.

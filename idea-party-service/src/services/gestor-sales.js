@@ -6,6 +6,8 @@ const { MAX_JUGADORS } = require("../utils/simbols.js");
 const { MAX_TIRADES } = require("./moviment.service.js");
 const TEMPS_GRACIA_MS = 60000;
 const TEMPS_DAU_MS = 60000;
+// D-16: pausa curta després de la fase de daus abans d'obrir la pregunta següent.
+const TEMPS_PAUSA_MS = 5000;
 const TRASPAS_CANCELAT = "TRASPAS_CANCELAT";
 
 // Error intern de concurrència: mai arriba al client, només s'eloggeja el codi.
@@ -22,9 +24,11 @@ class GestorSales {
         clearTimeoutFn = (handle) => clearTimeout(handle),
         tempsGracia = TEMPS_GRACIA_MS,
         tempsDau = TEMPS_DAU_MS,
+        tempsPausa = TEMPS_PAUSA_MS,
         enCanviHost = () => {},
         enTimeoutVot = () => {},
         enTimeoutDau = () => {},
+        enTimeoutPausa = () => {},
         araMs = () => Date.now()
     } = {}) {
         this.servei = servei;
@@ -32,12 +36,15 @@ class GestorSales {
         this.clearTimeoutFn = clearTimeoutFn;
         this.tempsGracia = tempsGracia;
         this.tempsDau = Number.isInteger(tempsDau) && tempsDau > 0 ? tempsDau : TEMPS_DAU_MS;
+        this.tempsPausa = Number.isInteger(tempsPausa) && tempsPausa > 0 ? tempsPausa : TEMPS_PAUSA_MS;
         this.enCanviHost = enCanviHost;
         // Cada torn té el seu propi temporitzador. La capa WS injecta la
         // funció que tanca la pregunta; el gestor només gestiona dates/resta.
         this.enTimeoutVot = enTimeoutVot;
         // Dau: timeout = renúncia (consumir tirades sense generar dau).
         this.enTimeoutDau = enTimeoutDau;
+        // D-16: timeout de la pausa entre el dau i la pregunta següent.
+        this.enTimeoutPausa = enTimeoutPausa;
         this.araMs = araMs;
         this.roomsMap = new Map();
     }
@@ -58,7 +65,7 @@ class GestorSales {
             mode: "idea-party",
             hostId,
             jugadors: new Map(),
-            timers: { buida: null, host: null, vot: null, dau: null },
+            timers: { buida: null, host: null, vot: null, dau: null, pausa: null },
             // Estat de Fase 3. preguntaActual conté la solució de manera
             // interna: mai surt d'estatPublic() ni d'un esdeveniment obert.
             torn_actual: null,
@@ -86,6 +93,12 @@ class GestorSales {
             ultimTorn: false,
             dauDeadlineMs: null,
             tempsRestantDauMs: null,
+            // D-16: pausa entre la fase de daus i la pregunta següent. El flag
+            // `pausaProxima` impedeix avançar dues vegades (dau + timeout).
+            pausaDeadlineMs: null,
+            tempsRestantPausaMs: this.tempsPausa,
+            pausaProxima: false,
+            pausaValidarHost: null,
             // Generació de la fase de daus: qualsevol canvi de fase (entrada,
             // renúncia, final o torn següent) invalida tirades en vol.
             generacioDau: 0,
@@ -127,9 +140,11 @@ class GestorSales {
             sala.timers.host = null;
         }
         // Reconnectar amb una pregunta oberta reprèn el compte enrere restant.
-        // En fase de daus es reprèn el temporitzador de renúncia.
+        // En fase de daus es reprèn el temporitzador de renúncia i, si ja
+        // s'han acabat les tirades, la pausa cap a la pregunta següent (D-16).
         this.reprendreVot(codi_partida);
         this.reprendreDau(codi_partida);
+        this.reprendrePausa(codi_partida);
         return true;
     }
 
@@ -217,6 +232,7 @@ class GestorSales {
     entrarFaseDaus(codi_partida, { num_torn, ultim_torn = false } = {}) {
         const sala = this.obtenir(codi_partida);
         if (!sala) return;
+        this.cancelarPausa(sala);
         sala.fase = "daus";
         sala.estat_torn = "tancat";
         sala.torn_actual = num_torn ?? sala.torn_actual;
@@ -232,6 +248,7 @@ class GestorSales {
             if (!sala.connectatsAlTancar.has(id)) sala.tirades.delete(id);
         }
         sala.tempsRestantDauMs = this.tempsDau;
+        sala.tempsRestantPausaMs = this.tempsPausa;
         sala.generacioDau += 1;
         sala.errorDaus = null;
         this.programarDau(sala);
@@ -306,6 +323,7 @@ class GestorSales {
         };
         sala.tirant = null;
         this.cancelarDau(sala);
+        this.cancelarPausa(sala);
         return { ...sala.errorDaus };
     }
 
@@ -328,6 +346,7 @@ class GestorSales {
         sala.tirant = null;
         sala.generacioDau += 1;
         this.cancelarDau(sala);
+        this.cancelarPausa(sala);
     }
 
     programarDau(sala, restantMs = null) {
@@ -368,6 +387,60 @@ class GestorSales {
             sala.timers.dau = null;
         }
         sala.dauDeadlineMs = null;
+    }
+
+    // ---- Pausa entre torns (D-16) ----------------------------------------
+
+    // El gestor només compta el temps; la capa WS fa la transició a BD quan
+    // vencia. `pausaProxima` es posa aquí perquè cap otra rutina (timeout de
+    // dau, última tirada) pugui obrir el torn següent mentre es compta.
+    programarPausa(sala, restantMs = null) {
+        this.cancelarPausa(sala);
+        const durada = restantMs === null ? sala.tempsRestantPausaMs : restantMs;
+        if (sala.fase !== "daus" || !durada || durada <= 0) return;
+        sala.pausaProxima = true;
+        sala.tempsRestantPausaMs = durada;
+        sala.pausaDeadlineMs = this.araMs() + durada;
+        sala.timers.pausa = this.setTimeoutFn(() => {
+            sala.timers.pausa = null;
+            sala.pausaDeadlineMs = null;
+            sala.tempsRestantPausaMs = null;
+            // `pausaProxima` es baixa a la capa WS just abans de la transacció:
+            // si es baixés aquí, una nova crida tornaria a programar la pausa.
+            this.enTimeoutPausa(sala.codi_partida);
+        }, durada);
+    }
+
+    pausarPausa(codi_partida) {
+        const sala = this.obtenir(codi_partida);
+        if (!sala || !sala.timers.pausa) return;
+        sala.tempsRestantPausaMs = Math.max(0, sala.pausaDeadlineMs - this.araMs());
+        this.clearTimeoutFn(sala.timers.pausa);
+        sala.timers.pausa = null;
+        sala.pausaDeadlineMs = null;
+    }
+
+    reprendrePausa(codi_partida) {
+        const sala = this.obtenir(codi_partida);
+        if (!sala || sala.timers.pausa || !sala.pausaProxima || sala.fase !== "daus") return;
+        // Frontera: si la sala es va buidar exactament en vèncer la pausa, no
+        // queda res a reprogramar; s'executa ara per no deixar la sala penjada.
+        if (sala.tempsRestantPausaMs !== null && sala.tempsRestantPausaMs <= 0) {
+            this.enTimeoutPausa(codi_partida);
+            return;
+        }
+        this.programarPausa(sala, sala.tempsRestantPausaMs);
+    }
+
+    cancelarPausa(sala) {
+        if (sala.timers.pausa) {
+            this.clearTimeoutFn(sala.timers.pausa);
+            sala.timers.pausa = null;
+        }
+        sala.pausaDeadlineMs = null;
+        sala.tempsRestantPausaMs = this.tempsPausa;
+        sala.pausaProxima = false;
+        sala.pausaValidarHost = null;
     }
 
     // Només es llegeix: si l'obertura del torn següent falla a la BD, la
@@ -444,10 +517,12 @@ class GestorSales {
         const someConnected = [...sala.jugadors.values()].some((j) => j.ws);
 
         if (!someConnected) {
-            // Sala buida: es conserva el temps restant de la pregunta oberta
-            // i del dau (renúncia), igual que la gràcia de Fase 2.
+            // Sala buida: es conserva el temps restant de la pregunta oberta,
+            // del dau (renúncia) i de la pausa cap al següent torn (D-16),
+            // igual que la gràcia de Fase 2.
             this.pausarVot(codi_partida);
             this.pausarDau(codi_partida);
+            this.pausarPausa(codi_partida);
         }
         if (!someConnected && !sala.timers.buida) {
             sala.timers.buida = this.setTimeoutFn(() => {
@@ -522,6 +597,7 @@ class GestorSales {
     cancelarTimersSala(sala) {
         this.cancelarVot(sala);
         this.cancelarDau(sala);
+        this.cancelarPausa(sala);
         for (const clau of ["buida", "host"]) {
             if (sala.timers[clau]) {
                 this.clearTimeoutFn(sala.timers[clau]);
@@ -567,6 +643,8 @@ class GestorSales {
             deadline_vot: sala.deadline_vot ?? null,
             durada_vot_ms: sala.durada_vot_ms ?? null,
             deadline_dau_ms: sala.dauDeadlineMs ?? null,
+            deadline_pausa_ms: sala.pausaDeadlineMs ?? null,
+            pausa_proxima: sala.pausaProxima,
             error_daus: sala.errorDaus ? { ...sala.errorDaus } : null,
             jugadors: [...sala.jugadors.values()].map((jugador) => ({
                 id_participant: jugador.id_participant,
@@ -586,5 +664,6 @@ module.exports = {
     MAX_JUGADORS,
     TEMPS_GRACIA_MS,
     TEMPS_DAU_MS,
+    TEMPS_PAUSA_MS,
     TRASPAS_CANCELAT
 };

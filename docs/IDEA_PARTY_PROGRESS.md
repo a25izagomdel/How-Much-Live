@@ -2,8 +2,10 @@
 
 > Document de seguiment **persistent**. La font de veritat de la proposta és
 > [`IDEA_PARTY.md`](IDEA_PARTY.md); aquest fitxer només descriu **on estem, què està fet, què falta i
-> com reprendre**. Estat: 26 de novembre de 2026 · Fase 5 (client Vue propi) implementada i
-> compilada; correccions QA i E2E pendents; A1 derivat a Fase 6 · mode supervisat actiu.
+> com reprendre**. Estat: 26 de novembre de 2026 · Fase 5 (client Vue propi) implementada,
+> compilada i amb les correccions QA de client (B1/B2, M1/M2/M3, B3/B4) aplicades; Fase 6
+> (infraestructura) aplicada al repo i validada localment; A1 resolt al codi; E2E, volums
+> desplegats i producció pendents · mode supervisat actiu.
 >
 > **No marqueu res com a completat només perquè estigui escrit aquí.** `[x]` vol dir documentació
 > realment escrita o codi executat i verificat; `[ ]` tasca sense fer; `[~]` tasca en curs; `[!]`
@@ -44,24 +46,36 @@
   i resultats. Les respostes viatgen com a cadena decimal; cap `Number()` sobre BIGINT. No s'han
   afegit dependències ni s'han tocat `stores/game.js`, `modes.js`, `game-service`, clients nadius ni
   infraestructura.
-- [!] **QA de Fase 5 no aprovada**: B1 (`potTirar` amb `!tirant`), B2 (`rutaActual` prioritza
-  `resultatsTorn` sobre la fase de daus), M1 (`PLAYER_MOVED` llegeix `posicio`), M2 (modalitat
-  descartada), M3 (`unirseSala` sense timeout), B3 (doble `SUBMIT_ANSWER`) i B4 (`jaHaRespost`
-  tardà) queden **pendents per decisió de l'usuari**. A1 (sense CORS ni proxy, REST no connecta)
-  queda per Fase 6. Fase 5 no es dona per verificada funcionalment.
+- [x] **Correccions QA de Fase 5 aplicades amb aprovació explícita (26/11)**: B1 (`potTirar` ja no
+  depèn de `tirant`, sinó de l'optimista `enviantDau`), B2 (`rutaActual` prioritza la fase de daus i
+  el taulell mostra el resum del torn mentre `resultatsTorn` segueix viu), M1 (`PLAYER_MOVED` llegeix
+  `posicio_to`), M2 (`modalitatActual` desa la modalitat de `QUESTION_STARTED`), M3 (`unirseSala()`
+  expira als 10 s i `fallar()` tanca el socket), B3 i B4 (`jaHaRespost` optimista i l'enviament
+  bloquejat abans del `send`). Només `frontend/src/stores/ideaParty.js` i
+  `frontend/src/views/idea-party/IdeaPartyBoardView.vue`; cap canvi al protocol ni al servei.
+- [x] **Correcció de muntatge del taulell (26/11)**: s'ha eliminat el segon bloc `<script>` que
+  feia servir `computed` i `uiPhase` fora de `<script setup>` i impedia renderitzar la vista
+  (`ReferenceError`, només es veia el fons). `phaseLabel` ara és un `computed` dins de setup, s'han
+  tret els `.value` del template i el taulell usa CSS Grid amb `aspect-ratio` per columnes/files:
+  caselles quadrades i espai uniforme, amb el resum de resultats visible fins a la tirada.
+- [x] **A1 (sense CORS ni proxy, REST no connecta) resolt al codi a Fase 6.** Fase 5 està compilada i
+  revisada, i els prefixos `/idea-party/api` i `/idea-party/ws` s'han provat al proxy de Vite, però
+  **no hi ha verificació funcional** en una partida completa ni en dues pantalles.
 - [x] **Esquema aplicat al MySQL local**: `database/init.sql` conté set taules `IDEA_*` i existeixen
   `database/migrations/2026-11-25_idea_party_fase2.sql` i `2026-11-25_idea_party_fase3.sql`,
   idempotents, sense `CHECK` i sense FK al catàleg. Ambdues s'han aplicat a `xampp_container2` amb
   còpia prèvia a `/tmp/opencode/howmuch-pre-idea-fase{2,3}.sql`; `information_schema` confirma 7 taules
   InnoDB, FK interns, columnes `BIGINT` i taules noves buides. **Cap volum desplegat les té.**
-- [x] **D-13 definitiva aplicada**: usuari SQL dedicat `idea_catalog` amb `SELECT` només per columna
-  sobre `PREGUNTA`/`CATEGORIA`, contrasenya externa al repo i passada amb `CATALOG_DB_*`; comprovat que
-  falla en llegir `imagen_url` o fer `UPDATE`.
+- [x] **D-13 aplicada originalment** amb usuari SQL dedicat `idea_catalog` i `SELECT` per columna sobre
+  `PREGUNTA`/`CATEGORIA`; comprovat que falla en llegir `imagen_url` o fer `UPDATE`. **26/11, per decisió
+  explícita de l'operador, Compose passa a usar `DB_USER`/`DB_PASSWORD` de game-service** per al
+  catàleg (`CATALOG_DB_*` només queda per a un futur usuari dedicat); l'adaptador segueix sent readonly.
 - [x] CI ampliat al job `build` amb caché, `node --check` i `npm --prefix idea-party-service test`.
   El job `integration`, `deploy.yml` i `health-check.sh` romanen intactes.
 - [x] Decisions tancades per escrit: D-02 (desempat `BigInt`), D-03 (opció B), D-07 (20/10, rangs
   2..100 i 1..100), D-10 (8 símbols i `utf8mb4_bin`, màxim 8 jugadors), D-11 (gràcia 60 s i traspàs),
-  D-13 (usuari `SELECT` dedicat) i D-14 (no tocar `db-compat.sh`).
+  D-13 (usuari `SELECT` dedicat; override 26/11: credencials `DB_*` compartides) i D-14 (no tocar
+  `db-compat.sh`).
 - [x] Decisions tancades a Fase 4: D-04 (6 cares al servidor), D-05 (*clamp*), D-06 (torn complet i
   victòria), D-09 (una pregunta, últim efecte preval) i D-12 (*carry-over* amb tope 3).
 - [x] D-01, D-08 i D-15 tancades per aprovació explícita abans de Fase 5: sense canvi de mode al
@@ -138,33 +152,41 @@
   `tancarIObrir()` dins d'una sola transacció.
 - [x] Fase 5: `frontend/src/stores/ideaParty.js` gestiona REST, WS, sessió amb token, estat públic,
   esdeveniments i `rutaActual` propis; `config.js` afegeix `IDEA_PARTY_API_BASE` i
-  `IDEA_PARTY_WS_URL` amb `VITE_IDEA_PARTY_*` i localhost:3100 per defecte; `router/index.js` tria
+  `IDEA_PARTY_WS_URL` amb `VITE_IDEA_PARTY_*` i prefixos relatius per defecte; `router/index.js` tria
   el store pel prefix `/idea-party/`; `HomeView.vue` deriva crear/unir al servei propi; les tres
   vistes mostren lobby, pregunta/taulell/dau i resultats. `stores/game.js` i `modes.js` romanen
   intactes.
+- [x] Fase 6: `idea-party-service` definit a Compose (base + override de desenvolupament), prefixos
+  `/idea-party/api/` i `/idea-party/ws` publicats a Nginx, allowlist `idea-party` al gestor,
+  `CATALOG_DB_*` documentat a `.env_example`, health-check ampliat, build seqüencial al deploy i
+  smoke REST del servei nou al CI. El contenedor manual anterior s'ha retirat i el servei el gestiona
+  Compose. Cap canvi a `db-compat.sh`, migracions desplegades, Unity ni Electron.
 
 ## EN PROGRESO
 
 - [x] Congelació de decisions: D-01, D-02, D-03, D-04, D-05, D-06, D-07, D-08, D-09, D-10, D-11,
   D-12, D-13, D-14 i D-15 estan tancades per escrit.
-- [~] Correccions QA de Fase 5 (B1/B2, M1/M2/M3, B3/B4) pendents per decisió explícita de l'usuari.
-- [~] Revisió final de coherència documental: `docs/README.md` i `docs/07-codigo-y-tecnologias.md`
-  encara descriuen IDEA PARTY com a «només Fase 0, sense codi»; sincronitzar-los queda fora de
-  l'abast aprovat i requereix autorització.
+- [x] Correccions QA de Fase 5 (B1/B2, M1/M2/M3, B3/B4) aprovades, implementades i compilades; A1
+  queda resolt al codi per Fase 6 i la verificació en partida real segueix pendent.
+- [x] Revisió de coherència documental inclosa a Fase 6: `docs/README.md`,
+  `docs/07-codigo-y-tecnologias.md`, `docs/06-desplegament-i-operacions.md`, `docs/05-product-backlog.md`,
+  `docs/IDEA_PARTY.md` i aquest fitxer reflecten Fases 0–6. `docs/03-arquitectura-i-protocol.md`
+  conserva una nota històrica de Fase 5 i queda com a deute documental menor fora de l'abast aprovat.
 
 ## PENDIENTE
 
 - [ ] **Aplicar les dues migracions a un volum desplegat** amb autorització nova i específica; la
   comprovació local no cobreix producció ni `db-compat.sh`.
-- [~] **Correccions QA de Fase 5** — B1/B2, M1/M2/M3 i B3/B4 pendents; A1 (CORS/proxy) derivat a
-  Fase 6. D-01, D-08 i D-15 ja estan decidides; `NEW_GAME` i `GAME_RESET` segueixen sense implementar.
-- [ ] **Fase 6** — Compose, Nginx/Vite, allowlist, health-check, CI complet i deploy seqüencial;
-  només llavors replantejar D-14 (`db-compat.sh`).
+- [ ] **Verificació funcional de Fase 5** — cal una partida completa en dues pantalles contra MySQL
+  real per confirmar dau, modalitat, resultats al taulell i doble clic; A1 ja no bloqueja el codi,
+  però cal comprovar-ho al navegador i al desplegament. `NEW_GAME` i `GAME_RESET` segueixen sense
+  implementar.
+- [x] **Fase 6** — Compose, Nginx/Vite, allowlist, health-check, CI complet i deploy seqüencial
+  aplicats al repositori. D-14 resta tancada: no es replanteja `db-compat.sh` sense autorització nova.
 - [ ] **Fase 7** — partides completes, sincronització, efectes, victòria, regressió del mode
   tradicional i prova d'independència amb `game-service` aturat.
-- [ ] Sincronitzar `docs/README.md` i `docs/07-codigo-y-tecnologias.md` (autorització nova).
-- [ ] No donar per verificat Docker, CI complet, desplegament, producció, Unity Play ni Electron si no
-  s'han executat realment.
+- [ ] No donar per verificat el CI remot, el desplegament, la producció, Unity Play ni Electron si no
+  s'han executat realment. Docker Compose i el proxy s'han validat localment dins d'aquesta fase.
 
 ## PROBLEMAS
 
@@ -182,19 +204,25 @@
 - [!] **Capacitat comprovada després del commit**: `unirJugador` inserta a BD abans de `registrar()`
   al `Map`; si les dues vistes divergeixen per manipulació externa, pot quedar una fila
   `IDEA_JUGADOR` òrfana i un `SERVER_ERROR`. No reproduïble en el flux normal (QA, risc baix).
-- [!] **Doble sessió/socket**: un store propi pot xocar amb `router.beforeEach` i `rutaActual`, que
-  avui només llegeixen `stores/game.js`. Cal un sol propietari del token/socket per mode (Fase 5).
-- [!] **Precisió `BIGINT` al client**: el servei ja compara amb `BigInt` i usa cadenes decimals; els
-  clients futurs han de fer el mateix. Unity té `SliderInt` limitat a `int`, a resoldre a Fase 5.
-- [!] **Catàleg sense configurar**: sense `CATALOG_DB_*`, `START_GAME` falla segur amb
-  `CATALOG_UNAVAILABLE`; provat amb catàleg fals, no amb el volum desplegat. La contrasenya de
-  l'usuari `idea_catalog` és efímera i viu fora del repo; no s'ha de copiar a codi, docs, logs ni xat.
+- [~] **Doble sessió/socket**: `router.beforeEach` ja tria el store pel prefix `/idea-party/` i la
+  ruta actual del client propi no queda atrapada a resultats (B2 resolt). La gràcia del socket i
+  `unirseSala()` ara tenen termini, però la convivència dels dos stores només està verificada per
+  inspecció i build, no en dues pantalles.
+- [~] **Precisió `BIGINT` al client**: el servei i el client Vue comparen amb `BigInt` i envien
+  cadenes decimals, sense `Number()`. Unity queda fora per D-15 i `SliderInt` segueix limitat a
+  `int`; cap canvi a clients nadius en aquesta tanda.
+- [x] **Catàleg configurat i verificat en local (26/11)**: `/idea-party/api/catalog/categories` i
+  `/catalog/preguntes` responen 200 i un `START_GAME` real difon `GAME_STARTED`. Compose usa
+  `DB_USER`/`DB_PASSWORD` per decisió explícita de l'operador; amb `CATALOG_DB_*` incomplets el servei
+  falla segur amb `CATALOG_UNAVAILABLE`/500 genèric. Cap secret copiat a codi, docs, logs ni xat.
 - [!] **Tancament en memòria**: la guàrdia `tancantPregunta`, el Map i els timers són volàtils; un
   reinici de procés perd les sales i les preguntes pendents encara que les files `IDEA_*` persisteixin.
-- [!] **Col·lisió de prefixos**: `/idea-party/api` i `/idea-party/ws` existeixen al servei, però no
-  estan exposats a Nginx/Vite; `/api`, `/ws` i `/manager` continuen reservats (Fase 6).
-- [!] **Registre protegit**: el gestor no té encara `idea-party` a la allowlist i en producció cal
-  `MANAGER_PASSWORD`. El servei arrenca igualment si el registre falla.
+- [x] **Col·lisió de prefixos**: Fase 6 exposa `/idea-party/api/` i `/idea-party/ws` a Nginx i els
+  manté a Vite sense tocar `/api`, `/ws` ni `/manager`. Validat amb `nginx -t` i al proxy de Vite;
+  la imatge de producció s'ha de reconstruir al deploy.
+- [~] **Registre protegit**: `idea-party` ja és a l'allowlist i el heartbeat envia
+  `SERVICE_MANAGER_PASSWORD`. En producció cal `MANAGER_PASSWORD` real i verificar
+  `/manager/services/idea-party` després del desplegament; el servei arrenca igualment si falla.
 - [!] **Deute preexistent fora d'abast**: manca de `CHECK`, Unity sense Play, Electron sense
   instal·lador validat i incoherència US-18…US-21 al backlog. S'ha de registrar, no corregir aquí.
 - [!] **Lockfile ignorat**: `idea-party-service/.gitignore` ignora `package-lock.json`; la versió de
@@ -230,10 +258,18 @@
 - [x] Dependència afegida: `zod ^4.6.7` (resolt 4.6.7) dins de `idea-party-service/package.json`.
 - [x] `frontend/src/config.js`, `frontend/src/router/index.js`, `frontend/src/views/HomeView.vue` i
   els nous `frontend/src/stores/ideaParty.js` i `frontend/src/views/idea-party/*.vue` — Fase 5.
-- [ ] Cap fitxer de `game-service`, `service-manager`, Unity, Electron, Compose, Nginx, Vite,
-  `deploy.yml`, `health-check.sh`, `scripts/`, `.env_example` ni `.env`. Tampoc
-  `frontend/src/stores/game.js` ni `utils/modes.js`.
-- [ ] `docs/README.md` i `docs/07-codigo-y-tecnologias.md` — no tocats: fora de l'abast aprovat.
+- [x] Correccions QA de Fase 5 (26/11): `frontend/src/stores/ideaParty.js` (B1/B2, M1/M2/M3, B3/B4)
+  i `frontend/src/views/idea-party/IdeaPartyBoardView.vue` (modalitat, resum del torn al taulell,
+  questionari amagat en fase de daus); `docs/IDEA_PARTY.md` i aquest fitxer actualitzats.
+  `frontend/src/router/index.js` no s'ha tocat: `rutaActual` ja resol B2 al store.
+- [x] Fase 6: `docker-compose.yml`, `docker-compose.dev.yml`, `frontend/nginx.conf`,
+  `service-manager/src/control/managed-services.js`, `.env_example`, `scripts/health-check.sh`,
+  `.github/workflows/ci.yml` i `.github/workflows/deploy.yml`.
+- [x] Fase 6 (docs): `docs/IDEA_PARTY.md`, aquest fitxer, `docs/06-desplegament-i-operacions.md`,
+  `docs/README.md`, `docs/07-codigo-y-tecnologias.md` i `docs/05-product-backlog.md` (IP-15 `[~]`).
+- [ ] Cap fitxer de `game-service`, Unity, Electron, `db-compat.sh`, migracions ni `.env`.
+  Tampoc `frontend/src/stores/game.js` ni `utils/modes.js`. `opencode.json` i els fitxers Unity del
+  usuari romanen intactes.
 
 ## ÚLTIMAS PRUEBAS
 
@@ -262,7 +298,9 @@
   i taules noves buides (comprovat amb `information_schema`).
 - [x] Usuari `idea_catalog` amb `SELECT` per columna: 25 preguntes i 13 categories llegides;
   `imagen_url` i `UPDATE` rebutjats amb errors 1143/1142. Contrasenya només a
-  `/tmp/opencode/idea-catalog.password` (`chmod 600`), mai mostrada ni versionada.
+  `/tmp/opencode/idea-catalog.password` (`chmod 600`), mai mostrada ni versionada. **Aquest usuari ja
+  no és el que fa servir Compose des del 26/11**; el fitxer temporal és el testimoni de la prova
+  original, no una credencial activa.
 - [x] Smoke manual amb BD forçada a fallar i `SERVICE_MANAGER_URL` buida: `/health` 200,
   `/idea-party/api/health` 200, `/idea-party/api/health/db` 503, `POST /idea-party/api/rooms` 400,
   `/ws` 400 i `/idea-party/ws` handshake 101. Sense escriptura a MySQL real.
@@ -280,34 +318,54 @@
   l'advertència de *chunk* superior a 500 kB. El build es va fer dins del contenidor perquè
   `frontend/node_modules` és root i `npm install` local falla amb `EACCES`; no s'han canviat
   permisos.
+- [x] Correccions QA de Fase 5 (26/11): `node --input-type=module --check < frontend/src/stores/
+  ideaParty.js` — OK; `npm --prefix frontend run build` — build correcte amb 1133 mòduls transformats
+  (només l'advertència de *chunk* > 500 kB); `npm install --no-audit --no-fund` a
+  `idea-party-service/` perquè el seu `node_modules` no existia (paquets ignorats per Git);
+  `npm --prefix idea-party-service test` — **119/119**, 0 fallos; `git diff --check` sense sortida.
+  El build local de frontend ara funciona amb l'usuari actual; no s'han canviat permisos.
 - [x] Regressió del joc tradicional amb `API_BASE_TEST=http://localhost:5173`, `WS_URL_TEST=
   ws://localhost:5173/ws` i `MANAGER_VIA_NGINX=http://localhost:5173/manager`: **42/43**. El proxy
   `:8080` reinicia la connexió en aquest entorn; amb `:5173` només falla
   `WS: exactament un impostor, pregunta i resultats censurats` perquè la categoria comodí 8 té
   10 preguntes de prova amb `unitat = NULL` a la BD local. No s'han esborrat ni modificat dades.
-- [ ] No s'han executat `docker compose`, CI complet a GitHub, desplegament, migracions sobre un volum
+- [x] Fase 6 (26/11): `docker compose -f docker-compose.yml -f docker-compose.dev.yml config --quiet`
+  i la configuració de producció — OK; `yaml.safe_load` dels dos workflows i dels dos Compose — OK;
+  `node --check service-manager/src/control/managed-services.js` i `sh -n scripts/health-check.sh`
+  — OK; `nginx -t` amb la configuració muntada i hosts temporals — OK; `npm --prefix idea-party-service
+  test` — **119/119**; `npm --prefix service-manager test` — **10/10**; `npm --prefix frontend run
+  build` — 1133 mòduls, sense errors; `git diff --check` — sense sortida. S'ha retirat el contenidor
+  manual `idea-party-service` (autorització explícita), s'ha reconstruït `service_manager` i Compose
+  ha creat el servei nou: `healthy`. Via proxy de Vite: `/idea-party/api/health` → `{"ok":true,
+  "service":"idea-party-service","rooms":0}`, `/idea-party/api/health/db` → `{"ok":true}` (HTTP 200),
+  `/idea-party/ws` → HTTP 101 amb `Origin` permès, `/manager/services` conté `idea-party` i `game`, i
+  `/api/health` del joc clàssic segueix responent.
+- [x] Catàleg (26/11): amb `CATALOG_DB_USER`/`CATALOG_DB_PASSWORD` apuntant a `DB_USER`/`DB_PASSWORD`
+  i recreació del contenidor, `/idea-party/api/catalog/categories` i `/catalog/preguntes` → 200,
+  `/health` i `/health/db` → 200, `/api/health` → 200 i un client WS real (`JOIN_ROOM` + `START_GAME`)
+  → `GAME_STARTED`. Abans del canvi la connexió directa donava `ER_ACCESS_DENIED_ERROR` i el HTTP 500;
+  cap credencial mostrada ni registrada.
+- [ ] No s'han executat el CI complet a GitHub, el desplegament, les migracions sobre un volum
   desplegat, Unity Play, Electron ni producció. **No hi ha partida completa multijugador: el servei
   té preguntes, tirades, dau, moviment, efectes i victòria, i el client Vue està compilat, però no
-  s'han provat junts contra MySQL real ni en dues pantalles.** A més, la QA de Fase 5 va trobar
-  B1/B2 i A1, de manera que la partida desde el client no és operativa fins a correcció/Fase 6.
+  s'han provat junts en dues pantalles.** A1 ja no bloqueja el codi; cal comprovar-ho al navegador i
+  al desplegament.
 
 ## SIGUIENTE PASO
 
-1. **Fase 5 queda commitejada al branch `feature/idea-party` en revisions separades, sense push**.
-   Les correccions QA resten pendents per decisió de l'usuari; qualsevol pas següent, inclosa la Fase
-   6, requereix una aprovació nova i específica amb l'abast exacte.
-2. Si s'aprova Fase 6: afegir el servei a Compose, publicar `/idea-party/api` i `/idea-party/ws` a
-   Nginx i Vite, registrar-lo al gestor, ampliar el health-check i executar el build seqüencial al CI.
-   No fer-ho encara: el client només es connecta directament a localhost:3100 o a una URL configurada
-   amb `VITE_IDEA_PARTY_*`.
-3. No crear taules `IDEA_EFECTO`, migracions addicionals ni activar `NEW_GAME`/`GAME_RESET` sense
+1. **Fase 6 està aplicada al working tree de `feature/idea-party`, sense commit ni push**. Les
+   correccions de Fase 5 i la infraestructura de Fase 6 conviuen en fitxers modificats; cap canvi
+   s'ha descartat ni sobreescrit.
+2. Abans de desplegar: configurar `CATALOG_DB_*` i `MANAGER_PASSWORD` al `.env` del servidor i
+   aplicar les dues migracions IDEA al volum desplegat amb autorització nova i específica. Sense
+   això, `START_GAME` falla segur i el gate `/idea-party/api/health/db` no passa.
+3. Després: verificar el build seqüencial remot, el registre al gestor, els dos prefixos a Nginx,
+   la partida completa en dues pantalles i la independència amb `game-service` aturat (Fase 7).
+4. No crear taules `IDEA_EFECTO`, migracions addicionals ni activar `NEW_GAME`/`GAME_RESET` sense
    aprovació. `ROLL_DICE`, `DICE_ROLLED`, `PLAYER_MOVED`, `EFFECT_APPLIED`, `TURN_STARTED` i
    `GAME_FINISH` ja estan aprovats i implementats a Fase 4 i consumits per Fase 5.
-4. No aplicar les migracions a cap volum desplegat, no afegir-les a `db-compat.sh` i no exposar
-   `/idea-party/*` a Nginx/Vite sense autorització nova i específica.
-5. Si apareix qualsevol canvi addicional, destructiu o de major abast (per exemple sincronitzar
-   `docs/README.md`, exposar el prefix al proxy, afegir Unity o canviar `modes.js`), aturar i demanar
-   autorització.
+5. Si apareix qualsevol canvi addicional, destructiu o de major abast (per exemple tocar
+   `db-compat.sh`, afegir Unity o canviar `modes.js`), aturar i demanar autorització.
 
 ## INSTRUCCIONES PARA RETOMAR
 
@@ -338,11 +396,12 @@
 > privat, símbols, posicions, taulell, gràcia, traspàs, pregunta comuna, distàncies `BIGINT`, tirades,
 > catàleg readonly, dau de 6 cares al servidor, moviment amb *clamp*, 8 efectes en JSON, modalitat
 > d'una pregunta, *carry-over* i victòria, amb **119/119 tests**. El frontend té store, socket i rutes
-> propis i el build de Vue passa al contenidor `vue_frontend`, **però la QA de Fase 5 no aprova:
-> B1/B2, M1/M2/M3 i B3/B4 estan pendents i A1 (CORS/proxy) es fa a Fase 6**. Set taules `IDEA_*` a
+> propis, el build de Vue passa i **B1/B2, M1/M2/M3 i B3/B4 estan corregits al client Vue, sense
+> commit ni push**; **A1 (CORS/proxy) resolt al codi a Fase 6** i no hi ha E2E en dues pantalles. La
+> Fase 6 ha afegit Compose, Nginx/Vite, allowlist del gestor, health-check, CI i deploy seqüencial,
+> validats localment amb el contenidor retirat i recreat per Compose. Set taules `IDEA_*` a
 > `init.sql` i dues migracions manuals **aplicades al MySQL local**, cap a volum desplegat; Fase 4 no
-> ha afegit DDL. D-01, D-02, D-03, D-04, D-05, D-06, D-07, D-08, D-09, D-10, D-11, D-12, D-13,
-> D-14 i D-15 estan tancades. Mantén el mode supervisat, presenta el pla i demana aprovació explícita
-> abans de Fase 6,
-> migracions a volums desplegats, infra, proxy o canvis a Unity/Electron. Quan acabis, actualitza
-> aquest document amb les proves reals.»
+> ha afegit DDL. D-01…D-15 estan tancades i D-14 segueix tancada (`db-compat.sh` intacte). Mantén el
+> mode supervisat, presenta el pla i demana aprovació explícita abans de qualsevol canvi nou,
+> migracions a volums desplegats o canvis a Unity/Electron. Quan acabis, actualitza aquest document
+> amb les proves reals.»

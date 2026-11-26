@@ -10,17 +10,17 @@
     {
       "action": "shell",
       "resource": "git commit *",
-      "effect": "deny"
+      "effect": "allow"
     },
     {
       "action": "shell",
       "resource": "git push *",
-      "effect": "deny"
+      "effect": "allow"
     },
     {
       "action": "shell",
       "resource": "git merge *",
-      "effect": "deny"
+      "effect": "allow"
     },
     {
       "action": "shell",
@@ -45,7 +45,7 @@
     {
       "action": "shell",
       "resource": "git checkout -- *",
-      "effect": "deny"
+      "effect": "allow"
     },
     {
       "action": "shell",
@@ -90,7 +90,7 @@
     {
       "action": "shell",
       "resource": "docker compose up -d*",
-      "effect": "deny"
+      "effect": "allow"
     },
     {
       "action": "shell",

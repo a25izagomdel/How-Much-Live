@@ -167,11 +167,27 @@ class TornService {
             throw new ErrorDomini("QUESTION_NOT_FOUND", 503, "Pregunta no disponible");
         }
 
-        const perJugador = new Map(jugadors.map((jugador) => [jugador.id_jugador, jugador]));
-        const classificats = classificar(respostes.map((resposta) => {
-            const jugador = perJugador.get(resposta.id_jugador) || {};
+        const perResposta = new Map(respostes.map((resposta) => [
+            Number(resposta.id_jugador),
+            resposta
+        ]));
+        // D-16: qui no ha respost també apareix al resultat amb `haRespost:
+        // false`. `classificar()` ja deixa els valors null al final i no els
+        // dona tirada, així que la regla de joc no canvia: només es fa visible
+        // que s'ha quedat a la seva casella.
+        const classificats = classificar(jugadors.map((jugador) => {
+            const resposta = perResposta.get(Number(jugador.id_jugador));
+            if (!resposta) {
+                return {
+                    id_jugador: jugador.id_jugador,
+                    nom: jugador.nom ?? null,
+                    simbol: jugador.simbol ?? null,
+                    valor_estimat: null,
+                    distancia: null
+                };
+            }
             return {
-                id_jugador: resposta.id_jugador,
+                id_jugador: jugador.id_jugador,
                 nom: jugador.nom ?? null,
                 simbol: jugador.simbol ?? null,
                 valor_estimat: String(resposta.valor_estimat),

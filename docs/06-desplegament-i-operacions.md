@@ -421,33 +421,41 @@ existeix: tots dos punts són pendents. El client necessita el stack desplegat; 
 | Electron no connecta el WebSocket | `APP_URL` i `WS_URL` no comparteixen hostname o el stack no és accessible | Fer servir sempre la mateixa URL a `HOW_MUCH_URL`; no barrejar `localhost` amb `127.0.0.1` en producció; revisar Caddy/Nginx i `scripts/health-check.sh` |
 | L'executable obre `localhost:5173` en un altre equip | El valor per defecte de `main.js` és local i la variable no s'ha posat a l'arrencada | Posar la URL de producció com a valor per defecte o en un accés directe que defineixi `HOW_MUCH_URL` |
 
-## 10. IDEA PARTY: infraestructura planificada (no aplicada)
+## 10. IDEA PARTY: infraestructura de Fase 6 aplicada (pendent de desplegar)
 
-A 25/11 **no s'ha modificat** `docker-compose.yml`, `frontend/nginx.conf`,
-`frontend/vite.config.js`, `service-manager`, `.github/workflows/` ni `scripts/`. Aquesta secció
-descriu el que caldria aprovar i fer en la Fase 6; res d'això està desplegat ni provat.
+Fase 6 s'ha aplicat al repositori, però **no s'ha desplegat a producció**. El servei ja no depèn
+del contenidor manual que es va crear per a proves: `docker-compose.yml` el defineix i Compose el
+gestiona. `frontend/vite.config.js` i `frontend/src/config.js` feien servir els prefixos relatius
+des de Fase 5; Fase 6 completa la part de servidor i de desplegament.
 
-- **Contenidor:** servei nou `idea-party-service`, `build: ./idea-party-service`, port intern
-  `3100` amb `expose` (sense publicar a l'host), `env_file: .env`, xarxa `backend_network`,
-  healthcheck propi i `depends_on` de XAMPP i gestor. **No ha de muntar `/var/run/docker.sock`**.
-- **Proxy:** afegir `/idea-party/api/` i `/idea-party/ws/` a Nginx (amb `Upgrade`, `Connection`,
-  `proxy_read_timeout 3600s` i `proxy_buffering off`) i els seus `target` a Vite. Com que
-  `nginx.conf` s'hornea a la imatge, caldria reconstruir `frontend`. Caddy i `/api`, `/ws`,
-  `/manager` no canvien.
-- **Gestor:** entrada `idea-party` a `MANAGED_SERVICES_JSON`/allowlist i registre amb la capçalera
-  `x-manager-password`, copiant el patró de `game-service/src/register.js`. Sense
-  `MANAGER_PASSWORD` en producció, el registre falla tancat.
-- **CI/deploy:** `node --check` i proves del servei nou al job de build, smoke del seu `/health`,
-  un `docker-compose build idea-party-service` **seqüencial** a `deploy.yml` i un check del prefix
-  a `scripts/health-check.sh`. El desplegament continua amb `workflow_run`, aprovació manual de
-  `production` i SHA exacte.
-- **Base de dades:** migració nova idempotent per a les taules `IDEA_*` i esquema reflectit a
-  `init.sql`. **No s'afegeix a `db-compat.sh` sense autorització explícita** (D-14): avui el script
-  només aplica les cinc migracions vigents. Si la migració només va a `init.sql`, el CI efímer dona
-  un fals verd i el volum desplegat es queda sense taules.
-- **Verificació prevista:** partida completa amb `game-service` aturat (IP-17), regressió dels 43
-  tests d'integració, 16 de dades i 10 del gestor, i comprovació manual dels dos prefixos nous.
-  Cap d'aquestes ordres s'ha executat en aquesta fase documental.
+- **Contenidor:** `idea-party-service` amb `build: ./idea-party-service`, port intern `3100` amb
+  `expose` (sense publicar a l'host), `env_file: .env`, xarxa `backend_network`, healthcheck propi i
+  `depends_on` de XAMPP i gestor. **No munta `/var/run/docker.sock`**. El override de dev usa
+  `Dockerfile.dev` i muntura `src/`.
+- **Proxy:** `/idea-party/api/` i `/idea-party/ws` publicats a Nginx amb `Upgrade`, `Connection`,
+  `proxy_read_timeout 3600s` i `proxy_buffering off`; Vite conserva els seus `target` propis. Caddy
+  continua enviant tot a `frontend:80`. `/api`, `/ws` i `/manager` no s'han tocat. Com que
+  `nginx.conf` s'hornea a la imatge, el proper deploy ha de reconstruir `frontend`; aquí només s'ha
+  validat la sintaxi amb `nginx -t`.
+- **Gestor:** `idea-party` és a l'allowlist per defecte (`idea-party-service`) i el servei envia el
+  heartbeat amb `SERVICE_MANAGER_PASSWORD=${MANAGER_PASSWORD}`. Sense `MANAGER_PASSWORD` a
+  producció el registre falla tancat i cal verificar `/manager/services/idea-party` després del
+  desplegament.
+- **CI/deploy:** el job de build ja feia `node --check` i els tests del servei; Fase 6 afegeix un
+  smoke de `/idea-party/api/health` al job d'integració amb MySQL efímer (sense secret de catàleg).
+  `deploy.yml` afegeix `docker-compose build idea-party-service` a la seqüència seqüencial i
+  `scripts/health-check.sh` comprova `/idea-party/api/health`, `/idea-party/api/health/db` i el
+  handshake `/idea-party/ws`. El workflow continua amb `workflow_run`, aprovació manual de
+  `production` i SHA exacte; no s'ha executat des d'aquesta sessió.
+- **Base de dades:** les set taules `IDEA_*` són a `init.sql` i les dues migracions manuals s'han
+  aplicat només al MySQL local. **`db-compat.sh` no s'ha tocat** (D-14): segueix aplicant cinc
+  migracions històriques. El CI efímer crea les taules des d'`init.sql`; un volum desplegat antic
+  no, i el gate `/idea-party/api/health/db` fallarà fins que s'hi apliquin les migracions amb
+  autorització específica.
+- **Verificació local feta:** sintaxi de Compose, `node --check`, `sh -n`, `nginx -t`, tests del
+  servei, build del frontend i smoke HTTP/WS contra el servei gestionat per Compose al proxy de
+  Vite. Queden pendents el CI remot, el desplegament, la partida completa en dues pantalles i la
+  regressió amb `game-service` aturat.
 
-Pla detallat a [`IDEA_PARTY.md`](IDEA_PARTY.md) §2.7 i estat a
+Pla detallat a [`IDEA_PARTY.md`](IDEA_PARTY.md) §8 i estat a
 [`IDEA_PARTY_PROGRESS.md`](IDEA_PARTY_PROGRESS.md).

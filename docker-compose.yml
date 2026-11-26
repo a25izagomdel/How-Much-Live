@@ -94,6 +94,56 @@ services:
     networks:
       - backend_network
 
+  # IDEA PARTY: servei de negoci independent del joc clàssic.
+  idea-party-service:
+    build:
+      context: ./idea-party-service
+      dockerfile: Dockerfile
+    container_name: idea-party-service
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      NODE_ENV: production
+      PORT: 3100
+      DB_HOST: ${DB_HOST:-xampp_container}
+      DB_PORT: ${DB_PORT:-3306}
+      DB_NAME: ${DB_NAME:-HowMuch}
+      DB_USER: ${DB_USER:-node_user}
+      DB_PASSWORD: ${DB_PASSWORD:-node_pass}
+      # Catàleg readonly: per decisió explícita de l'operador (26/11) fa servir
+      # les mateixes credencials DB_* que game-service. Només llegeix columnes
+      # concretes de PREGUNTA/CATEGORIA; cap secret al codi ni als logs.
+      CATALOG_DB_HOST: ${CATALOG_DB_HOST:-xampp_container}
+      CATALOG_DB_PORT: ${CATALOG_DB_PORT:-3306}
+      CATALOG_DB_NAME: ${CATALOG_DB_NAME:-HowMuch}
+      CATALOG_DB_USER: ${DB_USER:-node_user}
+      CATALOG_DB_PASSWORD: ${DB_PASSWORD:-node_pass}
+      SERVICE_MANAGER_URL: http://service-manager:4000
+      SERVICE_MANAGER_PASSWORD: ${MANAGER_PASSWORD:-}
+      SERVICE_NAME: idea-party
+      SERVICE_URL: http://idea-party-service:3100
+      HEARTBEAT_MS: 15000
+    expose:
+      - "3100"
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - "fetch('http://localhost:3100/health').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+    depends_on:
+      xampp:
+        condition: service_started
+      service-manager:
+        condition: service_healthy
+    networks:
+      - backend_network
+
   frontend:
     build:
       context: ./frontend
@@ -106,6 +156,7 @@ services:
       - "8080:80"
     depends_on:
       - game-service
+      - idea-party-service
       - service-manager
     networks:
       - backend_network

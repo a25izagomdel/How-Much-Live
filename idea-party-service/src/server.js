@@ -47,6 +47,7 @@ function crearDependencies({
     tempsGracia,
     tempsVotMs,
     tempsDauMs,
+    tempsPausaMs,
     dauServei: dauServeiInjectat,
     victoriaServei: victoriaServeiInjectada,
     log
@@ -92,6 +93,7 @@ function crearDependencies({
         clearTimeoutFn,
         tempsGracia,
         tempsDau: tempsDauMs,
+        tempsPausa: tempsPausaMs,
         araMs
     });
 

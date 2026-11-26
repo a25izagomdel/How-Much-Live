@@ -164,6 +164,24 @@ function connect(server, {
         };
     }
 
+    // D-16: compte enrere públic de la pausa. El client només mostra la barra;
+    // la transició a la pregunta següent la fa el servidor en vèncer el timer.
+    function payloadPausa(codi_partida) {
+        const sala = gestorEfectiu.obtenir(codi_partida);
+        if (!sala || !sala.pausaProxima) return null;
+        const ara = gestorEfectiu.araMs();
+        const restant = sala.pausaDeadlineMs !== null
+            ? Math.max(0, sala.pausaDeadlineMs - ara)
+            : Math.max(0, sala.tempsRestantPausaMs ?? 0);
+        return {
+            codi_partida,
+            num_torn: (sala.torn_actual ?? 0) + 1,
+            restant_ms: restant,
+            deadline_ms: sala.pausaDeadlineMs ?? null,
+            ara_servidor_ms: ara
+        };
+    }
+
     function difondrePregunta(codi_partida, torn, preguntaInterna) {
         gestorEfectiu.aplicarTorn(codi_partida, torn, preguntaInterna);
         const payload = payloadPregunta(codi_partida, torn);
@@ -214,6 +232,17 @@ function connect(server, {
     async function finalitzarFaseDaus(codi_partida, { validarHost = null } = {}) {
         const sala = gestorEfectiu.obtenir(codi_partida);
         if (!sala || sala.fase !== "daus" || sala.finalitzantDaus) return;
+        // D-16: acabar les tirades només arrenca la pausa de 5 s. La transacció
+        // que tanca el torn i obre el següent espera al timer; així no hi ha cap
+        // torn obert a BD mentre els clients veuen el compte enrere.
+        if (!sala.pausaProxima) {
+            gestorEfectiu.cancelarDau(sala);
+            sala.pausaValidarHost = validarHost || null;
+            gestorEfectiu.programarPausa(sala);
+            const pausa = payloadPausa(codi_partida);
+            if (pausa) difondreATothom(codi_partida, "NEXT_QUESTION_IN", pausa);
+            return;
+        }
         sala.finalitzantDaus = true;
         try {
             const jugadors = [...sala.jugadors.values()].map((jugador) => ({
@@ -360,6 +389,19 @@ function connect(server, {
         });
     };
 
+    // D-16: en vèncer la pausa es recupera la validació d'host que havia
+    // sol·licitat el tancament i s'executa la transacció existent. El gestor
+    // ja ha baixat el guard `pausaProxima` abans de cridar aquest callback.
+    gestorEfectiu.enTimeoutPausa = (codi_partida) => {
+        const sala = gestorEfectiu.obtenir(codi_partida);
+        if (!sala || sala.fase !== "daus") return;
+        const validarHost = sala.pausaValidarHost || null;
+        sala.pausaValidarHost = null;
+        finalitzarFaseDaus(codi_partida, { validarHost }).catch((error) => {
+            console.error("[IDEA PARTY] error en el timeout de pausa:", error.code || error.name);
+        });
+    };
+
     async function gestionarJOIN(ws, sessio, dades) {
         const codi = dades.codi_partida;
         if (!gestorEfectiu.obtenir(codi)) {
@@ -417,6 +459,10 @@ function connect(server, {
         });
 
         difondre(codi);
+        // D-16: qui es reconnecta durant la pausa rep el compte enrere perquè
+        // el seu client pugui mostrar el mateix estat que la resta de la sala.
+        const pausa = payloadPausa(codi);
+        if (pausa) enviar(ws, "NEXT_QUESTION_IN", pausa);
     }
 
     async function gestionarReady(ws, sessio, dades) {

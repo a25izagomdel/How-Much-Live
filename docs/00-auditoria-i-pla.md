@@ -401,9 +401,10 @@ Decisions tancades per escrit: D-02 (`(distancia ASC, id_jugador ASC)` amb `BigI
 empatats en el tall de la tercera posició reben tirada; `tirades[]` autoritatiu; encert exacte +1),
 D-04 (6 cares generades al servidor), D-05 (*clamp*), D-06 (torn complet i victòria), D-07 (20/10,
 rangs 2..100 i 1..100), D-09 (una pregunta, últim efecte preval), D-10 (8 símbols, `utf8mb4_bin`,
-màxim 8 jugadors), D-11 (gràcia/traspàs), D-12 (*carry-over* amb tope 3), D-13 (definitiva: usuari
-SQL dedicat amb `SELECT` per columna i `CATALOG_DB_*`, sense secrets al repo) i D-14 (no afegir la
-migració a `db-compat.sh`). Continuen obertes D-01, D-08 i D-15.
+màxim 8 jugadors), D-11 (gràcia/traspàs), D-12 (*carry-over* amb tope 3), D-13 (usuari dedicat amb
+`SELECT` per columna i `CATALOG_DB_*`; **override 26/11**: Compose usa `DB_USER`/`DB_PASSWORD` per
+decisió explícita de l'operador; sense secrets al repo) i D-14 (no afegir la migració a `db-compat.sh`).
+Continuen obertes D-01, D-08 i D-15.
 
 Estat real a la data: **no hi ha partida completa d'IDEA PARTY verificada**. Hi ha preguntes,
 distàncies, tirades, dau de 6 cares generat al servidor, moviment amb *clamp*, 8 efectes en JSON,

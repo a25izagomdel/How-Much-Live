@@ -2,19 +2,20 @@ export const API_BASE = (import.meta.env.VITE_API_BASE_URL || '/api').replace(/\
 
 export const WS_URL = `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws`
 
-// IDEA PARTY té un servei i un prefix propis. Mentre no hi hagi proxy
-// (Fase 6), en localhost es parla directament amb el port 3100; en un altre
-// host s'espera que Nginx publiqui /idea-party/api i /idea-party/ws.
-function originIdeaPartyLocal() {
-  if (typeof location === 'undefined') return null
-  return ['localhost', '127.0.0.1', '::1'].includes(location.hostname)
-    ? 'http://localhost:3100'
-    : null
+// IDEA PARTY: en dev (Vite) usamos rutas relativas para que el proxy
+// /idea-party/api → idea-party-service:3100 y /idea-party/ws → idea-party-service:3100
+// funcione. En producción (Fase 6), Nginx expondrá esos mismos prefijos.
+function esDesenvolupament() {
+  if (typeof location === 'undefined') return false
+  return ['localhost', '127.0.0.1', '::1'].includes(location.hostname) &&
+         location.port === '5173'
 }
 
-const apiIdeaPartyPerDefecte = originIdeaPartyLocal()
-  ? `${originIdeaPartyLocal()}/idea-party/api`
-  : '/idea-party/api'
+const apiIdeaPartyPerDefecte = esDesenvolupament()
+  ? '/idea-party/api'
+  : (typeof location !== 'undefined'
+      ? `${location.protocol}//${location.host}/idea-party/api`
+      : '/idea-party/api')
 
 export const IDEA_PARTY_API_BASE = (
   import.meta.env.VITE_IDEA_PARTY_API_BASE_URL || apiIdeaPartyPerDefecte

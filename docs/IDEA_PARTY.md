@@ -10,17 +10,23 @@
 > i coberts per tests de regresió. El 26/11 s'ha executat la **Fase 5**: client Vue propi amb store,
 > socket, sessions i rutes `/idea-party/*`, sense tocar el joc tradicional. La revisió QA posterior
 > va trobar dos bloqueants al client (fase de daus inalcançable i navegació atrapada a resultats)
-> i el bloqueig extern A1 (sense CORS ni proxy REST no connecta): **les correccions B1/B2 i les
-> mitjanes/baixes resten pendents per decisió de l'usuari, i A1 es trasllada a Fase 6**. Les dues
-> migracions manuals s'han aplicat al contenidor MySQL local; **no s'han aplicat a cap volum
-> desplegat**. La Fase 4 està verificada amb 119/119 tests propis, 12/12 de dades i 10/10 del gestor;
-> el build del frontend passa al contenidor `vue_frontend`, però **no hi ha verificació E2E**.
-> Les decisions D-01, D-02, D-03, D-04, D-05, D-06,
-> D-07, D-08, D-09, D-10, D-11, D-12, D-13, D-14 i D-15 han quedat tancades per escrit amb els
-> valors que s'indiquen a §10. La resta del que apareix com a *proposat* continua pendent. L'estat
-> d'execució, llista de tasques i proper pas viuen a [`IDEA_PARTY_PROGRESS.md`](IDEA_PARTY_PROGRESS.md).
+> i el bloqueig extern A1 (sense CORS ni proxy REST no connecta). El 26/11 s'han corregit B1/B2,
+> M1–M3 i B3/B4 al client Vue amb aprovació explícita: `potTirar` ja no depèn de `tirant`, la fase
+> de daus té prioritat a `rutaActual` i el resum del torn es mostra al taulell, `PLAYER_MOVED` llegeix
+> `posicio_to`, la modalitat del torn ve amb `QUESTION_STARTED`, `unirseSala()` té un termini de 10 s i
+> la resposta i el dau queden bloquejats de manera optimista. El mateix 26/11, amb aprovació
+> explícita, s'ha executat la **Fase 6**: servei a Compose, prefixos `/idea-party/api` i
+> `/idea-party/ws` a Nginx/Vite, entrada `idea-party` a l'allowlist del gestor, health-check ampliat
+> i build seqüencial al deploy. **A1 queda resolt al codi, però no s'ha desplegat ni verificat en
+> producció.** Les dues migracions manuals s'han aplicat al contenidor MySQL local; **no s'han
+> aplicat a cap volum desplegat** i **no s'han afegit a `db-compat.sh`** (D-14). La Fase 4 està
+> verificada amb 119/119 tests propis, 12/12 de dades i 10/10 del gestor; el build del frontend
+> passa, però **no hi ha verificació E2E en dues pantalles**. Les decisions D-01…D-15 han quedat
+> tancades per escrit amb els valors que s'indiquen a §10. La resta del que apareix com a *proposat*
+> continua pendent. L'estat d'execució, llista de tasques i proper pas viuen a
+> [`IDEA_PARTY_PROGRESS.md`](IDEA_PARTY_PROGRESS.md).
 
-Data: 26 de novembre de 2026 · Fase 5 (client Vue propi) implementada i compilada; correccions QA i E2E pendents; A1 derivat a Fase 6 · Branch de treball: `feature/idea-party` (lots de codi commitejats sense push).
+Data: 26 de novembre de 2026 · Fase 6 (infraestructura) implementada al repositori; E2E, catàleg real, volums desplegats i producció pendents · Branch de treball: `feature/idea-party` (lots de codi commitejats sense push; les correccions de Fase 5 i Fase 6, al working tree).
 
 ## 1. Visió general d'IDEA PARTY
 
@@ -217,30 +223,32 @@ El catàleg de preguntes es llegeix amb un **adaptador propi** (`src/catalog/`) 
 L'adaptador **sí** és una dependència funcional de dades, però no de `game-service`: llegeix la
 taula directament amb el seu propi usuari i SQL.
 
-### 2.7 Integració a Docker, Nginx, gestor i CI (plan, no executat)
+### 2.7 Integració a Docker, Nginx, gestor i CI (Fase 6 aplicada al repo, pendent de desplegar)
 
-- **Compose:** afegir un servei `idea-party-service` segons el patró de `docker-compose.yml:60-95`:
+- **Compose:** servei `idea-party-service` segons el patró de `docker-compose.yml`:
   `build: ./idea-party-service` amb `Dockerfile`, `container_name`, `restart: unless-stopped`,
   `env_file: .env`, `expose: ["3100"]`, healthcheck `GET /health` amb `node -e fetch`, xarxa
   `backend_network`, `depends_on: { xampp: service_started, service-manager: service_healthy }` i
   variables de registre. **Sense `ports` cap a l'host i sense muntar `/var/run/docker.sock`.**
-- **Nginx:** afegir `location /idea-party/api/` i `location /idea-party/ws/` a
+- **Nginx:** `location /idea-party/api/` i `location /idea-party/ws/` a
   `frontend/nginx.conf`, amb `Upgrade`/`Connection`, `proxy_read_timeout 3600s` i
   `proxy_buffering off` per al WS; no tocar `/api`, `/ws` ni `/manager`. Com que `nginx.conf`
-  s'hornea a `frontend/Dockerfile:11`, cal reconstruir la imatge del frontend. Caddy no canvia.
-- **Vite (desenvolupament):** replicar els prefixos a `frontend/vite.config.js:12-28` amb `target`
+  s'hornea a `frontend/Dockerfile:11`, cal reconstruir la imatge del frontend al proper deploy.
+  Caddy no canvia; la sintaxi s'ha validat amb `nginx -t`.
+- **Vite (desenvolupament):** prefixos a `frontend/vite.config.js` amb `target`
   `http://idea-party-service:3100` dins de Compose (o `localhost:3100` fora d'ella).
-- **service-manager:** afegir l'entrada `idea-party` → `idea_party_service` a l'allowlist
+- **service-manager:** entrada `idea-party` → `idea-party-service` a l'allowlist
   (`src/control/managed-services.js:4-9` o `MANAGED_SERVICES_JSON`) i registrar el servei amb la
   capçalera `x-manager-password`, copiant el patró de `game-service/src/register.js:27-47,67-98`.
   `/health` i `/services` continuen sent públics; el registre no.
-- **CI/deploy:** afegir `node --check` i els tests del servei a `.github/workflows/ci.yml:44-65`, un
-  smoke del seu `/health` al job d'integració, un `docker-compose build idea-party-service`
-  **seqüencial** a `deploy.yml:100` i un check del nou prefix a `scripts/health-check.sh`. Sense
-  secretals literals ni credencials als logs. Es manté `workflow_run` + aprovació manual de
+- **CI/deploy:** `node --check` i els tests del servei a `.github/workflows/ci.yml`, smoke del seu
+  `/health` al job d'integració, `docker-compose build idea-party-service` **seqüencial** a
+  `deploy.yml` i check dels dos prefixos a `scripts/health-check.sh`. Sense secrets literals ni
+  credencials als logs. Es manté `workflow_run` + aprovació manual de
   `production`.
-- **Migracions:** crear una migració nova idempotent (`YYYY-MM-DD_idea_party.sql`) i reflectir
-  l'esquema a `database/init.sql`. **No afegir-la a `db-compat.sh` sense aprovació explícita**:
+- **Migracions:** dues migracions idempotents (`2026-11-25_idea_party_fase2.sql` i
+  `...fase3.sql`) i esquema reflectit a `database/init.sql`. **No afegir-les a `db-compat.sh` sense
+  aprovació explícita** (D-14):
   avui només hi ha les cinc migracions vigents (`scripts/db-compat.sh:40-47`). Si es posa només a
   `init.sql`, el CI efímer passaria però el volum desplegat no tindria les taules (fals verd).
 
@@ -591,8 +599,8 @@ l'últim efecte al `Map` de la sala. Aquest criteri replica `docs/04-acces-a-dad
 | **2** | Gestió de partides | Crear/unir sales, participants, símbols, posicions, taulell, token i persistència | [x] implementada i verificada (47/47 tests); migració aplicada al MySQL local |
 | **3** | Torns i preguntes | Pregunta comuna, distàncies BIGINT, top 3, encert exacte, tirades, desempat, tancament i catàleg readonly | [x] implementada i verificada (77/77 tests); 3 taules noves aplicades al MySQL local |
 | **4** | Taulell i moviment | Dau del servidor, posicions, caselles, efectes centralitzats, modalitats, *carry-over* i victòria; correcció de B-1 (`tancarIObrir` en una transacció) | [x] implementada i verificada (119/119 tests); sense DDL ni migració nova |
-| **5** | Integració del frontend | Selecció a Home, store i WS propis, sessió independent, rutes `/idea-party/*`, vistes de lobby/taulell/resultats i navegació | [~] implementada i compilada amb `vite build`; D-01/D-08/D-15 tancades; **B1/B2, M1–M3, B3/B4 i A1 pendents**; E2E i proxy sense provar |
-| **6** | Infraestructura | Compose, Nginx/Vite, allowlist i registre del gestor, health-check, CI i deploy seqüencial | [ ] pendent |
+| **5** | Integració del frontend | Selecció a Home, store i WS propis, sessió independent, rutes `/idea-party/*`, vistes de lobby/taulell/resultats i navegació | [~] implementada, compilada amb `vite build` i amb B1/B2, M1–M3 i B3/B4 corregits al client; D-01/D-08/D-15 tancades; **A1 (proxy), E2E i verificació en dues pantalles pendents** |
+| **6** | Infraestructura | Compose, Nginx/Vite, allowlist i registre del gestor, health-check, CI i deploy seqüencial | [~] implementat al repo i validat localment; producció, volums antics i E2E pendents |
 | **7** | Proves i estabilització | Partides completes, multijugador, reconnexió, sincronització, efectes, victòria, regressió del mode tradicional i independència | [ ] pendent |
 
 Cada fase s'ha de tancar amb el seu codi, les seves proves i la corresponent actualització de
@@ -617,13 +625,15 @@ Qualsevol canvi de codi, infra o esquema requereix una aprovació específica no
 | IP-12 | Com a jugador, vull recuperar la partida després d'un F5 amb la meva posició. | Servei, DI | P0 | IP-04 | [ ] |
 | IP-13 | Com a jugador, vull saber qui ha guanyat en arribar a la darrera casella. | Servei, DI | P0 | IP-10, D-06 | [ ] |
 | IP-14 | Com a amfitrió, vull tornar al lobby amb una partida nova del mateix mode. | Servei, DI | P1 | IP-13 | [ ] |
-| IP-15 | Com a operador, vull registrar i supervisar `idea-party-service` al gestor M9. | M9, Servei | P0 | Fase 6 | [ ] |
+| IP-15 | Com a operador, vull registrar i supervisar `idea-party-service` al gestor M9. | M9, Servei | P0 | Fase 6 | [~] |
 | IP-16 | Com a jugador, vull que el mode tradicional segueixi funcionant igual. | Servei, DI | P0 | Fase 7 | [ ] |
 | IP-17 | Com a jugador, vull que IDEA PARTY funcioni amb `game-service` aturat. | Servei, M9 | P0 | Fase 7 | [ ] |
 
 Fase 5 cobreix la part client d'IP-01 i d'IP-03…IP-13 amb store, WS i vistes propis. IP-02 queda
 **descartada per D-01**: no es canvia de mode dins del lobby; per jugar IDEA PARTY es crea una sala
-nova des de Home. IP-14 segueix sense implementar perquè el servei no té `NEW_GAME`.
+nova des de Home. IP-14 segueix sense implementar perquè el servei no té `NEW_GAME`. IP-15 té
+codi i configuració a Fase 6 (`idea-party` a l'allowlist, heartbeat i health-check), però resta
+[~] perquè no s'ha validat al desplegament de producció ni amb `MANAGER_PASSWORD` real.
 
 Les històries US-18…US-21 de `05-product-backlog.md` estan marcades com a ❌ en aquell document
 mentre `00-auditoria-i-pla.md` i el codi les donen per implementades: és una incoherència
@@ -649,18 +659,22 @@ implementat.
 | D-10 | Conjunt de símbols | **Tancada 25/11**: `🚀 🪐 ⭐ 🌙 🎲 🎯 🧠 🔥`; màxim 8 jugadors; `simbol` amb `utf8mb4_bin` perquè `utf8mb4_unicode_ci` considera iguals `🚀` i `🪐` | Fase 2 ✅ |
 | D-11 | Desconnexions, sala buida i traspàs d'host | **Tancada 25/11**: gràcia de 60 s per a sala buida i host desconnectat; traspàs al primer jugador connectat si expira; timers cancel·lats en reconnexió i shutdown; validació del successor dins de la transacció i revalidació abans de mutar el `Map` | Fase 2 ✅ |
 | D-12 | Tirades no consumides | **Tancada 25/11**: *carry-over* al torn següent amb un esdeveniment `DICE_ROLLED` per tirada i tope de 3 per jugador; les tirades de qui es desconnecta abans de completar el torn es perden | Fase 4 ✅ |
-| D-13 | Usuari de BD per a l'adaptador de catàleg | **Tancada 25/11 (definitiva)**: usuari SQL dedicat amb `SELECT` només sobre les columnes permitides de `PREGUNTA`/`CATEGORIA`, configurat amb `CATALOG_DB_*` fora del repo. Cap secret al codi, docs, logs ni xat; `/catalog` no exposa `resposta_correcta` | Fase 3 ✅ |
+| D-13 | Usuari de BD per a l'adaptador de catàleg | **Tancada 25/11** amb usuari dedicat `idea_catalog` i `CATALOG_DB_*`; **override explícit de l'operador 26/11**: Compose fa servir `DB_USER`/`DB_PASSWORD` de game-service perquè la contrasenya dedicat no estava disponible. L'adaptador continua fent només `SELECT` de columnes concretes i `/catalog` no exposa `resposta_correcta`; cap secret al codi, docs, logs ni xat | Fase 3 ✅ / Fase 6 🟡 |
 | D-14 | Incorporar la migració a `db-compat.sh` | **Tancada 25/11**: NO tocar `db-compat.sh`; migració manual idempotent i risc de fals verd documentat | Fase 6 |
 | D-15 | Paritat amb Unity i Electron | **Tancada 26/11**: Unity queda fora d'aquesta ampliació; Electron segueix carregant la mateixa SPA per HTTP, sense canvis al seu codi | Fase 5 ✅ |
 
 ## 11. Riscos tècnics
 
 1. **Fals verd de CI i de volum desplegat:** les set taules són a `init.sql` i les dues migracions
-   manuals s'han comprovat al contenidor local, però `db-compat.sh` només aplica cinc migracions.
+   manuals s'han comprovat al contenidor local, però `db-compat.sh` només aplica cinc migracions i
+   Fase 6 no l'ha tocat (D-14). El CI efímer sí que crea les taules des d'`init.sql`; un volum
+   desplegat antic no. Fins que s'hi apliquin les dues migracions amb autorització específica,
+   `/idea-party/api/health/db` i el gate de `health-check.sh` fallaran en producció.
    Cap volum desplegat té les taules `IDEA_*`; caldrà aplicar-hi les dues migracions amb autorització
-   específica abans de qualsevol desplegament del servei.
-2. **Desplegament incomplet:** `deploy.yml:100` construeix només tres imatges; sense afegir un build
-   seqüencial del servei nou, producció no tindria la seva imatge.
+   específica abans de qualsevol desplegament del servei. El codi del gate ja ho detecta.
+2. **Desplegament incomplet:** Fase 6 afegeix `docker-compose build idea-party-service` a la
+   seqüència de `deploy.yml`; el codi està preparat, però el workflow remot no s'ha executat aquí.
+   Si el build no entra a producció, el servei nou no tindria imatge desplegada.
 3. **Doble sessió o doble socket:** resolt a Fase 5 amb `stores/ideaParty.js`, clau
    `howmuch:idea-party-session`, socket propi i un `router.beforeEach` que tria el store segons el
    prefix de la ruta. No s'ha provat encara una partida completa ni la coexistència de dues sessions
@@ -669,13 +683,16 @@ implementat.
    registrar missatges WS complets.
 5. **Precisió BIGINT:** resolt al servei amb `src/utils/bigint.js` (cadenes decimals, `BigInt`, sense
    `Number()`); roman el deute dels clients futurs, especialment `SliderInt` de Unity, limitat a `int`.
-6. **Col·lisió de prefixos:** `/api`, `/ws` i `/manager` ja estan ocupats; `nginx.conf` està hornejat
-   a la imatge i Vite té la seva pròpia taula. Un `proxy_pass` amb o sense barra final canvia el
-   comportament.
+6. **Col·lisió de prefixos:** `/api`, `/ws` i `/manager` ja estan ocupats; Fase 6 afegeix
+   `/idea-party/api/` i `/idea-party/ws` sense tocar els altres. `nginx.conf` està hornejat a la
+   imatge i cal reconstruir `frontend` a producció; la configuració local s'ha validat amb
+   `nginx -t`, però el contenidor de producció no s'ha reconstruït aquí.
 7. **Independència mal entesa:** crear la sala a `game-service` i només el taulell al servei nou
    introdueix una dependència prohibits. La derivació ha de ser completa.
-8. **Registre protegit:** sense `MANAGER_PASSWORD` en producció, `POST /services/register` respon
-   503 i el heartbeat falla. El gestor només ha de rebre la URL DNS interna
+8. **Registre protegit:** Fase 6 afegeix `idea-party` a l'allowlist i envia el heartbeat amb
+   `SERVICE_MANAGER_PASSWORD=${MANAGER_PASSWORD}`. Sense `MANAGER_PASSWORD` en producció,
+   `POST /services/register` respon 503 i el servei arrenca igualment; cal verificar-ho al gestor
+   després del desplegament. El gestor rep la URL DNS interna
    (`http://idea-party-service:3100`), no loopback.
 9. **Deuda preexistent fora d'abast:** riscos de l'editor del 25/11, manca de `CHECK`, Unity sense
    validar en Play i Electron sense instal·lador verificat. S'han de registrar, no corregir aquí.
@@ -696,7 +713,7 @@ implementat.
   HTTP/WS contra MySQL real: `/health/db` 200, `/catalog/*` sense solució, filtre `categoria` aplicat
   i handshake `/idea-party/ws` 101. Les proves de dau, moviment, efectes i victòria fan servir
   repositoris i generadors falsos; **no s'han executat contra MySQL real ni en una partida completa
-  multijugador**. Tampoc el proxy, CI a GitHub, Compose ni desplegament.
+  multijugador**. Fase 6 afegeix validació local de Compose i del proxy; el CI remot i el desplegament segueixen sense executar aquí.
 - A Fase 5 s'han validat realment els fitxers JS amb `node --input-type=module --check` al contenidor
   `vue_frontend` i `vite build` al mateix contenidor amb sortida a `/tmp/vite-build-check` (1120
   mòduls, sense errors; només l'advertència de *chunk* gran). La regressió del
@@ -705,9 +722,19 @@ implementat.
   proves reals està a `IDEA_PARTY_PROGRESS.md`.
 - La revisió QA independent de Fase 5 va trobar **B1/B2** (el botó de dau queda deshabilitat i la SPA
   no surt de resultats durant la fase de daus), **M1/M2/M3** (`PLAYER_MOVED`, modalitat i timeout de
-  `joined`) i **B3/B4** (doble clic i `jaHaRespost` tardà). L'usuari va decidir deixar aquestes
-  correccions **pendents**; **A1** (CORS/proxy) queda per Fase 6. Per això Fase 5 està compilada i
-  revisada, **no verificada funcionalment**.
+  `joined`) i **B3/B4** (doble clic i `jaHaRespost` tardà). L'usuari va aprovar corregir-les el 26/11
+  i s'han aplicat només a `frontend/src/stores/ideaParty.js` i
+  `frontend/src/views/idea-party/IdeaPartyBoardView.vue`: `potTirar` usa `enviantDau` en lloc de
+  `tirant`, `rutaActual` prioritza la fase de daus i el taulell mostra el resum del torn,
+  `PLAYER_MOVED` empra `posicio_to`, `modalitatActual` guarda la modalitat de `QUESTION_STARTED`,
+  `unirseSala()` expira als 10 s i tanca el socket, i `jaHaRespost` és optimista. Cap canvi al
+  protocol WS ni al servei. **A1** (CORS/proxy) queda resolt al codi per Fase 6, sense validar en producció. Fase 5 està compilada i revisada,
+  **no verificada funcionalment en una partida completa**.
+
+- A Fase 6 s'han validat localment `docker compose ... config --quiet`, `node --check`,
+  `sh -n scripts/health-check.sh`, `nginx -t`, els tests d'`idea-party-service`, el build del
+  frontend, el servei arrencat per Compose i els dos prefixos HTTP/WS al proxy de Vite. El detall
+  exacte, inclòs el que no s'ha pogut executar, és a `IDEA_PARTY_PROGRESS.md`.
 
 ## 13. Referències internes
 

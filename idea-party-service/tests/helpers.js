@@ -347,6 +347,9 @@ function opcionsServidor(opcions = {}) {
             consultaDb: opcions.consultaDb || (async () => [{ ok: 1 }]),
             ara: () => "2026-11-25",
             araMs: () => 1000,
+            // D-16: les proves no esperen 5 s reals entre torns; cada test pot
+            // override amb `extra.tempsPausaMs` si vol comprovar la pausa.
+            tempsPausaMs: 20,
             ...opcions.extra
         }
     };

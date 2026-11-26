@@ -32,7 +32,7 @@ actualizan a 24 de noviembre de 2026 (sección 6 y §9.4).
 12. [Lo que todavía no existe](#12-lo-que-todavía-no-existe)
 13. [Convenciones y seguridad](#13-convenciones-y-seguridad)
 14. [Referencias](#14-referencias)
-15. [IDEA PARTY (propuesta, no implementada)](#15-idea-party-propuesta-no-implementada)
+15. [IDEA PARTY (Fases 0–6 en código, Fase 7 pendiente)](#15-idea-party-fases-06-en-código-fase-7-pendiente)
 
 ---
 
@@ -984,12 +984,12 @@ Orden pendiente: **icono y paquete de Electron + validación del gestor M9 en pr
 
 ---
 
-## 15. IDEA PARTY (propuesta, no implementada)
+## 15. IDEA PARTY (Fases 0–6 en código, Fase 7 pendiente)
 
-A 25 de noviembre solo existe la **documentación de Fase 0**. No hay carpeta `idea-party-service/`,
-Dockerfile, contenedor, endpoint, evento WebSocket, tabla `IDEA_*` ni cambio en Vue, Unity,
-Electron, Compose, Nginx, CI o migraciones. Esta sección es una guía de lectura de la propuesta, no
-una descripción del código.
+A 26 de noviembre IDEA PARTY tiene servicio propio, cliente Vue, esquema `IDEA_*` e infraestructura
+de Fase 6 en el repositorio. Sigue **sin desplegar en producción**, sin secretos de catálogo
+configurados en el servidor y sin partida completa verificada en dos pantallas. Esta sección es una
+guía de lectura del código y del estado real; Unity y Electron no han cambiado.
 
 **Fuente de verdad:** [`IDEA_PARTY.md`](IDEA_PARTY.md) (visión, arquitectura, reglas, API, datos,
 plan y decisiones D-01…D-15) y [`IDEA_PARTY_PROGRESS.md`](IDEA_PARTY_PROGRESS.md) (estado, tareas y
@@ -997,41 +997,46 @@ plan y decisiones D-01…D-15) y [`IDEA_PARTY_PROGRESS.md`](IDEA_PARTY_PROGRESS.
 
 ### 15.1 Frontera con el código existente
 
-- La derivación se hace **en el cliente**: se reutilizan `HomeView.vue` y `LobbyView.vue`, pero la
-  sesión, el store, el token y el socket apuntan al servicio nuevo. `game-service/src/utils/modes.js`
+- La derivación se hace **desde Home**: `HomeView.vue` crea o une la sala del servicio nuevo y el
+  guard de `router/index.js` elige el store por el prefijo `/idea-party/`. La sesión, el store, el
+  token y el socket son propios (`howmuch:idea-party-session`). `game-service/src/utils/modes.js`
   sigue cerrado en `clasic|impostor|contrarellotge`; no se añade `idea`.
-- `idea-party-service` será CommonJS, con `package.json`, `Dockerfile`, `Dockerfile.dev`, `src/` y
-  `tests/` propios. Seguirá el patrón `routes → controllers → services → repositories → pool/mysql2`,
+- `idea-party-service` es CommonJS, con `package.json`, `Dockerfile`, `Dockerfile.dev`, `src/` y
+  `tests/` propios. Sigue el patrón `routes → controllers → services → repositories → pool/mysql2`,
   DTO zod, `AppError`, errores 500 opacos, un único pool con `supportBigNumbers`/`bigNumberStrings`,
-  SQL parametrizado y transacciones con `commit`/`rollback`/`release` en `finally`.
-- No importará ni llamará a `game-service`, no usará su `Map rooms`, sus DTO ni
-  `utils/puntuacio.js`, y no escribirá en `PARTIDA`, `RONDA`, `RESPUESTA` ni `PARTICIPANTS`. Deberá
-  funcionar con `game-service` parado. Compartirá solo infraestructura: red, MariaDB con tablas
-  propias, catálogo en lectura, Nginx/Vite, gestor y convenciones de CI.
-- El adaptador de catálogo hará `SELECT` sobre `PREGUNTA`/`CATEGORIA` con un usuario dedicado de
-  solo lectura; no usará `node_user` ni exponrá `resposta_correcta`. Los valores `BIGINT` viajarán
-  como cadenas decimales y se compararán con `BigInt` en el servidor.
+  SQL parametrizado y transacciones con `commit`/`rollback`/`release` en `finally`. Fase 6 lo define
+  también en `docker-compose.yml` (override de dev incluido) y lo registra en el gestor.
+- No importa ni llama a `game-service`, no usa su `Map rooms`, sus DTO ni `utils/puntuacio.js`, y no
+  escribe en `PARTIDA`, `RONDA`, `RESPUESTA` ni `PARTICIPANTS`. Debe funcionar con `game-service`
+  parado (Fase 7). Comparte solo infraestructura: red, MariaDB con tablas propias, catálogo en
+  lectura, Nginx/Vite, gestor y convenciones de CI.
+- El adaptador de catálogo hace `SELECT` de columnas concretas sobre `PREGUNTA`/`CATEGORIA` y no expone
+  `resposta_correcta`. D-13 se cerró con un usuario dedicado (`CATALOG_DB_*`), pero por decisión
+  explícita del operador de 26/11 Compose usa `DB_USER`/`DB_PASSWORD` de `game-service`; el adaptador
+  sigue siendo de solo lectura. Los valores `BIGINT` viajan como cadenas decimales y se comparan con
+  `BigInt`. Sin credenciales de catálogo, `START_GAME` falla cerrado con `CATALOG_UNAVAILABLE`.
 
-### 15.2 Contratos propuestos (todavía no creados)
+### 15.2 Contratos implementados y superficie de infraestructura
 
-| Superficie | Valor previsto | Estado |
+| Superficie | Valor | Estado |
 |---|---|---|
-| REST | `/idea-party/api/health`, `/health/db`, `/rooms`, `/catalog/...` | ❌ no existe |
-| WebSocket | `/idea-party/ws`, cliente plano y servidor `{ type, payload }` | ❌ no existe |
-| Eventos propios | `GAME_STARTED`, `QUESTION_STARTED`, `QUESTION_RESULTS`, `DICE_ROLLED`, `PLAYER_MOVED`, `EFFECT_APPLIED`, `TURN_STARTED`, `GAME_FINISH`, `GAME_RESET` | ❌ no existen |
-| Datos | `IDEA_PARTIDA`, `IDEA_JUGADOR`, `IDEA_TABLERO`, `IDEA_CASILLA`, `IDEA_TURNO`, `IDEA_PREGUNTA`, `IDEA_RESPUESTA`, `IDEA_EFECTO` | ❌ no existen |
-| Infraestructura | servicio `:3100`, proxy en Nginx/Vite, allowlist `idea-party`, build secuencial en deploy | ❌ no aplicado |
+| REST | `/idea-party/api/health`, `/health/db`, `/rooms`, `/catalog/...` | ✅ implementado; catálogo dependiente de secretos |
+| WebSocket | `/idea-party/ws`, cliente plano y servidor `{ type, payload }` | ✅ implementado y expuesto en Fase 6 |
+| Eventos propios | `GAME_STARTED`, `QUESTION_STARTED`, `QUESTION_RESULTS`, `DICE_ROLLED`, `PLAYER_MOVED`, `EFFECT_APPLIED`, `TURN_STARTED`, `GAME_FINISH` | ✅ implementados; `GAME_RESET` no existe (IP-14 pendiente) |
+| Datos | `IDEA_PARTIDA`, `IDEA_JUGADOR`, `IDEA_TABLERO`, `IDEA_CASILLA`, `IDEA_TURNO`, `IDEA_PREGUNTA`, `IDEA_RESPUESTA` | ✅ en `init.sql` y migraciones locales; ❌ sin `IDEA_EFECTO` |
+| Infraestructura | servicio `:3100`, proxy en Nginx/Vite, allowlist `idea-party`, build secuencial en deploy | ✅ en el repo; pendiente de desplegar y verificar en producción |
 
 El dau, el movimiento, los efectos y la victoria los decide el servidor; el cliente solo recibe y
 anima el resultado. El token de reconexión es propio del nuevo servicio y nunca se registra en logs.
 
-### 15.3 Convenciones que se deberán conservar al implementarlo
+### 15.3 Convenciones conservadas y deuda
 
 CommonJS en servicios Node, ESM en Vue; identificadores SQL y enums en catalán; nunca `sync()` de
-Sequelize para alterar el esquema; migración idempotent nueva, sin añadirla a `db-compat.sh` sin
-aprobación (D-14); `SliderInt` de Unity limitado a `int` frente a DTO `long`; y paridad de nombres
-de evento entre Vue y Unity si se decide ampliar esos clientes (D-15). Cualquier cambio de contrato
-debe documentarse primero en `IDEA_PARTY.md` y `03-arquitectura-i-protocol.md`.
+Sequelize para alterar el esquema; migraciones IDEA manuales e idempotentes, **sin añadirlas a
+`db-compat.sh`** (D-14); `SliderInt` de Unity limitado a `int` frente a DTO `long`; y paridad de
+nombres de evento entre Vue y Unity si se decide ampliar esos clientes (D-15). Cualquier cambio de
+contrato debe documentarse primero en `IDEA_PARTY.md` y `03-arquitectura-i-protocol.md`.
 
-No dar por hecha ninguna fila de esta sección: las comprobaciones reales de esta fase se limitan a
-documentación y `git diff --check`.
+Las comprobaciones reales de Fase 6 son locales: sintaxis de Compose, `node --check`, `sh -n`,
+`nginx -t`, tests del servicio, build del frontend y smoke HTTP/WS con Compose. No se han ejecutado
+el CI remoto, el deploy, la migración de volúmenes desplegados ni la validación en dos pantallas.

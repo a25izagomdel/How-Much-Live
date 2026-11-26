@@ -103,12 +103,14 @@ jobs:
           cache-dependency-path: |
             game-service/package.json
             service-manager/package.json
+            idea-party-service/package.json
 
       # Els lockfiles no estan versionats: npm install, no npm ci.
       - name: Instal·la dependències dels serveis
         run: |
           npm --prefix game-service install --no-audit --no-fund
           npm --prefix service-manager install --no-audit --no-fund
+          npm --prefix idea-party-service install --no-audit --no-fund
 
       - name: Carrega database/init.sql a MySQL
         run: |
@@ -156,9 +158,24 @@ jobs:
           nohup npm --prefix game-service start \
             > "$RUNNER_TEMP/game-service.log" 2>&1 &
 
+      - name: Arrenca idea-party-service
+        env:
+          DB_HOST: 127.0.0.1
+          DB_PORT: '3306'
+          DB_NAME: HowMuch
+          DB_USER: node_user
+          DB_PASSWORD: node_pass
+          PORT: '3100'
+          # El catàleg no es comprova: la contrasenya de idea_catalog és secret
+          # extern al repo. START_GAME falla segur sense CATALOG_DB_*.
+          NODE_ENV: development
+        run: |
+          nohup npm --prefix idea-party-service start \
+            > "$RUNNER_TEMP/idea-party-service.log" 2>&1 &
+
       - name: Espera els endpoints /health
         run: |
-          for url in http://127.0.0.1:4000/health http://127.0.0.1:3000/api/health; do
+          for url in http://127.0.0.1:4000/health http://127.0.0.1:3000/api/health http://127.0.0.1:3100/idea-party/api/health; do
             ok=0
             for intent in $(seq 1 30); do
               if curl --noproxy '*' -fsS --max-time 5 "$url" >/dev/null 2>&1; then

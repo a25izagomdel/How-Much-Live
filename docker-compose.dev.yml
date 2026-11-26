@@ -10,6 +10,16 @@ services:
     volumes:
       - ./game-service/src:/app/src
 
+  idea-party-service:
+    build:
+      context: ./idea-party-service
+      dockerfile: Dockerfile.dev
+    command: npm run dev
+    environment:
+      NODE_ENV: development
+    volumes:
+      - ./idea-party-service/src:/app/src
+
   frontend:
     build:
       context: ./frontend

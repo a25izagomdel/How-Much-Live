@@ -266,10 +266,12 @@ migracions vigents (D-14).
 
 Regles addicionals:
 
-- **D-13 definitiva:** usuari SQL dedicat (`idea_catalog`) amb `SELECT` **per columna** sobre
-  `PREGUNTA`/`CATEGORIA`; la contrasenya és externa al repo i es passa amb `CATALOG_DB_*`. S'ha
-  comprovat que pot llegir les columnes permeses i que falla en llegir `imagen_url` o fer `UPDATE`.
-  `resposta_correcta` no apareix en DTO públics ni en esdeveniments abans del tancament.
+- **D-13:** es va tancar amb usuari SQL dedicat (`idea_catalog`) amb `SELECT` **per columna** sobre
+  `PREGUNTA`/`CATEGORIA` i contrasenya externa via `CATALOG_DB_*`; es va comprovar que falla en llegir
+  `imagen_url` o fer `UPDATE`. El 26/11, per decisió explícita de l'operador, Compose fa servir
+  `DB_USER`/`DB_PASSWORD` de game-service perquè la contrasenya dedicada no estava disponible.
+  L'adaptador segueix fent només `SELECT` de columnes concretes i `resposta_correcta` no apareix en
+  DTO públics ni en esdeveniments abans del tancament.
 - **Precisió:** `resposta_correcta`, `minimo`, `maximo`, `valor_estimat` i `distancia` són `BIGINT`
   al volum local. El pool té `supportBigNumbers`/`bigNumberStrings` i `src/utils/bigint.js` compara
   amb `BigInt` i cadenes decimals, sense `Number()`; JS només és exacte fins a `2^53`.
