@@ -4,9 +4,11 @@ import { useRouter } from 'vue-router'
 import { useGameStore } from '../stores/game'
 import TimerBar from '../components/TimerBar.vue'
 import { formatNumeroCa } from '../utils/format'
+import { useNotification } from '../composables/useNotification'
 
 const router = useRouter()
 const game = useGameStore()
+const { notify } = useNotification()
 
 // Valor que escriu l'usuari
 const respuesta = ref(0)
@@ -71,20 +73,28 @@ const respondre = () => {
   if (respuestaEnviada.value) return
 
   if (respuesta.value === null || respuesta.value === '') {
-    alert('Escriu una resposta')
+    notify.warning("Escriu una resposta abans d'enviar.", {
+      id: 'question-empty'
+    })
     return
   }
 
   const enviada = game.enviarRespuesta(respuesta.value)
 
   if (!enviada) {
-    alert('No s\'ha pogut enviar la resposta')
+    notify.error("No s'ha pogut enviar la resposta. Comprova la connexió.", {
+      id: 'question-send-error'
+    })
     return
   }
 
   game.guardarRespuesta(respuesta.value)
   respuestaEnviada.value = true
   errorVisible.value = false
+  notify.success('Resposta enviada correctament.', {
+    id: `answer-sent:${game.partida.ronda}`,
+    duration: 2500
+  })
 
   console.log('Respuesta enviada:', game.respuestaJugador)
 }
