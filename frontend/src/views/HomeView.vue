@@ -3,8 +3,9 @@ import { ref, computed, watch, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { useGameStore } from '../stores/game'
 import { useIdeaPartyStore } from '../stores/ideaParty'
-import { API_BASE } from '../config'
+import { API_BASE, IDEA_PARTY_API_BASE } from '../config'
 import { useNotification } from '../composables/useNotification'
+import { detectarJoc } from '../utils/detectarJoc'
 import AdminDialog from '../components/admin/AdminDialog.vue'
 
 const router = useRouter()
@@ -23,7 +24,7 @@ const uniendoseSala = ref(false)
 const reprendiendo = ref(false)
 
 // IDEA PARTY té servei i rutes propis: no afegeix un quart `mode` a game-service.
-const tipusPartida = ref('classic')
+const jocTriat = ref('classic')
 const categoriesIdea = computed(() => ideaParty.categories.length
   ? ideaParty.categories
   : [{ id_categoria: 8, nom_categoria: 'General' }])
@@ -113,7 +114,16 @@ const reprendre = async (tipus) => {
   try {
     if (tipus === 'idea-party') {
       const ok = await ideaParty.restaurarSession()
-      if (ok) router.push(ideaParty.rutaActual)
+      if (ok) {
+        notify.info('Partida IDEA PARTY recuperada.', {
+          id: 'idea-party-resume-ok'
+        })
+        router.push(ideaParty.rutaActual)
+      } else {
+        notify.info('La partida anterior ja no està disponible.', {
+          id: 'home-resume-expired'
+        })
+      }
     } else {
       const ok = await game.restaurarSession()
       if (ok) {
@@ -140,7 +150,7 @@ const crear = async () => {
   }
   creandoSala.value = true
   try {
-    if (tipusPartida.value === 'idea-party') {
+    if (jocTriat.value === 'idea-party') {
       const data = await ideaParty.crearSala({
         nom: name.value.trim(),
         id_categoria: idCategoriaIdea.value,
@@ -153,6 +163,10 @@ const crear = async () => {
         data.id_participant,
         data.token
       )
+      notify.success(`Sala ${data.codi_partida} creada correctament.`, {
+        title: 'Partida creada',
+        id: `idea-party-room-created:${data.codi_partida}`
+      })
       router.push('/idea-party/lobby')
       return
     }
@@ -192,8 +206,19 @@ const unirse = async () => {
   }
   uniendoseSala.value = true
   try {
-    if (tipusPartida.value === 'idea-party') {
-      await ideaParty.unirseSala(code.value.trim(), name.value.trim())
+    // En unir-se no es demana el joc: es detecta consultant les dues REST.
+    const jocDetectat = await detectarJoc(code.value.trim(), {
+      fetchFn: fetch,
+      apiBase: API_BASE,
+      ideaPartyApiBase: IDEA_PARTY_API_BASE
+    })
+    if (jocDetectat === 'idea-party') {
+      const codi = code.value.trim().toUpperCase()
+      await ideaParty.unirseSala(codi, name.value.trim())
+      notify.success(`Has entrat a la sala ${codi} d'IDEA PARTY.`, {
+        title: 'IDEA PARTY',
+        id: `idea-party-room-joined:${codi}`
+      })
       router.push('/idea-party/lobby')
       return
     }
@@ -233,14 +258,6 @@ const unirse = async () => {
               />
             </div>
 
-            <div class="form__field">
-              <label class="etiqueta" for="tipus-partida">Servei</label>
-              <select id="tipus-partida" v-model="tipusPartida" class="camp-select">
-                <option value="classic">HOW MUCH?! LIVE</option>
-                <option value="idea-party">IDEA PARTY</option>
-              </select>
-            </div>
-
             <!-- Partides en curs en aquesta pestanya -->
             <div v-if="sessions.length > 0 && !mostrarCrear && !mostrarUnirse" class="form__section">
               <p class="text-reprendre">Tens una partida en curs.</p>
@@ -262,7 +279,15 @@ const unirse = async () => {
             <Transition name="form-slide" mode="out-in">
               <!-- Botons d'Inici -->
               <div v-if="mostrarCrear" key="crear" class="form__section">
-                <template v-if="tipusPartida === 'classic'">
+                <div class="form__field">
+                  <label class="etiqueta" for="joc">Joc</label>
+                  <select id="joc" v-model="jocTriat" class="camp-select">
+                    <option value="classic">HOW MUCH?! LIVE</option>
+                    <option value="idea-party">IDEA PARTY</option>
+                  </select>
+                </div>
+
+                <template v-if="jocTriat === 'classic'">
                   <div class="form__field">
                     <label class="etiqueta" for="categoria-crear">Categoria</label>
                     <select id="categoria-crear" v-model.number="idCategoria" class="camp-select">

@@ -39,11 +39,11 @@ watch(() => ideaParty.finalitzat, (final) => {
   if (final) router.push('/idea-party/results')
 })
 
-const sortir = () => {
+const sortir = async () => {
   if (sortint.value) return
   sortint.value = true
   try {
-    ideaParty.reset()
+    await ideaParty.sortirSala()
     router.push('/')
   } finally {
     sortint.value = false

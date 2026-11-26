@@ -1,9 +1,12 @@
 import { computed, ref } from 'vue'
 import { defineStore } from 'pinia'
 import { IDEA_PARTY_API_BASE, IDEA_PARTY_WS_URL } from '../config'
+import { notify } from '../composables/useNotification'
 
 const SESSION_KEY = 'howmuch:idea-party-session'
-const MAX_ESDEVENIMENTS = 12
+// El registre acompanya tota la partida: no es buida en canviar de pregunta,
+// però només conserva les últimes entrades (les antigues descartades soles).
+const MAX_ESDEVENIMENTS = 10
 const UNIR_TIMEOUT_MS = 10000
 
 const sessionInicial = () => ({
@@ -76,6 +79,9 @@ export const useIdeaPartyStore = defineStore('ideaParty', () => {
   const classificacioFinal = ref([])
   const valorPropi = ref(null)
   const darrerDau = ref(null)
+  // Dau més recent de cada jugador, per poder marcar el seu número a la
+  // capçalera del taulell. `darrerDau` només serveix per a l'animació pròpia.
+  const ultimsDaus = ref({})
   // D-16: compte enrere de 5 s entre la fase de daus i la pregunta següent.
   // Format compatible amb TimerBar: deadline/araServidor/rebutLocal/durada.
   const pausa = ref(null)
@@ -150,9 +156,14 @@ export const useIdeaPartyStore = defineStore('ideaParty', () => {
   const eliminarSession = () => sessionStorage.removeItem(SESSION_KEY)
   const hiHaSessio = () => Boolean(llegirSession()?.codi_partida)
 
-  const afegirEsdeveniment = (tipus, text) => {
+  // El nom es resol en pintar (nomJugador), no en desar: així una entrada
+  // antiga sempre mostra el nom actual del jugador.
+  const nomJugador = (id) =>
+    jugadors.value.find((jugador) => jugador.id_participant === id)?.nom || null
+
+  const afegirEsdeveniment = (tipus, text, idJugador = null) => {
     esdeveniments.value = [
-      { tipus, text },
+      { tipus, text, idJugador },
       ...esdeveniments.value
     ].slice(0, MAX_ESDEVENIMENTS)
   }
@@ -189,6 +200,7 @@ export const useIdeaPartyStore = defineStore('ideaParty', () => {
     classificacioFinal.value = []
     valorPropi.value = null
     darrerDau.value = null
+    ultimsDaus.value = {}
     pausa.value = null
     tirant.value = null
     enviantDau.value = false
@@ -203,6 +215,33 @@ export const useIdeaPartyStore = defineStore('ideaParty', () => {
     eliminarSession()
     session.value = sessionInicial()
     buidarEstat()
+  }
+
+  // Sortida unificada de les tres pantalles (lobby, taulell i resultats).
+  // Com en el mode clàssic en acabar la partida, tanquem el socket i netegem
+  // la sessió local sense eliminar el participant de BD: IDEA_RESPUESTA té FK
+  // RESTRICT i el servidor ja aplica la gràcia de 60 s en desconnectar.
+  // B pendent: DELETE /participants/:id amb x-rejoin-token mentre la sala
+  // sigui `esperant`, amb traspàs d'host i difusió de ROOM_STATE al servidor.
+  const sortirSala = async () => {
+    reset()
+    // `reset()` neteja l'estat però no els toasts: els esborrem aquí per no
+    // arrossegar avisos d'una partida ja abandonada abans de mostrar el nou.
+    notify.clear()
+    notify.resetProcessedEvents()
+    notify.success('Has sortit de la partida.', {
+      title: 'IDEA PARTY',
+      id: 'idea-party-sortir'
+    })
+  }
+
+  const avisarEnviament = () => {
+    error.value = 'No s\'ha pogut connectar amb IDEA PARTY.'
+    errorSeq.value++
+    notify.error(error.value, {
+      title: 'IDEA PARTY',
+      id: 'idea-party-send-error'
+    })
   }
 
   const enviar = (missatge) => {
@@ -285,12 +324,22 @@ export const useIdeaPartyStore = defineStore('ideaParty', () => {
         netejarTemporitzador()
         resolve()
       }
-      const fallar = (text) => {
+      const fallar = (text, jaNotificat = false) => {
         if (resolt) return
         resolt = true
         netejarTemporitzador()
         tancarSocket()
-        reject(new Error(text))
+        const err = new Error(text)
+        // El catch de HomeView respecta aquest flag: així un error de connexió
+        // no es mostra dues vegades (toast del store + toast de la vista).
+        err.notified = true
+        if (!jaNotificat) {
+          notify.error(text, {
+            title: 'IDEA PARTY',
+            id: 'idea-party-connect-error'
+          })
+        }
+        reject(err)
       }
 
       socket = new WebSocket(IDEA_PARTY_WS_URL)
@@ -346,20 +395,25 @@ export const useIdeaPartyStore = defineStore('ideaParty', () => {
             pregunta.value = null
             resultatsTorn.value = null
             modalitatActual.value = null
+            ultimsDaus.value = {}
             afegirEsdeveniment('partida', 'La partida ha començat.')
             break
           case 'QUESTION_STARTED':
             aplicarEstat(payload)
+            // `payloadPregunta` no inclou `answered`: sense aquest reset el id
+            // de la pregunta anterior seguia marcat com a respost fins al
+            // ROOM_STATE següent i la vista bloquejava el botó de resposta.
+            aplicarEstat({ answered: [] })
             pregunta.value = payload.pregunta ?? null
             resultatsTorn.value = null
             valorPropi.value = null
             darrerDau.value = null
+            ultimsDaus.value = {}
             pausa.value = null
             tirant.value = null
             enviantDau.value = false
             respostaEnviada.value = false
             modalitatActual.value = payload.modalitat ?? payload.pregunta?.modalitat ?? null
-            esdeveniments.value = []
             afegirEsdeveniment('pregunta', `Torn ${payload.num_torn ?? sala.value.torn_actual}.`)
             break
           case 'ANSWER_RECEIVED':
@@ -369,6 +423,19 @@ export const useIdeaPartyStore = defineStore('ideaParty', () => {
               })
             }
             valorPropi.value = payload.valor_estimat ?? valorPropi.value
+            // ANSWER_RECEIVED s'envia només al jugador que respon; per això
+            // l'autor és sempre el propi id.
+            if (payload.accepted && idPropi.value) {
+              afegirEsdeveniment(
+                'resposta',
+                `Resposta: ${payload.valor_estimat ?? ''}.`,
+                idPropi.value
+              )
+              notify.success('Resposta enviada correctament.', {
+                title: 'IDEA PARTY',
+                id: `idea-party-resposta:${sala.value.torn_actual}`
+              })
+            }
             break
           case 'QUESTION_RESULTS':
             resultatsTorn.value = payload
@@ -385,7 +452,19 @@ export const useIdeaPartyStore = defineStore('ideaParty', () => {
                 }
               })
             }
-            afegirEsdeveniment('dau', `Dau: ${payload.valor}.`)
+            if (payload.id_jugador != null && payload.valor != null) {
+              ultimsDaus.value = {
+                ...ultimsDaus.value,
+                [payload.id_jugador]: payload.valor
+              }
+            }
+            afegirEsdeveniment('dau', `Dau: ${payload.valor}.`, payload.id_jugador ?? null)
+            if (payload.id_jugador === idPropi.value && payload.valor != null) {
+              notify.info(`Has tret un ${payload.valor}.`, {
+                title: 'IDEA PARTY',
+                id: `idea-party-dau:${sala.value.torn_actual}:${payload.id_jugador}`
+              })
+            }
             break
           case 'PLAYER_MOVED': {
             // El servidor envia `posicio_from`/`posicio_to`, no `posicio`.
@@ -395,14 +474,31 @@ export const useIdeaPartyStore = defineStore('ideaParty', () => {
                 ? { ...jugador, posicio: posicio ?? jugador.posicio }
                 : jugador
             )
-            if (payload.id_jugador === idPropi.value && posicio != null) {
-              afegirEsdeveniment('moviment', `Mous a la casella ${posicio}.`)
+            if (posicio != null) {
+              afegirEsdeveniment(
+                'moviment',
+                `Mou a la casella ${posicio}.`,
+                payload.id_jugador ?? null
+              )
             }
             break
           }
-          case 'EFFECT_APPLIED':
-            afegirEsdeveniment('efecte', `Efecte ${payload.codi_efecte}.`)
+          case 'EFFECT_APPLIED': {
+            const afectats = Array.isArray(payload.afectats) && payload.afectats.length
+              ? ` (${payload.afectats.map((afectat) => {
+                  if (afectat && typeof afectat === 'object') {
+                    return afectat.nom || afectat.id_jugador || afectat.id_participant || '?'
+                  }
+                  return nomJugador(afectat) || afectat
+                }).join(', ')})`
+              : ''
+            afegirEsdeveniment(
+              'efecte',
+              `Efecte ${payload.codi_efecte}${afectats}.`,
+              darrerDau.value?.id_jugador ?? null
+            )
             break
+          }
           case 'TURN_STARTED':
             tirant.value = payload.id_jugador ?? null
             break
@@ -417,7 +513,9 @@ export const useIdeaPartyStore = defineStore('ideaParty', () => {
             pausa.value = {
               deadline,
               araServidor,
-              rebutLocal: Date.now(),
+              // TimerBar mesura amb performance.now(): barrejar epoch i rellotge
+              // monòton deixava la barra congelada al 100 %.
+              rebutLocal: performance.now(),
               durada: restant
             }
             afegirEsdeveniment('partida', 'Preparant la següent pregunta.')
@@ -433,18 +531,38 @@ export const useIdeaPartyStore = defineStore('ideaParty', () => {
             enviantDau.value = false
             respostaEnviada.value = false
             modalitatActual.value = null
-            afegirEsdeveniment('final', 'La partida ha acabat.')
+            afegirEsdeveniment(
+              'final',
+              payload.guanyador?.nom
+                ? `Guanya ${payload.guanyador.nom}.`
+                : 'La partida ha acabat.',
+              payload.guanyador?.id_jugador ?? null
+            )
+            notify.success(
+              payload.guanyador?.nom
+                ? `Partida acabada. Guanya ${payload.guanyador.nom}.`
+                : 'Partida acabada.',
+              {
+                title: 'IDEA PARTY',
+                id: `idea-party-final:${sala.value.codi_partida}`
+              }
+            )
             break
-          case 'ERROR':
+          case 'ERROR': {
             error.value = payload.message || 'No s\'ha pogut completar l\'operació.'
             errorSeq.value++
             pausa.value = null
+            notify.error(error.value, {
+              title: 'IDEA PARTY',
+              id: `idea-party-ws-error:${payload.code ?? 'ERROR'}`
+            })
             if (payload.code === 'NO_DICE_RIGHT' || payload.code === 'NO_DICE_PENDING') {
               enviantDau.value = false
             }
             if (payload.code === 'INVALID_ANSWER') respostaEnviada.value = false
-            if (!dinsSala) fallar(error.value)
+            if (!dinsSala) fallar(error.value, true)
             break
+          }
           default:
             break
         }
@@ -490,12 +608,19 @@ export const useIdeaPartyStore = defineStore('ideaParty', () => {
     return promesaRestauracio
   }
 
-  const marcarLlest = (llest) => enviar({ type: 'ready', ready: Boolean(llest) })
-  const iniciarPartida = () => enviar({ type: 'START_GAME' })
+  const enviarAccio = (missatge) => {
+    if (enviar(missatge)) return true
+    avisarEnviament()
+    return false
+  }
+
+  const marcarLlest = (llest) =>
+    enviarAccio({ type: 'ready', ready: Boolean(llest) })
+  const iniciarPartida = () => enviarAccio({ type: 'START_GAME' })
   const tirarDau = () => {
     if (!potTirar.value) return false
     enviantDau.value = true
-    if (!enviar({ type: 'ROLL_DICE' })) {
+    if (!enviarAccio({ type: 'ROLL_DICE' })) {
       enviantDau.value = false
       return false
     }
@@ -510,10 +635,14 @@ export const useIdeaPartyStore = defineStore('ideaParty', () => {
     if (!/^-?\d{1,19}$/.test(text)) {
       error.value = 'Escriu un nombre enter vàlid.'
       errorSeq.value++
+      notify.warning(error.value, {
+        title: 'IDEA PARTY',
+        id: 'idea-party-resposta-invalida'
+      })
       return false
     }
     respostaEnviada.value = true
-    if (!enviar({ type: 'SUBMIT_ANSWER', valor_estimat: text })) {
+    if (!enviarAccio({ type: 'SUBMIT_ANSWER', valor_estimat: text })) {
       respostaEnviada.value = false
       return false
     }
@@ -533,6 +662,8 @@ export const useIdeaPartyStore = defineStore('ideaParty', () => {
     classificacioFinal,
     valorPropi,
     darrerDau,
+    ultimsDaus,
+    nomJugador,
     pausa,
     tirant,
     modalitatActual,
@@ -551,6 +682,7 @@ export const useIdeaPartyStore = defineStore('ideaParty', () => {
     restaurarSession,
     hiHaSessio,
     reset,
+    sortirSala,
     marcarLlest,
     iniciarPartida,
     tirarDau,
