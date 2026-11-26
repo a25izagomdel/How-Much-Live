@@ -26,20 +26,6 @@ const loadError = ref('')
 const needsToken = ref(false)
 const tokenInput = ref(getAdminToken())
 
-const snackbar = ref({
-  show: false,
-  text: '',
-  color: 'success',
-})
-
-const showSnackbar = ({ type = 'success', text = '' }) => {
-  snackbar.value = {
-    show: true,
-    text,
-    color: type === 'error' ? 'error' : 'success',
-  }
-}
-
 const loadAll = async () => {
   loading.value = true
   loadError.value = ''
@@ -186,7 +172,6 @@ watch(
                 :categories="categories"
                 :loading="loading"
                 @refresh="handleRefresh"
-                @notify="showSnackbar"
               />
 
               <AdminCategoriesCrud
@@ -195,28 +180,12 @@ watch(
                 :categories="categories"
                 :loading="loading"
                 @refresh="handleRefresh"
-                @notify="showSnackbar"
               />
             </Transition>
           </section>
         </div>
       </v-card-text>
     </v-card>
-
-    <v-snackbar
-      v-model="snackbar.show"
-      :color="snackbar.color"
-      timeout="4000"
-      location="bottom right"
-      rounded="pill"
-    >
-      {{ snackbar.text }}
-      <template #actions>
-        <v-btn variant="text" color="white" size="small" @click="snackbar.show = false">
-          D'acord
-        </v-btn>
-      </template>
-    </v-snackbar>
   </v-dialog>
 </template>
 

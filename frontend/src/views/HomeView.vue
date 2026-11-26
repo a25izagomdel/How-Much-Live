@@ -4,11 +4,13 @@ import { useRouter } from 'vue-router'
 import { useGameStore } from '../stores/game'
 import { useIdeaPartyStore } from '../stores/ideaParty'
 import { API_BASE } from '../config'
+import { useNotification } from '../composables/useNotification'
 import AdminDialog from '../components/admin/AdminDialog.vue'
 
 const router = useRouter()
 const game = useGameStore()
 const ideaParty = useIdeaPartyStore()
+const { notify } = useNotification()
 
 const name = ref('')
 const code = ref('')
@@ -114,7 +116,13 @@ const reprendre = async (tipus) => {
       if (ok) router.push(ideaParty.rutaActual)
     } else {
       const ok = await game.restaurarSession()
-      if (ok) router.push(game.rutaActual)
+      if (ok) {
+        router.push(game.rutaActual)
+      } else {
+        notify.info('La partida anterior ja no està disponible.', {
+          id: 'home-resume-expired'
+        })
+      }
     }
     actualitzarSessions()
   } finally {
@@ -124,7 +132,12 @@ const reprendre = async (tipus) => {
 
 const crear = async () => {
   if (creandoSala.value) return
-  if (!name.value.trim()) return alert('Escriu un nom!')
+  if (!name.value.trim()) {
+    notify.warning("Escriu un nom d'usuari abans de crear la sala.", {
+      id: 'home-name-required'
+    })
+    return
+  }
   creandoSala.value = true
   try {
     if (tipusPartida.value === 'idea-party') {
@@ -152,9 +165,18 @@ const crear = async () => {
       mode: modeCrear.value
     })
     await game.unirseSala(data.codi_partida, name.value.trim(), data.id_participant, data.token)
+    notify.success(`Sala ${data.codi_partida} creada correctament.`, {
+      title: 'Partida creada',
+      id: `room-created:${data.codi_partida}`
+    })
     router.push('/lobby')
   } catch (e) {
-    alert(e.message)
+    if (!e?.notified) {
+      notify.error(e.message, {
+        title: "No s'ha pogut crear la sala",
+        id: 'home-create-error'
+      })
+    }
   } finally {
     creandoSala.value = false
   }
@@ -162,7 +184,12 @@ const crear = async () => {
 
 const unirse = async () => {
   if (uniendoseSala.value) return
-  if (!name.value.trim() || !code.value.trim()) return alert('Omple el nom i el codi!')
+  if (!name.value.trim() || !code.value.trim()) {
+    notify.warning("Omple el nom d'usuari i el codi de la sala.", {
+      id: 'home-join-required'
+    })
+    return
+  }
   uniendoseSala.value = true
   try {
     if (tipusPartida.value === 'idea-party') {
@@ -173,7 +200,12 @@ const unirse = async () => {
     await game.unirseSala(code.value.trim(), name.value.trim())
     router.push('/lobby')
   } catch (e) {
-    alert(e.message)
+    if (!e?.notified) {
+      notify.error(e.message, {
+        title: "No s'ha pogut entrar a la sala",
+        id: 'home-join-error'
+      })
+    }
   } finally {
     uniendoseSala.value = false
   }

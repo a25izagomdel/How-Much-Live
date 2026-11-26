@@ -6,9 +6,11 @@ import Leaderboard from '../components/Leaderboard.vue'
 import TimerBar from '../components/TimerBar.vue'
 import FinalPointsChart from '../components/FinalPointsChart.vue'
 import { formatNumeroCa } from '../utils/format'
+import { useNotification } from '../composables/useNotification'
 
 const router = useRouter()
 const game = useGameStore()
+const { notify } = useNotification()
 
 const puntosRonda = computed(() => new Map(
   (game.resultadosRonda?.results ?? []).map(r => [r.playerId, r.punts])
@@ -101,6 +103,12 @@ const tornarASala = async () => {
     console.error('Error al crear la nueva partida:', err)
     game.error = err.message
     errorNovaPartida.value = err.message
+    if (!err?.notified) {
+      notify.error(err.message, {
+        title: "No s'ha pogut crear la nova partida",
+        id: 'results-new-game-error'
+      })
+    }
     creandoNuevaPartida.value = false
   }
 }
