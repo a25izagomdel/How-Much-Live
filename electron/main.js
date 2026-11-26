@@ -1,3 +1,7 @@
+if (require('electron-squirrel-startup')) {
+  app.quit();
+}
+
 const { app, BrowserWindow, Menu } = require('electron');
 const path = require('node:path');
 

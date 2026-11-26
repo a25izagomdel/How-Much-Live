@@ -130,13 +130,17 @@ imágenes `node:24-alpine` de los Dockerfiles.
 |---|---|---|
 | Electron Forge | `^8.0.1` | CLI, empaquetado (`package`, `make`) y plugin de fuses |
 | Electron | `^45.4.1` | `BrowserWindow` que carga la SPA con `loadURL(APP_URL)` |
-| `electron-squirrel-startup` | `^1.0.1` | Arranque en Windows |
+| `electron-squirrel-startup` | `^1.0.1` | Arranque en Windows (Squirrel) |
+| `@electron-forge/maker-squirrel` | `^8.0.1` | Instalador Windows (`.exe`) |
+| `@electron-forge/maker-zip` | `^8.0.1` | ZIP portable/alternativo (Linux/Windows/macOS) |
+| `@electron-forge/maker-deb` | `^8.0.1` | Paquete DEB para Linux |
+| `@electron-forge/maker-dmg` | `^8.0.1` | DMG para macOS |
 
 `main.js` no incluye UI propia: mantiene `webSecurity`, `contextIsolation` y `sandbox` activados y
-carga la SPA servida por Vite/Nginx. `HOW_MUCH_URL` elige el origen (`:5173` en desarrollo, URL
-pública en producción); así se evitan CORS, `file://` y cambios en Vue. `forge.config.js` activa
-`asar` y `maker-zip` solo para `darwin`/`win32`. Pendiente: `assets/icon.png` y validar el
-instalador.
+carga la SPA servida por Vite/Nginx. `HOW_MUCH_URL` elige el origen (producción por defecto; en
+desarrollo se puede fijar a `http://localhost:5173`); así se evitan CORS, `file://` y cambios en Vue.
+`forge.config.js` activa `asar` y selecciona makers por plataforma. La publicación automática se hace
+con `.github/workflows/release-electron.yml` al crear tags `v*`.
 
 ### Servicio de juego (`game-service/`)
 
@@ -905,7 +909,7 @@ No dar por hechas estas filas. Detalle y plan en
 | REST/WS seguros (B02) | ✅ | Alta REST con `esperant` y sin token, `x-rejoin-token` en PATCH/DELETE, errores 500 opacos, `/ws` con verificación de `Origin` |
 | `CLOSE_ROUND` y timeout de voto (B04) | ✅ | Tres vías de cierre con guard `tancantRonda`; `VOTE_TIMEOUT_MS` (60 s por defecto), `CONTRARELLOTGE_TIMEOUT_MS` (8 s), tiempos por sala del editor (5–300 s / 3–60 s), temporizador en memoria y compensación si falla la BD |
 | Editor de partida en el lobby (25/11) | 🟡 | `EditGameDialog.vue` + `PUT /api/rooms/:id` con `x-rejoin-token`, regeneración transaccional de rondas y campos WS aditivos; sin pruebas nuevas y con los dos riesgos de autorización/consistencia descritos en la auditoría §3.2.13 |
-| Electron (`electron/`) | 🟡 | Cliente con Forge que abre la SPA por HTTP (`HOW_MUCH_URL`); pendientes icono y validación del instalador |
+| Electron (`electron/`) | 🟡 | Cliente con Forge que abre la SPA por HTTP (`HOW_MUCH_URL`); release por tag `v*` en GitHub Actions, pendiente firma/notarización y validación final de instaladores |
 | Sequelize (RAD-2) | 🟡 | Modelos `Categoria`/`Pregunta` sin `sync()`, CRUD, DTOs zod, asociación 1-N y borrado transaccional con `FOR UPDATE`. 12 unitarias OK (12/12); 4 REST en CI y local (16/16) |
 | Importación/exportación JSON y CSV (RAD-5) | 🟡 | `validarPregunta()`, `fs.promises`, `csv-parse`/`csv-stringify`, una transacción por importación, duplicados y errores por fila. Endpoint de partida CSV/JSON y del banco |
 | Gestor M9 completo | 🟡 | Registro + health y plano de control REST: `x-manager-password`, allowlist, `start`/`stop`/`restart`/`status`/`logs`/`alerts` y socket Docker solo en el gestor; validación en producción pendiente |

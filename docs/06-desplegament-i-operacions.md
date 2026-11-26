@@ -369,34 +369,88 @@ docker compose -f docker-compose.demo.yml down
 
 El client d'escriptori viu a `electron/` i reutilitza la SPA de `frontend/`: `main.js` fa
 `win.loadURL(APP_URL)`, on `APP_URL` és `process.env.HOW_MUCH_URL` o, si no hi ha la variable,
-`http://localhost:5173`. No cal recompilar Vue ni copiar `dist`: el renderer carrega el mateix
-origen HTTP que ja serveix Vite (desenvolupament) o Nginx/Caddy (producció), així `/api`, `/ws`,
-`createWebHistory` i `sessionStorage` funcionen igual que al navegador.
+`https://grup2howmuch.dam.inspedralbes.cat`. No cal recompilar Vue ni copiar `dist`: el renderer
+carrega el mateix origen HTTP que ja serveix Vite (desenvolupament) o Nginx/Caddy (producció),
+així `/api`, `/ws`, `createWebHistory` i `sessionStorage` funcionen igual que al navegador.
 
 ### Desenvolupament
 
 ```bash
 cd electron
 npm install
-npm start       # requereix el stack dev en marxa a :5173
+HOW_MUCH_URL=http://localhost:5173 npm start   # requereix el stack dev en marxa a :5173
 ```
 
-### Producció
+### Build local
 
 ```bash
-HOW_MUCH_URL=https://grup2howmuch.dam.inspedralbes.cat npm start
+# Frontend (validació opcional, Electron no l'empqueta)
+cd frontend
+npm install
+npm run build
+
+# Electron: executar a la plataforma corresponent
+cd ../electron
+npm install
+npm run package        # paquet sense instal·lador
+npm run make:linux     # Linux: ZIP + DEB
+npm run make:win32     # Windows: Squirrel setup + ZIP
+npm run make:darwin    # macOS: DMG + ZIP
 ```
 
-També es pot fixar la URL com a valor per defecte a `main.js` per als usuaris que obren
-l'executable directament: `HOW_MUCH_URL` es llegeix a l'arrencada, no en compilar amb
-`npm run make`. Amb HTTPS, `config.js` genera `wss://.../ws`; Caddy fa `reverse_proxy frontend:80`
-i Nginx proxya `/ws` a `game-service`. És mateix origen, per això no cal CORS ni
-`WS_ALLOWED_ORIGINS`.
+`HOW_MUCH_URL` es llegeix a l'arrencada, no en compilar amb `npm run make`. Amb HTTPS,
+`config.js` genera `wss://.../ws`; Caddy fa `reverse_proxy frontend:80` i Nginx proxya `/ws` a
+`game-service`. És mateix origen, per això no cal CORS ni `WS_ALLOWED_ORIGINS`.
 
-`npm run package` i `npm run make` empaqueten amb Electron Forge. Ara mateix només hi ha
-`maker-zip` per a `darwin`/`win32`, i `main.js` referencia `assets/icon.png`, que encara no
-existeix: tots dos punts són pendents. El client necessita el stack desplegat; si el procés de
-`game-service` reinicia, les sales en memòria es perden igual que al web.
+### Publicació automàtica (GitHub Releases)
+
+El workflow `.github/workflows/release-electron.yml` publica instal·ladors quan es crea un tag
+`vX.Y.Z`. No s'executa en PR ni en push normal, i no toca `deploy.yml` ni el deploy web.
+
+Procediment:
+
+```bash
+# 1) Situa't a la branca adequada i actualitza
+git checkout main
+git pull origin main
+
+# 2) Actualitza la versió a electron/package.json (ha de coincidir amb el tag)
+#    Exemple: "version": "1.0.1"
+
+# 3) Valida en local
+cd frontend && npm install && npm run build
+cd ../electron && npm install && node --check main.js && node --check forge.config.js
+
+# 4) Commit dels canvis de versió (només si l'equip ho demana explícitament)
+# git add electron/package.json
+# git commit -m "chore(electron): bump version to 1.0.1"
+
+# 5) Crea i puja el tag
+git tag v1.0.1
+git push origin v1.0.1
+```
+
+GitHub Actions compilarà la matriu Linux/Windows/macOS, recollirà artefactes i crearà o
+actualitzarà la Release `v1.0.1`.
+
+### On descarregar
+
+```text
+GitHub → Repository → Releases → Latest → Assets
+```
+
+### Limitacions
+
+- **Signatura Windows/macOS**: no hi ha certificats configurats. Cal afegir secrets i cablejar-los
+  a `forge.config.js`/workflow abans d'habilitar signatura/notarització.
+- **macOS**: DMG es genera en runner macOS; sense notarització Gatekeeper pot mostrar avisos.
+- **AppImage**: no inclòs per defecte perquè Electron Forge 8 no porta maker oficial; es pot afegir
+  `@reforged/maker-appimage` si s'aprova la dependència addicional.
+- **Icona**: s'inclou `electron/assets/icon.png` i `icon.ico`; el `.icns` es genera al runner macOS.
+  L'icona actual és un placeholder derivat de `frontend/public/favicon.png` (64x64) i convé
+  substituir-la per un asset de més resolució abans d'una release pública.
+- **Electron carrega URL remota**: `HOW_MUCH_URL` és d'execució, no de compilació. El client
+  depèn del stack web desplegat.
 
 ## 9. Problemes habituals
 

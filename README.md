@@ -26,7 +26,7 @@ L'abast del projecte inclou **dues aplicacions client** (Unity amb UI Toolkit i 
 | Component | Estat |
 |---|---|
 | Aplicació web (Vue 3 + Vuetify + Pinia) | ✅ Funcional: crear/entrar a sala, lobby amb resum i diàleg «Editar partida» per a l'host (25/11), rondes, votació en directe, resultats i classificació. Reconnexió amb token i restauració després d'un F5: fetes (17/11); traspàs d'host als 60 s si l'original no torna |
-| Aplicació Electron | 🟡 Client a `electron/` amb Electron Forge: obre la SPA existent amb `win.loadURL(APP_URL)` i `HOW_MUCH_URL` per apuntar a producció. Pendent d'afegir el fitxer d'icona i validar l'instal·lador |
+| Aplicació Electron | 🟡 Client a `electron/` amb Electron Forge: obre la SPA existent amb `win.loadURL(APP_URL)` i `HOW_MUCH_URL` per apuntar a producció. Workflow de release per tags `v*` preparat; la signatura i la validació final d'instal·ladors depenen de l'entorn/Secrets |
 | Aplicació Unity + UI Toolkit | 🟡 Client implementat a `Unity/My project/` (Unity 6.3 LTS `6000.3.28f1`): UI Toolkit + capa HTTP (`UnityWebRequest`) + WebSocket (`NativeWebSocket`), controladors i escena configurada; pendent de provar en Play dins d'Unity Hub |
 | Servidor (Express + `ws`) | ✅ Funcional: `/ws` amb verificació d'Origen, `CLOSE_ROUND` (només host), timeout `VOTE_TIMEOUT_MS` (60 s per defecte, timer en memòria) i transaccions amb `FOR UPDATE`. Classificació SQL disponible a `GET /api/partidas/:id/classificacio` |
 | Gestor de microserveis | 🟡 Registre, salut i pla de control REST amb `x-manager-password`, `start`/`stop`/`restart`/`status`/`logs`/`alerts`; pendent de validar en producció i des d'Unity |
@@ -206,9 +206,22 @@ HOW_MUCH_URL=https://grup2howmuch.dam.inspedralbes.cat npm start      # producci
 
 `HOW_MUCH_URL` es llegeix a l'arrencada de l'app, no en compilar l'instal·lador: per a un usuari
 que obre l'executable directament cal posar la URL de producció com a valor per defecte o en un
-accés directe. `npm run package` i `npm run make` generen l'artifat amb Electron Forge; només
-s'ha configurat `maker-zip` per a `darwin`/`win32`, i el fitxer `electron/assets/icon.png` que
-referencia `main.js` encara s'ha d'afegir.
+accés directe. `npm run package` genera el paquet sense instal·lador; `npm run make` genera els
+artefactes configurats per la plataforma actual.
+
+Build local per plataforma (executar al SO corresponent o al runner adequat):
+
+```bash
+cd electron
+npm run make:linux    # Linux: ZIP + DEB (AppImage pendent, cal maker addicional)
+npm run make:win32    # Windows: Squirrel setup + ZIP
+npm run make:darwin   # macOS: DMG + ZIP (la icona .icns es genera al workflow de macOS)
+```
+
+La publicació oficial es fa amb tags `vX.Y.Z` mitjançant `.github/workflows/release-electron.yml`.
+El workflow valida que el tag coincideixi amb `electron/package.json#version`, compila el frontend,
+empaqueta Electron en matrius Linux/Windows/macOS i publica una GitHub Release amb els artefactes.
+No es publica res des de PR ni des de push normal.
 
 ## 5. Desplegament del servidor amb Docker Compose
 
