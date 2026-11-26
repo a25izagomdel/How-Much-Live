@@ -555,11 +555,29 @@ function connect(server, {
             throw new ErrorDomini(NOT_IN_ROOM, 403, "El jugador no pertany a la sala");
         }
 
-        const resultat = await tornServeiEfectiu.responder(
-            sessio.codi_partida,
-            sessio.id_participant,
-            dades.valor_estimat
-        );
+        let resultat;
+        try {
+            resultat = await tornServeiEfectiu.responder(
+                sessio.codi_partida,
+                sessio.id_participant,
+                dades.valor_estimat
+            );
+        } catch (error) {
+            // El deadline de BD pot haver vencut mentre el timer en memòria s'ha
+            // perdut (sala buida en vèncer). Es tanca aquí, amb el guard de
+            // `tancantPregunta`, sense canviar el codi d'error al client.
+            if (error?.code === TURN_NOT_OPEN &&
+                gestorEfectiu.obtenir(sessio.codi_partida) === sala &&
+                sala.estat_torn === "obert") {
+                await tancarPregunta(sessio.codi_partida).catch((tancament) => {
+                    console.error(
+                        "[IDEA PARTY] error en tancar per deadline:",
+                        tancament.code || tancament.name
+                    );
+                });
+            }
+            throw error;
+        }
 
         gestorEfectiu.registrarResposta(
             sessio.codi_partida,

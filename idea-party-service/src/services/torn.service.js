@@ -16,6 +16,25 @@ function deadlineDb(ms) {
     return new Date(ms).toISOString().slice(0, 19).replace("T", " ");
 }
 
+// `deadline_vot` s'emmagatzema en UTC amb precisió de segon. Se tolera un segon
+// per no rebutjar respostes en l'últim instant abans que el timer en memòria
+// hagi fet el tancament. Null-safe: els dobles de proves poden no portar deadline.
+const TOLERANCIA_DEADLINE_MS = 1000;
+function deadlineVencida(deadline, araMs) {
+    if (deadline === null || deadline === undefined || deadline === "") return false;
+    let ms;
+    if (deadline instanceof Date) {
+        ms = deadline.getTime();
+    } else {
+        const text = String(deadline);
+        const iso = /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/.test(text)
+            ? `${text.replace(" ", "T")}Z`
+            : text;
+        ms = new Date(iso).getTime();
+    }
+    return Number.isFinite(ms) && araMs() > ms + TOLERANCIA_DEADLINE_MS;
+}
+
 class TornService {
     constructor({
         repositori,
@@ -73,7 +92,8 @@ class TornService {
             id_partida,
             numero,
             id_pregunta: pregunta.id_pregunta,
-            modalitat
+            modalitat,
+            deadline_vot
         }, conn);
         await this.repositori.insertPregunta(id_turno, pregunta, conn);
 
@@ -125,7 +145,8 @@ class TornService {
             id_partida: partida.id_partida,
             numero: seguent,
             id_pregunta: pregunta.id_pregunta,
-            modalitat
+            modalitat,
+            deadline_vot
         }, conn);
         await this.repositori.insertPregunta(id_turno, pregunta, conn);
 
@@ -318,6 +339,12 @@ class TornService {
             const torn = await this.repositori.bloquejarTornObert(codi_partida, conn); // 5
             if (!torn) {
                 throw new ErrorDomini("TURN_NOT_OPEN", 409, "No hi ha cap pregunta oberta");
+            }
+            // Revalidació del termini DINS de la transacció: si el timer en memòria
+            // s'ha perdut (sala buiada en vèncer), cap resposta tardana pot obrir
+            // una fila nova en un torn que ja hauria d'estar tancat.
+            if (deadlineVencida(torn.deadline_vot, this.araMs)) {
+                throw new ErrorDomini("TURN_NOT_OPEN", 409, "La pregunta ja ha vencut");
             }
 
             const respostes = await this.repositori.bloquejarRespostes(torn.id_turno, conn); // 6

@@ -204,3 +204,25 @@ test("estatPublic no exposa tokens ni sockets", () => {
     assert.equal(JSON.stringify(estat).includes("secret"), false);
     assert.equal(JSON.stringify(estat).includes("ws"), false);
 });
+
+test("termini de pregunta vençut en reprendre: es tanca sense programar un timer mort", () => {
+    const tancaments = [];
+    const gestor = new GestorSales({
+        servei: {},
+        enTimeoutVot: (codi) => tancaments.push(codi)
+    });
+    gestor.afegirSala({
+        codi_partida: "ABCD",
+        estat: "en curs",
+        configuracio: { id_categoria: null, longitud_taulell: 20, num_torns: 10 },
+        hostId: 1
+    });
+    const sala = gestor.obtenir("ABCD");
+    sala.estat_torn = "obert";
+    sala.tempsRestantVotMs = 0;
+
+    gestor.reprendreVot("ABCD");
+
+    assert.deepEqual(tancaments, ["ABCD"]);
+    assert.equal(sala.timers.vot, null);
+});

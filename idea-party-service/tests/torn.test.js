@@ -191,3 +191,29 @@ test("prepararPrimerTorn: bloqueja TURNO i escriu dins de la transacció del cal
     assert.equal(repositori.estat.torns.length, 1);
     await conn.commit();
 });
+
+test("responder: un deadline vencut es rebutja amb TURN_NOT_OPEN i no desa res", async () => {
+    const { tornServei, repositori, connexio } = crearContext();
+    await tornServei.obrirTorn("AAAA", await tornServei.catalog.repositori.obtenirPerJoc(1));
+    connexio.esdeveniments.length = 0;
+    // El rellotge injectat avança per sobre del deadline desat (ara + 60 s).
+    tornServei.araMs = () => 120000;
+
+    await assert.rejects(
+        () => tornServei.responder("AAAA", 1, "9007199254740993"),
+        (error) => error.code === "TURN_NOT_OPEN"
+    );
+    assert.equal(repositori.estat.respostes.length, 0);
+    assert.deepEqual(connexio.esdeveniments.slice(-2), ["begin", "rollback"]);
+});
+
+test("tancar: qui no respon apareix amb haRespost false i sense tirada", async () => {
+    const { tornServei } = crearContext({ numTorns: 1 });
+    await tornServei.obrirTorn("AAAA", await tornServei.catalog.repositori.obtenirPerJoc(1));
+    await tornServei.responder("AAAA", 2, "9007199254740993");
+
+    const resultat = await tornServei.tancar("AAAA");
+    assert.equal(resultat.distancies.length, 3);
+    assert.deepEqual(resultat.distancies.map((d) => d.haRespost), [true, false, false]);
+    assert.deepEqual(resultat.tirades, [{ id_participant: 2, quantitat: 2 }]);
+});

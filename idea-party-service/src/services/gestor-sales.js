@@ -481,6 +481,13 @@ class GestorSales {
     reprendreVot(codi_partida) {
         const sala = this.obtenir(codi_partida);
         if (!sala || sala.timers.vot || sala.estat_torn !== "obert") return;
+        // Si l'últim socket va marxar just en vèncer el termini, `pausarVot()`
+        // va desar 0 ms i `programarVot()` no armaria res: es tanca aquí, igual
+        // que ja es fa per al dau i per a la pausa (D-11).
+        if (sala.tempsRestantVotMs !== null && sala.tempsRestantVotMs <= 0) {
+            this.enTimeoutVot(codi_partida);
+            return;
+        }
         this.programarVot(sala, sala.tempsRestantVotMs);
     }
 
