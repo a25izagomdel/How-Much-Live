@@ -1,6 +1,7 @@
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
 const SalaService = require("../src/services/sala.service.js");
+const SalaRepository = require("../src/repositories/sala.repository.js");
 const {
     crearConnexioFake,
     repositoriMemoria
@@ -83,6 +84,142 @@ test("crearSala: rollback si falla una insert i el codi en us del Map s'evita", 
         nom: "Host", id_categoria: null, longitud_taulell: 2, num_torns: 1
     }), /fallada simulada/);
     assert.deepEqual(connexioKo.esdeveniments, ["begin", "rollback"]);
+});
+
+test("crearSala: descarta un codi de PARTIDA i conserva el lock del guanyador", async () => {
+    let n = 0;
+    const randomInt = () => {
+        const valor = Math.floor(n / 4);
+        n++;
+        return valor;
+    };
+    const { servei, repositori, connexio } = crearServei({ randomInt });
+    repositori.codiEnUsAltreServei = async (codi, conn) => {
+        assert.ok(conn, "la lectura de PARTIDA ha d'anar amb la connexió de la transacció");
+        return codi === "AAAA";
+    };
+    const alliberarOriginal = repositori.alliberarCodi;
+    repositori.alliberarCodi = async (codi, conn) => {
+        connexio.esdeveniments.push(`release:${codi}`);
+        return alliberarOriginal.call(repositori, codi, conn);
+    };
+
+    const sala = await servei.crearSala({
+        nom: "Host", id_categoria: 8, longitud_taulell: 2, num_torns: 1
+    });
+
+    assert.equal(sala.codi_partida, "BBBB");
+    const noms = repositori.estat.crides.map((crida) => crida.nom);
+    assert.deepEqual(noms.filter((nom) => ["reservarCodi", "alliberarCodi"].includes(nom)), [
+        "reservarCodi", "alliberarCodi", "reservarCodi", "alliberarCodi"
+    ]);
+    // El candidat xocat s'allibera abans del commit; el guanyador, després.
+    assert.deepEqual(connexio.esdeveniments, ["begin", "release:AAAA", "commit", "release:BBBB"]);
+    assert.deepEqual(repositori.estat.codisReservats, []);
+});
+
+test("crearSala: rollback i RELEASE_LOCK del codi guanyador si falla una insert", async () => {
+    const { servei, repositori, connexio } = crearServei();
+    repositori.insertPartida = async () => { throw new Error("fallada simulada"); };
+    const alliberarOriginal = repositori.alliberarCodi;
+    repositori.alliberarCodi = async (codi, conn) => {
+        connexio.esdeveniments.push(`release:${codi}`);
+        return alliberarOriginal.call(repositori, codi, conn);
+    };
+
+    await assert.rejects(() => servei.crearSala({
+        nom: "Host", id_categoria: null, longitud_taulell: 2, num_torns: 1
+    }), /fallada simulada/);
+
+    assert.deepEqual(connexio.esdeveniments, ["begin", "rollback", "release:AAAA"]);
+    assert.deepEqual(repositori.estat.codisReservats, []);
+});
+
+test("crearSala: com a màxim 20 candidats i error SERVER_ERROR si tots xoquen", async () => {
+    let candidats = 0;
+    const { servei, repositori, connexio } = crearServei();
+    repositori.codiEnUsAltreServei = async () => { candidats++; return true; };
+
+    await assert.rejects(() => servei.crearSala({
+        nom: "Host", id_categoria: null, longitud_taulell: 2, num_torns: 1
+    }), (error) => codiError(error) === "SERVER_ERROR" && error.status === 503);
+
+    assert.equal(candidats, 20);
+    assert.equal(repositori.estat.crides.filter((crida) => crida.nom === "reservarCodi").length, 20);
+    assert.equal(repositori.estat.crides.filter((crida) => crida.nom === "alliberarCodi").length, 20);
+    assert.deepEqual(connexio.esdeveniments, ["begin", "rollback"]);
+});
+
+test("crearSala: ER_DUP_ENTRY a IDEA_PARTIDA reintenta amb un codi nou", async () => {
+    let n = 0;
+    const randomInt = () => {
+        const valor = Math.floor(n / 4);
+        n++;
+        return valor;
+    };
+    const { servei, repositori } = crearServei({ randomInt });
+    let intents = 0;
+    repositori.insertPartida = async () => {
+        intents++;
+        if (intents < 3) {
+            throw Object.assign(new Error("codi duplicat"), { code: "ER_DUP_ENTRY" });
+        }
+        return 1;
+    };
+
+    const sala = await servei.crearSala({
+        nom: "Host", id_categoria: 8, longitud_taulell: 2, num_torns: 1
+    });
+
+    assert.equal(sala.codi_partida, "CCCC");
+    assert.equal(intents, 3);
+    assert.equal(repositori.estat.crides.filter((crida) => crida.nom === "reservarCodi").length, 3);
+    assert.deepEqual(repositori.estat.codisReservats, []);
+});
+
+test("crearSala: 20 ER_DUP_ENTRY esgoten el pressupost amb SERVER_ERROR", async () => {
+    const { servei, repositori } = crearServei();
+    repositori.insertPartida = async () => {
+        throw Object.assign(new Error("codi duplicat"), { code: "ER_DUP_ENTRY" });
+    };
+
+    await assert.rejects(() => servei.crearSala({
+        nom: "Host", id_categoria: 8, longitud_taulell: 2, num_torns: 1
+    }), (error) => codiError(error) === "SERVER_ERROR" && error.status === 503);
+
+    assert.equal(repositori.estat.crides.filter((crida) => crida.nom === "reservarCodi").length, 20);
+    assert.deepEqual(repositori.estat.codisReservats, []);
+});
+
+test("repositori: SQL de lock compartit i taula PARTIDA tolerant", async () => {
+    const sqls = [];
+    const consulta = async (sql, params) => {
+        sqls.push({ sql, params });
+        if (sql.includes("GET_LOCK")) return [{ obtingut: 1 }];
+        if (sql.includes("RELEASE_LOCK")) return [{ alliberat: 1 }];
+        if (sql.includes("FROM PARTIDA")) return params[0] === "A7K2" ? [{ 1: 1 }] : [];
+        return [];
+    };
+    const repositori = new SalaRepository({ consulta });
+    const conn = {};
+
+    assert.equal(await repositori.reservarCodi("A7K2", conn), true);
+    assert.equal(await repositori.codiEnUsAltreServei("A7K2", conn), true);
+    assert.equal(await repositori.codiEnUsAltreServei("ZZZZ", conn), false);
+    await repositori.alliberarCodi("A7K2", conn);
+
+    assert.match(sqls[0].sql, /GET_LOCK\(CONCAT\(DATABASE\(\), ':codi:', \?\), 2\)/);
+    assert.deepEqual(sqls[0].params, ["A7K2"]);
+    assert.match(sqls[1].sql, /SELECT 1 FROM PARTIDA WHERE codi_partida = \? LIMIT 1/);
+    assert.match(sqls[3].sql, /RELEASE_LOCK\(CONCAT\(DATABASE\(\), ':codi:', \?\)\)/);
+    assert.deepEqual(sqls[3].params, ["A7K2"]);
+
+    const senseLock = new SalaRepository({ consulta: async () => [{ obtingut: 0 }] });
+    assert.equal(await senseLock.reservarCodi("AAAA", conn), false);
+
+    const error = Object.assign(new Error("taula inexistent"), { code: "ER_NO_SUCH_TABLE" });
+    const repositoriAntic = new SalaRepository({ consulta: async () => { throw error; } });
+    assert.equal(await repositoriAntic.codiEnUsAltreServei("A7K2", conn), false);
 });
 
 test("obtenirSala retorna estat públic sense cap token", async () => {

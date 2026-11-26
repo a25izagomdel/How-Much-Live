@@ -57,6 +57,7 @@ function repositoriMemoria(configuracio = creacioPartidaPerDefecte()) {
         jugadors: [],
         seguentJugador: 1,
         crides: [],
+        codisReservats: [],
         // Estat de Fase 3: torns, pregunta persistida i respostes.
         torns: [],
         preguntesTorn: [],
@@ -81,6 +82,20 @@ function repositoriMemoria(configuracio = creacioPartidaPerDefecte()) {
         async bloquejarPartida(codi, conn) {
             registrar("bloquejarPartida", [codi, Boolean(conn)]);
             return copia(estat.partida.codi_partida === codi ? estat.partida : null);
+        },
+        async reservarCodi(codi, conn) {
+            registrar("reservarCodi", [codi, Boolean(conn)]);
+            if (estat.codisReservats.includes(codi)) return false;
+            estat.codisReservats.push(codi);
+            return true;
+        },
+        async alliberarCodi(codi, conn) {
+            registrar("alliberarCodi", [codi, Boolean(conn)]);
+            estat.codisReservats = estat.codisReservats.filter((reservat) => reservat !== codi);
+        },
+        async codiEnUsAltreServei(codi, conn) {
+            registrar("codiEnUsAltreServei", [codi, Boolean(conn)]);
+            return false;
         },
         async insertPartida(dades, conn) {
             registrar("insertPartida", [dades.codi_partida, Boolean(conn)]);

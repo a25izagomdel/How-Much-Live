@@ -31,6 +31,41 @@ class SalaRepository {
         ).then((files) => files[0] || null);
     }
 
+    // Lock advisory compartit amb game-service: el nom inclou la BD i el codi,
+    // i s'executa amb la connexió de la transacció que després insereix. Només
+    // obtingut === 1 vol dir que hem guanyat el lock.
+    reservarCodi(codi_partida, conn) {
+        return this.consulta(
+            "SELECT GET_LOCK(CONCAT(DATABASE(), ':codi:', ?), 2) AS obtingut",
+            [codi_partida],
+            conn
+        ).then((files) => files[0]?.obtingut === 1);
+    }
+
+    alliberarCodi(codi_partida, conn) {
+        return this.consulta(
+            "SELECT RELEASE_LOCK(CONCAT(DATABASE(), ':codi:', ?)) AS alliberat",
+            [codi_partida],
+            conn
+        );
+    }
+
+    // Lectura a la taula de game-service amb la mateixa connexió. Un volum
+    // antic sense la taula es tracta com a "codi lliure".
+    async codiEnUsAltreServei(codi_partida, conn) {
+        try {
+            const files = await this.consulta(
+                "SELECT 1 FROM PARTIDA WHERE codi_partida = ? LIMIT 1",
+                [codi_partida],
+                conn
+            );
+            return files.length > 0;
+        } catch (error) {
+            if (error?.code === "ER_NO_SUCH_TABLE") return false;
+            throw error;
+        }
+    }
+
     insertPartida(dades, conn) {
         return this.consulta(
             `INSERT INTO IDEA_PARTIDA

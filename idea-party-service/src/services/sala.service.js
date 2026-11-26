@@ -26,6 +26,11 @@ function tokenCoincideix(esperat, rebut) {
     return crypto.timingSafeEqual(bufEsperat, bufRebut);
 }
 
+function esDupEntry(error) {
+    const codi = error?.code || error?.parent?.code || error?.original?.code;
+    return codi === "ER_DUP_ENTRY";
+}
+
 function configuracioDe(partida) {
     return {
         id_categoria: partida.id_categoria ?? null,
@@ -61,12 +66,17 @@ class SalaService {
     }
 
     // commit / rollback / release sempre en ordre, sense transaccions
-    // distribuïdes amb game-service.
+    // distribuïdes amb game-service. El codi guanyador es registra amb un
+    // callback local (no amb this) perquè dues sales simultànies no es
+    // trepitgin el lock.
     async ambTransaccio(fn) {
         const conn = await this.obtenirConnexio();
+        let codiReservat = null;
+        const registrarCodi = (codi) => { codiReservat = codi; };
+
         try {
             await conn.beginTransaction();
-            const resultat = await fn(conn);
+            const resultat = await fn(conn, registrarCodi);
             await conn.commit();
             return resultat;
         } catch (error) {
@@ -77,27 +87,68 @@ class SalaService {
             }
             throw error;
         } finally {
+            if (codiReservat) await this.alliberarCodi(conn, codiReservat);
             this.alliberarConnexio(conn);
         }
     }
 
-    // Codi únic: es comprova al Map (callback) i amb UNIQUE a la taula, dins
-    // de la mateixa transacció. Reintenta fins a INTENTS_CODI.
-    async triarCodi(conn) {
-        for (let intent = 0; intent < INTENTS_CODI; intent++) {
+    // Un error en RELEASE_LOCK mai ha de substituir l'error real de la
+    // transacció (insert, commit, rollback, ...).
+    async alliberarCodi(conn, codi) {
+        try {
+            await this.repositori.alliberarCodi(codi, conn);
+        } catch {
+            // S'ignora a propòsit: la connexió es retorna igualment al pool.
+        }
+    }
+
+    // Codi únic: GET_LOCK compartit amb l'altra taula, comprovació de les dues
+    // taules amb la mateixa connexió i reintents fins a INTENTS_CODI. El lock
+    // del candidat que xoca s'allibera abans de provar el següent; només el
+    // guanyador es registra al callback i es manté fins al commit/rollback.
+    async triarCodi(conn, registrarCodi = () => {}, pressupost = { usats: 0 }) {
+        while (pressupost.usats < INTENTS_CODI) {
+            pressupost.usats++;
             const codi = generarCodiPartida(this.randomInt);
             if (this.esCodiEnUs(codi)) continue;
-            if (await this.repositori.findPartida(codi, conn)) continue;
-            return codi;
+            if (!(await this.repositori.reservarCodi(codi, conn))) continue;
+
+            let conservar = false;
+            try {
+                const propi = await this.repositori.findPartida(codi, conn);
+                const altre = await this.repositori.codiEnUsAltreServei(codi, conn);
+                if (!propi && !altre) {
+                    registrarCodi(codi);
+                    conservar = true;
+                    return codi;
+                }
+            } finally {
+                if (!conservar) await this.alliberarCodi(conn, codi);
+            }
         }
-        throw new ErrorDomini("SERVER_ERROR", 503, "No s'ha pogut generar un codi de sala");
+        throw new ErrorDomini("SERVER_ERROR", 503, "No s'ha pogut generar un codi de sala únic");
     }
 
     // Crea PARTIDA + TABLERO + CASILLES + host en una sola transacció.
     // Ordre d'inserció: IDEA_PARTIDA → IDEA_TABLERO → IDEA_CASILLA → IDEA_JUGADOR.
+    // La UNIQUE de IDEA_PARTIDA és l'últim recurs: si xoca, es torna a generar.
     async crearSala(dades) {
-        return this.ambTransaccio(async (conn) => {
-            const codi_partida = await this.triarCodi(conn);
+        // Pressupost compartit: els reintents per ER_DUP_ENTRY no poden
+        // superar els 20 candidats totals.
+        const pressupost = { usats: 0 };
+        while (pressupost.usats < INTENTS_CODI) {
+            try {
+                return await this._crearSalaAmbCodi(dades, pressupost);
+            } catch (error) {
+                if (!esDupEntry(error)) throw error;
+            }
+        }
+        throw new ErrorDomini("SERVER_ERROR", 503, "No s'ha pogut generar un codi de sala únic");
+    }
+
+    async _crearSalaAmbCodi(dades, pressupost) {
+        return this.ambTransaccio(async (conn, registrarCodi) => {
+            const codi_partida = await this.triarCodi(conn, registrarCodi, pressupost);
             const token = generarToken(this.uuid);
 
             const id_partida = await this.repositori.insertPartida({
