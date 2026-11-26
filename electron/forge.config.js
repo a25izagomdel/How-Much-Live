@@ -37,6 +37,10 @@ module.exports = {
             name: '@electron-forge/maker-deb',
             config: {
               options: {
+                // Electron Packager genera el binari amb executableName
+                // ('how-much'), per electron-installer-debian deriva 'bin' de
+                // package.json.name ('how-much-electron') i no el troba.
+                bin: 'how-much',
                 icon: path.resolve(__dirname, 'assets', 'icon.png'),
                 maintainer: 'Grup 2 - TR1 DAM',
                 homepage: 'https://grup2howmuch.dam.inspedralbes.cat',
