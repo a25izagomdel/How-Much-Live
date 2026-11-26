@@ -1,5 +1,13 @@
 const { consulta } = require('../utils/pool.js');
 
+// GET_LOCK és LONGLONG a MySQL 8 i, amb el pool configurat amb
+// bigNumberStrings, arriba com a cadena ('1'); a MariaDB és LONG i arriba com a
+// número. Només 1 (en qualsevol d'aquestes formes) vol dir lock obtingut.
+function esLockObtingut(valor) {
+    return valor === 1 || valor === '1' || valor === true ||
+        (typeof valor === 'bigint' && valor === 1n);
+}
+
 
 class PartidaRepository {
 
@@ -38,7 +46,7 @@ class PartidaRepository {
             [codi_partida],
             conn
         );
-        return files[0]?.obtingut === 1;
+        return esLockObtingut(files[0]?.obtingut);
     }
 
     async alliberarCodi(codi_partida, conn) {

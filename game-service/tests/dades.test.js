@@ -338,6 +338,75 @@ async function main() {
         assert.equal(await repositori.codiEnUsAltreServei('A7K2', connAntic), false);
     });
 
+    await prova('reservarCodi normalitza GET_LOCK de MySQL 8 i MariaDB', async () => {
+        const repositori = new PartidaRepository();
+        const valors = [
+            [1, true], ['1', true], [1n, true], [true, true],
+            [0, false], ['0', false], [null, false], [undefined, false]
+        ];
+
+        for (const [valor, esperat] of valors) {
+            const conn = {
+                async execute() { return [[{ obtingut: valor }]]; }
+            };
+            assert.equal(
+                await repositori.reservarCodi('A7K2', conn),
+                esperat,
+                `GET_LOCK amb ${String(valor)}`
+            );
+        }
+    });
+
+    await prova('reserva de codi amb GET_LOCK com a cadena: crea i allibera', async () => {
+        const alliberaments = [];
+        const conn = {
+            async beginTransaction() {},
+            async commit() {},
+            async rollback() {},
+            release() {},
+            async execute(sql, params = []) {
+                if (sql.includes('GET_LOCK')) return [[{ obtingut: '1' }]];
+                if (sql.includes('RELEASE_LOCK')) {
+                    alliberaments.push(params[0]);
+                    return [[{ alliberat: 1 }]];
+                }
+                if (sql.includes('FROM IDEA_PARTIDA')) return [[]];
+                if (sql.includes('WHERE id_partida = ?')) {
+                    return [[{
+                        id_partida: 7, estat: 'esperant', codi_partida: 'A7K2',
+                        id_categoria: 8, num_rondas: 1, num_participants: 5
+                    }]];
+                }
+                if (sql.includes('INSERT INTO')) return [{ insertId: 7, affectedRows: 1 }];
+                return [[]];
+            }
+        };
+        const servei = new PartidaService({
+            repository: new PartidaRepository(),
+            rondaRepository: {
+                async findPreguntaIds() { return [11]; },
+                async create(dades) { return { id_ronda: 1, ...dades }; }
+            },
+            participantRepository: {
+                async create(dades) {
+                    return { id_participant: 42, rejoin_token: 'privat', ...dades };
+                }
+            },
+            obtenirConnexio: async () => conn,
+            alliberarConnexio: () => {},
+            generarCodi: () => 'A7K2'
+        });
+
+        const partida = await servei.create({
+            estat: 'esperant', codi_partida: 'A7K2', data_inici: '2026-11-27',
+            id_categoria: 8, num_rondas: 1, num_participants: 5
+        }, 'Host', { reservarCodi: true });
+
+        assert.equal(partida.codi_partida, 'A7K2');
+        assert.equal(partida.host.id_participant, 42);
+        assert.deepEqual(alliberaments, ['A7K2']);
+    });
+
     await prova('la clau del Map segueix el codi final de la sala', async () => {
         const rooms = new Map();
         const sala = crearSala(rooms);

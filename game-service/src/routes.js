@@ -312,7 +312,11 @@ function createRouter(rooms) {
         return res.status(400).json({ errors: error.issues });
       }
 
-      console.error("[API] error en crear sala:", error.status ?? error.code ?? error.name);
+      // Les dades de domini (AppError) són segures de loguejar; els errors de
+      // BD només exposen codi i stack, mai SQL ni valors ni tokens.
+      const codi = error.status ?? error.code ?? error.parent?.code ?? error.original?.code ?? error.name;
+      const missatge = error instanceof AppError ? error.message : "error intern (detalls ocults)";
+      console.error("[API] error en crear sala:", codi, missatge, error.stack ?? "");
       return enviarError(res, error);
     }
   });

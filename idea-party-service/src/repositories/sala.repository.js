@@ -8,6 +8,13 @@ const COLUMNES_PARTIDA =
 const COLUMNES_JUGADOR =
     "id_jugador, codi_partida, nom, simbol, posicio, rejoin_token, role";
 
+// GET_LOCK és LONGLONG a MySQL 8 ('1' amb bigNumberStrings) i LONG a MariaDB
+// (1 numèric). Totes dues formes signifiquen lock obtingut; 0/NULL, no.
+function esLockObtingut(valor) {
+    return valor === 1 || valor === '1' || valor === true ||
+        (typeof valor === 'bigint' && valor === 1n);
+}
+
 class SalaRepository {
     constructor({ consulta = consultaPool } = {}) {
         this.consulta = consulta;
@@ -32,14 +39,14 @@ class SalaRepository {
     }
 
     // Lock advisory compartit amb game-service: el nom inclou la BD i el codi,
-    // i s'executa amb la connexió de la transacció que després insereix. Només
-    // obtingut === 1 vol dir que hem guanyat el lock.
+    // i s'executa amb la connexió de la transacció que després insereix. Es
+    // normalitza el valor perquè MySQL 8 el retorna com a '1' i MariaDB com a 1.
     reservarCodi(codi_partida, conn) {
         return this.consulta(
             "SELECT GET_LOCK(CONCAT(DATABASE(), ':codi:', ?), 2) AS obtingut",
             [codi_partida],
             conn
-        ).then((files) => files[0]?.obtingut === 1);
+        ).then((files) => esLockObtingut(files[0]?.obtingut));
     }
 
     alliberarCodi(codi_partida, conn) {

@@ -280,7 +280,10 @@ Regles addicionals:
   i alliberen amb `RELEASE_LOCK` al `finally`, després de `commit` o `rollback`. Un codi que xoca es
   descarta i es torna a generar fins a 20 candidats; les `UNIQUE` existents són l'últim recurs. Un
   volum antic sense l'altra taula (`ER_NO_SUCH_TABLE`) es tracta com a "codi lliure". Cap migració,
-  cap canvi a `db-compat.sh` i cap transacció distribuïda.
+  cap canvi a `db-compat.sh` i cap transacció distribuïda. El resultat de `GET_LOCK` es normalitza
+  (`1` o `'1'`) perquè MySQL 8 el retorna com a `BIGINT` i el pool amb `bigNumberStrings` el converteix
+  a cadena, mentre MariaDB el retorna numèric; sense això els 20 candidats es descarten i
+  `POST /api/rooms` respon 503.
 - **Precisió:** `resposta_correcta`, `minimo`, `maximo`, `valor_estimat` i `distancia` són `BIGINT`
   al volum local. El pool té `supportBigNumbers`/`bigNumberStrings` i `src/utils/bigint.js` compara
   amb `BigInt` i cadenes decimals, sense `Number()`; JS només és exacte fins a `2^53`.

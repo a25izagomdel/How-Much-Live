@@ -23,14 +23,24 @@ const verificar = (origin, host) => new Promise((resolve) => {
 
 const results = [];
 
+// Si crear la sala falla, els tests que en depenen no aporten informació nova:
+// el primer s.registra com a FAIL i la resta com a SKIP amb la mateixa causa.
+class SalaNoDisponible extends Error {}
+let causaSalaNoDisponible = null;
+
 async function test(name, fn) {
   try {
     await fn();
     results.push({ name, ok: true });
     console.log(`PASS  ${name}`);
   } catch (error) {
-    results.push({ name, ok: false, error: error.message });
-    console.log(`FAIL  ${name} → ${error.message}`);
+    if (error instanceof SalaNoDisponible) {
+      results.push({ name, ok: false, skipped: true, error: error.message });
+      console.log(`SKIP  ${name} → ${error.message}`);
+    } else {
+      results.push({ name, ok: false, error: error.message });
+      console.log(`FAIL  ${name} → ${error.message}`);
+    }
   }
 }
 
@@ -74,6 +84,10 @@ function expectedTimeout(envName, fallback) {
 }
 
 async function crearSala(nom, numRondas = 1, extra = {}) {
+  if (causaSalaNoDisponible) {
+    throw new SalaNoDisponible(causaSalaNoDisponible);
+  }
+
   const res = await http('POST', `${API}/api/rooms`, {
     nom,
     id_categoria: 8,
@@ -81,7 +95,13 @@ async function crearSala(nom, numRondas = 1, extra = {}) {
     num_participants: 5,
     ...extra
   });
-  assert.equal(res.status, 201, `crear sala: HTTP ${res.status}`);
+
+  try {
+    assert.equal(res.status, 201, `crear sala: HTTP ${res.status}`);
+  } catch (error) {
+    causaSalaNoDisponible = error.message;
+    throw error;
+  }
   return res.body;
 }
 
@@ -1335,12 +1355,13 @@ async function main() {
 
   console.log('\n=== RESULTADOS ===\n');
   const ok = results.filter((r) => r.ok).length;
-  const fail = results.length - ok;
-  console.log(`Total: ${results.length} | OK: ${ok} | FAIL: ${fail}`);
+  const skipped = results.filter((r) => r.skipped).length;
+  const fail = results.length - ok - skipped;
+  console.log(`Total: ${results.length} | OK: ${ok} | FAIL: ${fail} | SKIP: ${skipped}`);
 
   if (fail > 0) {
     console.log('\nFallos:');
-    for (const r of results.filter((item) => !item.ok)) {
+    for (const r of results.filter((item) => !item.ok && !item.skipped)) {
       console.log(`- ${r.name}: ${r.error}`);
     }
     process.exit(1);
