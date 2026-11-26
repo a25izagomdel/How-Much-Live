@@ -33,11 +33,16 @@ the file you edit.
   `workflow_run.head_sha` on the server instead of a moving `main`. It keeps `Unity/` out of the
   production working tree with `sparse-checkout`, runs `scripts/db-compat.sh`, builds the stack
   sequentially (parallel builds can hit OOM) and ends with `scripts/health-check.sh`. `db-compat.sh` is the single exception to "migrations are
-  manual": it applies **five** idempotent migrations in order and fail-fast —
+  manual": it applies **seven** idempotent migrations in order and fail-fast —
   `2026-11-17_rejoin_token.sql`, `2026-11-17_bigint_preguntas.sql`,
-  `2026-11-19_pregunta_imagen.sql`, `2026-11-22_pregunta_duplicados_unique.sql` and
-  `2026-11-22_respuesta_valor_bigint.sql`. Old volumes reach the same schema as `init.sql`, which
-  already contains all five changes. It applies nothing else and runs no tests.
+  `2026-11-19_pregunta_imagen.sql`, `2026-11-22_pregunta_duplicados_unique.sql`,
+  `2026-11-22_respuesta_valor_bigint.sql`, `2026-11-25_idea_party_fase2.sql` and
+  `2026-11-25_idea_party_fase3.sql` (D-20). Old volumes reach the same schema as `init.sql`, which
+  already contains all seven changes. It then runs the read-only `scripts/db-compat-check.sql` to
+  assert the IDEA_* shape (7 tables, 5 BIGINT columns, `rejoin_token` NOT NULL + unique, 7 internal
+  FKs) before allowing the build. It applies nothing else and runs no tests. The
+  `2026-11-24_rangos_preguntas_descentradas.sql` data migration remains manual (requires a window
+  with no active games).
 
 | Path | Role / entrypoint |
 |---|---|
@@ -45,7 +50,7 @@ the file you edit.
 | `game-service/` | Realtime game API + WS server. Entrypoint `src/server.js`, HTTP routes in `src/routes.js`, game flow in `src/websockets.js`. CommonJS. |
 | `service-manager/` | In-memory service registry + health checks and an authenticated control plane. Entrypoint `src/index.js`, HTTP on port 4000. CommonJS. `x-manager-password` (fail-closed in production), container allowlist, `start`/`stop`/`restart`/`status`/`logs`/`alerts`; `/var/run/docker.sock` is mounted **only** here. `/health` stays public. |
 | `database/` | MySQL schema, seed data and migrations. `init.sql` is the source of truth. |
-| `scripts/` | `db-compat.sh` (five idempotent migrations, run by the deploy workflow) and `health-check.sh` (post-deploy checks, including `/api/health/db` and an allowed `Origin` in the WS handshake). |
+| `scripts/` | `db-compat.sh` (seven idempotent migrations + `db-compat-check.sql` shape gate, run by the deploy workflow) and `health-check.sh` (post-deploy checks, including `/api/health/db` and an allowed `Origin` in the WS handshake). |
 | `docs/` | Kick-off deliverables and project audit/roadmap. |
 | `doc/` | Pre-existing operational docs, Penpot wireframes and DB diagrams. |
 | `Unity/My project/` | Unity 6.3 LTS (**`6000.3.28f1`**, see `ProjectSettings/ProjectVersion.txt`) + UI Toolkit client (`Assets/UI/` 4 screens, 4 components, 5 USS files) + full C# client (`Assets/Scripts/` with `UnityWebRequest`, `NativeWebSocket`, `GameManager`, `GameState`, screen controllers) + `GameApp` wired in `Assets/Scenes/SampleScene.unity` and `Assets/UI/NetworkConfig.asset`. Needs manual Play verification inside Unity Hub `6000.3.28f1`. Setup and UXML/protocol mapping in `Assets/UI/README.md`. `Library/`, `Temp/`, `Logs/`, `UserSettings/` and generated `.slnx`/`.csproj` are gitignored (`.gitignore`, Unity block). |
@@ -102,20 +107,23 @@ docker exec -i xampp_container2 /opt/lampp/bin/mysql -u root < database/init.sql
 ```
 
 - `database/init.sql` creates DB `HowMuch`, users `node_user` / `node_pass`, six tables (no `CHECK`
-  constraints), categories, and 15 seed questions. All five deploy migrations are already folded
-  into it: rejoin token, `BIGINT` questions, image metadata, unique question titles and `BIGINT`
-  answers (`PREGUNTA.resposta_correcta`, `minimo`, `maximo` **and** `RESPUESTA.valor_estimat`).
+  constraints), categories, and 15 seed questions, plus the seven IDEA_* tables. All seven deploy
+  migrations are already folded into it: rejoin token, `BIGINT` questions, image metadata, unique
+  question titles, `BIGINT` answers (`PREGUNTA.resposta_correcta`, `minimo`, `maximo` **and**
+  `RESPUESTA.valor_estimat`) and the IDEA PARTY Fase 2 and Fase 3 tables.
 - `.env_example` matches `init.sql` (`HowMuch` / `node_user` / `node_pass`, `NODE_ENV=production`).
   Never commit `.env`.
 - `database/init.sql` only runs on a fresh volume; a running `xampp_mysql` never re-reads it. They
-  are fixed automatically on every deploy by `scripts/db-compat.sh`, which applies these five
+  are fixed automatically on every deploy by `scripts/db-compat.sh`, which applies these seven
   idempotent migrations in order and fail-fast: `2026-11-17_rejoin_token.sql` (column, `UUID()`
   backfill, `NOT NULL`, unique index), `2026-11-17_bigint_preguntas.sql` (`PREGUNTA` answers to
   `BIGINT`), `2026-11-19_pregunta_imagen.sql` (`imagen_*` metadata),
-  `2026-11-22_pregunta_duplicados_unique.sql` (unique question title per category) and
-  `2026-11-22_respuesta_valor_bigint.sql` (`RESPUESTA.valor_estimat` to `BIGINT`). Do **not** apply
-  `2026-11-15_rollback_rejoin_token.sql` while this code is deployed. All five can also be run by
-  hand if needed.
+  `2026-11-22_pregunta_duplicados_unique.sql` (unique question title per category),
+  `2026-11-22_respuesta_valor_bigint.sql` (`RESPUESTA.valor_estimat` to `BIGINT`),
+  `2026-11-25_idea_party_fase2.sql` and `2026-11-25_idea_party_fase3.sql` (IDEA_* tables). Do **not**
+  apply `2026-11-15_rollback_rejoin_token.sql` while this code is deployed. All seven can also be
+  run by hand if needed. `2026-11-24_rangos_preguntas_descentradas.sql` is a separate **manual** data
+  migration that requires a window with no active games.
 - `DB_HOST=xampp_container` inside Compose; `DB_HOST=127.0.0.1` when running `game-service` on the
   host (MySQL is published on `127.0.0.1:3306`).
 - `MANAGER_PASSWORD` (commented in `.env_example`) is required in production for the manager's
@@ -289,11 +297,13 @@ Do not claim any of the ❌ rows exists. Source of truth: `docs/00-auditoria-i-p
   leaving the lobby; `ResultsView` just calls `reset()` and does not delete the participant.
 - Dockerfiles use `npm install` (not `npm ci`), so fresh clones build without committed lockfiles.
 - Migrations are **manual** (`docker exec -i xampp_container2 ...`), with one exception:
-  `scripts/db-compat.sh` runs on every deploy and applies, in order and fail-fast, the five
+  `scripts/db-compat.sh` runs on every deploy and applies, in order and fail-fast, the seven
   idempotent migrations `2026-11-17_rejoin_token.sql`, `2026-11-17_bigint_preguntas.sql`,
-  `2026-11-19_pregunta_imagen.sql`, `2026-11-22_pregunta_duplicados_unique.sql` and
-  `2026-11-22_respuesta_valor_bigint.sql`. Anything added to `database/migrations/` must be
-  idempotent anyway. `init.sql` only runs on a fresh volume;
+  `2026-11-19_pregunta_imagen.sql`, `2026-11-22_pregunta_duplicados_unique.sql`,
+  `2026-11-22_respuesta_valor_bigint.sql`, `2026-11-25_idea_party_fase2.sql` and
+  `2026-11-25_idea_party_fase3.sql`, followed by the read-only `scripts/db-compat-check.sql` shape
+  gate. Anything added to `database/migrations/` must be idempotent anyway. `init.sql` only runs on
+  a fresh volume;
   a running XAMPP container never re-reads it. The deployment runbook (reset, rollback, demo stack)
   is `docs/06-desplegament-i-operacions.md`.
 - `service-manager/dockerfile` is lowercase; Compose names it explicitly via `dockerfile: dockerfile`.

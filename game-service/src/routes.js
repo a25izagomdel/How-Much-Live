@@ -31,18 +31,19 @@ const {
 } = require("./dtos/partida.dto.js");
 const { RondaResponseDTO } = require("./dtos/ronda.dto.js");
 const { MODE_PER_DEFECTE, esModeValid } = require("./utils/modes.js");
+const { generarCodiPartida } = require("./utils/codi.js");
 
 // Categoria comodí creada a database/init.sql: qualsevol pregunta és vàlida.
 const CATEGORIA_GENERAL = 8;
 
-const partidaService = new PartidaService();
+const partidaService = new PartidaService({ generarCodi: generarCodiPartida });
 const participantService = new ParticipantService();
 const rondaRepository = new RondaRepository();
 
 function crearSala(rooms) {
   let codi_partida;
   do {
-    codi_partida = Math.random().toString(36).slice(2, 6).toUpperCase();
+    codi_partida = generarCodiPartida();
   } while (rooms.has(codi_partida));
 
   const sala = {
@@ -81,6 +82,17 @@ function crearSala(rooms) {
   };
   rooms.set(codi_partida, sala);
   return sala;
+}
+
+// El servei pot acabar triant un codi diferent del provisional en reservar-lo
+// a BD: movem la clau del Map perquè la sala continuï sent trobable.
+function sincronitzarCodiSala(rooms, sala, codiInicial) {
+  if (sala.codi_partida === codiInicial) return;
+  // Una altra sala pot estar encara amb aquest codi com a provisional: només
+  // esborrem la clau si encara apunta a la nostra sala i no sobreescrivim una
+  // clau ja ocupada per una creació concurrent.
+  if (rooms.get(codiInicial) === sala) rooms.delete(codiInicial);
+  if (!rooms.has(sala.codi_partida)) rooms.set(sala.codi_partida, sala);
 }
 
 function difondreEstatSala(sala) {
@@ -163,8 +175,12 @@ async function crearPartida(body = {}, sala) {
     throw error;
   }
 
-  const partida = await partidaService.create(validation.data, nom);
+  // El codi definitiu només es coneix després de la reserva transaccional.
+  const partida = await partidaService.create(validation.data, nom, {
+    reservarCodi: true
+  });
 
+  sala.codi_partida = partida.codi_partida;
   sala.id_partida = partida.id_partida;
   sala.nom_partida = typeof body.nom_partida === "string" ? body.nom_partida.trim().slice(0, 60) : "";
   sala.id_categoria = partida.id_categoria;
@@ -273,9 +289,13 @@ function createRouter(rooms) {
   // Crea la sala en memòria + la partida, les rondes i el participant host a BD.
   router.post("/rooms", async (req, res) => {
     const sala = crearSala(rooms);
+    // La clau provisional és la que cal esborrar si la creació falla o si el
+    // servei acaba triant un codi diferent.
+    const codiInicial = sala.codi_partida;
 
     try {
       const { partida, host } = await crearPartida(req.body ?? {}, sala);
+      sincronitzarCodiSala(rooms, sala, codiInicial);
 
       res.status(201).json({
         codi_partida: sala.codi_partida,
@@ -286,7 +306,7 @@ function createRouter(rooms) {
         partida,
       });
     } catch (error) {
-      rooms.delete(sala.codi_partida);
+      rooms.delete(codiInicial);
 
       if (error.name === "ValidationError") {
         return res.status(400).json({ errors: error.issues });
@@ -480,4 +500,4 @@ function createRouter(rooms) {
   return router;
 }
 
-module.exports = { crearSala, createRouter };
+module.exports = { crearSala, sincronitzarCodiSala, createRouter };

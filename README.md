@@ -26,7 +26,7 @@ L'abast del projecte inclou **dues aplicacions client** (Unity amb UI Toolkit i 
 | Component | Estat |
 |---|---|
 | Aplicació web (Vue 3 + Vuetify + Pinia) | ✅ Funcional: crear/entrar a sala, lobby amb resum i diàleg «Editar partida» per a l'host (25/11), rondes, votació en directe, resultats i classificació. Reconnexió amb token i restauració després d'un F5: fetes (17/11); traspàs d'host als 60 s si l'original no torna |
-| Aplicació Electron | 🟡 Client a `electron/` amb Electron Forge: obre la SPA existent amb `win.loadURL(APP_URL)` i `HOW_MUCH_URL` per apuntar a producció. Pendent d'afegir el fitxer d'icona i validar l'instal·lador |
+| Aplicació Electron | 🟡 Client a `electron/` amb Electron Forge: obre la SPA existent amb `win.loadURL(APP_URL)` i `HOW_MUCH_URL` per apuntar a producció. Workflow de release per tags `v*` preparat; la signatura i la validació final d'instal·ladors depenen de l'entorn/Secrets |
 | Aplicació Unity + UI Toolkit | 🟡 Client implementat a `Unity/My project/` (Unity 6.3 LTS `6000.3.28f1`): UI Toolkit + capa HTTP (`UnityWebRequest`) + WebSocket (`NativeWebSocket`), controladors i escena configurada; pendent de provar en Play dins d'Unity Hub |
 | Servidor (Express + `ws`) | ✅ Funcional: `/ws` amb verificació d'Origen, `CLOSE_ROUND` (només host), timeout `VOTE_TIMEOUT_MS` (60 s per defecte, timer en memòria) i transaccions amb `FOR UPDATE`. Classificació SQL disponible a `GET /api/partidas/:id/classificacio` |
 | Gestor de microserveis | 🟡 Registre, salut i pla de control REST amb `x-manager-password`, `start`/`stop`/`restart`/`status`/`logs`/`alerts`; pendent de validar en producció i des d'Unity |
@@ -206,9 +206,22 @@ HOW_MUCH_URL=https://grup2howmuch.dam.inspedralbes.cat npm start      # producci
 
 `HOW_MUCH_URL` es llegeix a l'arrencada de l'app, no en compilar l'instal·lador: per a un usuari
 que obre l'executable directament cal posar la URL de producció com a valor per defecte o en un
-accés directe. `npm run package` i `npm run make` generen l'artifat amb Electron Forge; només
-s'ha configurat `maker-zip` per a `darwin`/`win32`, i el fitxer `electron/assets/icon.png` que
-referencia `main.js` encara s'ha d'afegir.
+accés directe. `npm run package` genera el paquet sense instal·lador; `npm run make` genera els
+artefactes configurats per la plataforma actual.
+
+Build local per plataforma (executar al SO corresponent o al runner adequat):
+
+```bash
+cd electron
+npm run make:linux    # Linux: ZIP + DEB (AppImage pendent, cal maker addicional)
+npm run make:win32    # Windows: Squirrel setup + ZIP
+npm run make:darwin   # macOS: DMG + ZIP (la icona .icns es genera al workflow de macOS)
+```
+
+La publicació oficial es fa amb tags `vX.Y.Z` mitjançant `.github/workflows/release-electron.yml`.
+El workflow valida que el tag coincideixi amb `electron/package.json#version`, compila el frontend,
+empaqueta Electron en matrius Linux/Windows/macOS i publica una GitHub Release amb els artefactes.
+No es publica res des de PR ni des de push normal.
 
 ## 5. Desplegament del servidor amb Docker Compose
 
@@ -235,9 +248,9 @@ referencia `main.js` encara s'ha d'afegir.
    docker exec -i xampp_container2 /opt/lampp/bin/mysql -u root < database/init.sql
    ```
 
-   Si el volum `xampp_mysql` és antic, el desplegament aplica automàticament les cinc migracions
-   idempotents vigents mitjançant `scripts/db-compat.sh`, en aquest ordre i amb fail-fast. També les
-   pots llançar a mà si cal:
+   Si el volum `xampp_mysql` és antic, el desplegament aplica automàticament les set migracions
+   idempotents vigents mitjançant `scripts/db-compat.sh`, en aquest ordre i amb fail-fast (les dues
+   d'IDEA PARTY s'afegeixen amb D-20). També les pots llançar a mà si cal:
 
    ```bash
    docker exec -i xampp_container2 /opt/lampp/bin/mysql -u root < database/migrations/2026-11-17_rejoin_token.sql
@@ -245,7 +258,15 @@ referencia `main.js` encara s'ha d'afegir.
    docker exec -i xampp_container2 /opt/lampp/bin/mysql -u root < database/migrations/2026-11-19_pregunta_imagen.sql
    docker exec -i xampp_container2 /opt/lampp/bin/mysql -u root < database/migrations/2026-11-22_pregunta_duplicados_unique.sql
    docker exec -i xampp_container2 /opt/lampp/bin/mysql -u root < database/migrations/2026-11-22_respuesta_valor_bigint.sql
+   docker exec -i xampp_container2 /opt/lampp/bin/mysql -u root < database/migrations/2026-11-25_idea_party_fase2.sql
+   docker exec -i xampp_container2 /opt/lampp/bin/mysql -u root < database/migrations/2026-11-25_idea_party_fase3.sql
    ```
+
+   `db-compat.sh` acaba amb `scripts/db-compat-check.sql`, que verifica la forma de l'esquema IDEA
+   (7 taules, 5 columnes `BIGINT`, `rejoin_token` NOT NULL amb índex únic i 7 FK internes) i aborta
+   el desplegament si no coincideix amb `init.sql`. La migració de dades
+   `2026-11-24_rangos_preguntas_descentradas.sql` continua sent manual i requereix una finestra sense
+   partides actives.
 
    No apliquis `2026-11-15_rollback_rejoin_token.sql` amb aquest codi: el deixaria sense columna on
    desar el token.
@@ -274,9 +295,10 @@ cd "$DEPLOY_PATH" && git sparse-checkout set --no-cone '/*' '!/Unity/' \
 El `sparse-checkout` exclou `Unity/` (client d'escriptori) del working tree del servidor: es
 versiona, però no es desplega. El `checkout` utilitza el SHA exacte `workflow_run.head_sha` auditat
 pel CI, no un `main` mòbil. `db-compat.sh` és l'única migració automàtica: aplica, en ordre i amb
-fail-fast, cinc migracions idempotents (token, `BIGINT` de `PREGUNTA`, imatges, `UNIQUE` de pregunta
-per categoria i `BIGINT` de `RESPUESTA`). El codi actual sempre desa el token i els volums antics
-arriben a l'esquema de `init.sql`; la resta de fitxers de `database/migrations/` són històrics.
+fail-fast, set migracions idempotents (token, `BIGINT` de `PREGUNTA`, imatges, `UNIQUE` de pregunta
+per categoria, `BIGINT` de `RESPUESTA` i les dues d'IDEA PARTY) i després verifica la forma amb
+`scripts/db-compat-check.sql`. El codi actual sempre desa el token i els volums antics arriben a
+l'esquema de `init.sql`; la resta de fitxers de `database/migrations/` són històrics o manuals.
 `health-check.sh` verifica `/api/health` (`adminConfigured`), `/api/health/db` (`SELECT 1`),
 `/health`, `/manager/health` i el handshake `/ws` (101) amb un `Origin` permès i reintents; si
 falla, el desplegament falla. La suite d'integració s'ha executat el 18/11 i el 22/11 amb **38/38 OK**

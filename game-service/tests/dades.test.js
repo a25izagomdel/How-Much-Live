@@ -18,6 +18,8 @@ const sequelize = require('../src/config/sequelize.js');
 const PreguntaModel = require('../src/models/pregunta.model.js');
 const CategoriaModel = require('../src/models/category.model.js');
 const PartidaService = require('../src/services/partida.service.js');
+const PartidaRepository = require('../src/repositories/partida.repository.js');
+const { crearSala, sincronitzarCodiSala } = require('../src/routes.js');
 const preguntaService = require('../src/services/pregunta.service.js');
 
 const resultats = [];
@@ -30,6 +32,68 @@ async function prova(nom, fn) {
         resultats.push({ nom, ok: false, error });
         console.error(`FAIL ${nom}: ${error.message}`);
     }
+}
+
+// Doble de la capa de dades per provar la reserva del codi de sala sense BD.
+function serveiCodiFals({
+    codis = ['AAAA'],
+    enIdea = () => false,
+    enPropi = () => null,
+    errorInsert = null,
+    errorAlliberament = false
+} = {}) {
+    const crides = [];
+    const esdeveniments = [];
+    const conn = {
+        async beginTransaction() { esdeveniments.push('begin'); },
+        async commit() { esdeveniments.push('commit'); },
+        async rollback() { esdeveniments.push('rollback'); },
+        release() { esdeveniments.push('release'); }
+    };
+    let seguent = 0;
+
+    const repository = {
+        async reservarCodi(codi, connexio) {
+            crides.push(['GET_LOCK', codi, connexio === conn]);
+            return true;
+        },
+        async findByCodiPartida(codi, connexio) {
+            crides.push(['OWN', codi, connexio === conn]);
+            return enPropi(codi) ? { codi_partida: codi } : null;
+        },
+        async codiEnUsAltreServei(codi, connexio) {
+            crides.push(['IDEA_PARTIDA', codi, connexio === conn]);
+            return enIdea(codi);
+        },
+        async create(dades, connexio) {
+            crides.push(['INSERT', dades.codi_partida, connexio === conn]);
+            if (errorInsert) throw errorInsert;
+            return { id_partida: 7, estat: dades.estat, ...dades };
+        },
+        async alliberarCodi(codi, connexio) {
+            crides.push(['RELEASE', codi, connexio === conn]);
+            if (errorAlliberament) throw new Error('fallada en alliberar');
+        }
+    };
+    const rondaRepository = {
+        async findPreguntaIds() { return [11, 12]; },
+        async create(dades) { return { id_ronda: dades.nombre_ronda, ...dades }; }
+    };
+    const participantRepository = {
+        async create(dades) {
+            return { id_participant: 42, rejoin_token: 'token-private', ...dades };
+        }
+    };
+
+    const servei = new PartidaService({
+        repository,
+        rondaRepository,
+        participantRepository,
+        obtenirConnexio: async () => conn,
+        alliberarConnexio: () => conn.release(),
+        generarCodi: () => codis[seguent++]
+    });
+    return { servei, crides, esdeveniments, conn };
 }
 
 async function main() {
@@ -181,6 +245,113 @@ async function main() {
         assert.match(contingut, /A7K2,Adrià,1,Equador\?,40075,39000,1075,1,3,3/);
     });
 
+    await prova('reserva de codi: descarta IDEA_PARTIDA i retorna el codi definitiu', async () => {
+        const { servei, crides, esdeveniments } = serveiCodiFals({
+            codis: ['AAAA', 'BBBB'],
+            enIdea: (codi) => codi === 'AAAA'
+        });
+        const partida = await servei.create({
+            estat: 'esperant', codi_partida: 'AAAA', data_inici: '2026-11-26',
+            id_categoria: 8, num_rondas: 1, num_participants: 5
+        }, 'Host', { reservarCodi: true });
+
+        assert.equal(partida.codi_partida, 'BBBB');
+        assert.equal(partida.host.id_participant, 42);
+        assert.deepEqual(crides.filter((c) => c[0] === 'GET_LOCK').map((c) => c[1]), ['AAAA', 'BBBB']);
+        assert.deepEqual(crides.filter((c) => c[0] === 'RELEASE').map((c) => c[1]), ['AAAA', 'BBBB']);
+        assert.deepEqual(crides.filter((c) => c[0] === 'INSERT').map((c) => c[1]), ['BBBB']);
+        assert.ok(crides.every((c) => c[2] === true), 'tot ha d\'anar amb la mateixa connexió');
+        assert.deepEqual(esdeveniments, ['begin', 'rollback', 'release', 'begin', 'commit', 'release']);
+    });
+
+    await prova('reserva de codi: rollback i alliberament si falla la inserció', async () => {
+        const original = new Error('fallada simulada');
+        const { servei, crides, esdeveniments } = serveiCodiFals({
+            errorInsert: original,
+            // Un error en RELEASE_LOCK no pot amagar l'error de la INSERT.
+            errorAlliberament: true
+        });
+        await assert.rejects(() => servei.create({
+            estat: 'esperant', codi_partida: 'AAAA', data_inici: '2026-11-26',
+            id_categoria: 8, num_rondas: 1, num_participants: 5
+        }, 'Host', { reservarCodi: true }), /fallada simulada/);
+
+        assert.deepEqual(esdeveniments, ['begin', 'rollback', 'release']);
+        assert.deepEqual(crides.filter((c) => c[0] === 'RELEASE').map((c) => c[1]), ['AAAA']);
+    });
+
+    await prova('reserva de codi: com a màxim 20 candidats i error 503', async () => {
+        const { servei, crides, esdeveniments } = serveiCodiFals({
+            codis: Array(20).fill('AAAA'),
+            enIdea: () => true
+        });
+        await assert.rejects(() => servei.create({
+            estat: 'esperant', codi_partida: 'AAAA', data_inici: '2026-11-26',
+            id_categoria: 8, num_rondas: 1, num_participants: 5
+        }, 'Host', { reservarCodi: true }), (error) =>
+            error.status === 503 && /No s'ha pogut generar un codi de sala únic/.test(error.message));
+
+        assert.equal(crides.filter((c) => c[0] === 'GET_LOCK').length, 20);
+        assert.equal(crides.filter((c) => c[0] === 'RELEASE').length, 20);
+        assert.equal(crides.filter((c) => c[0] === 'INSERT').length, 0);
+        assert.deepEqual(esdeveniments, Array(20).fill(['begin', 'rollback', 'release']).flat());
+    });
+
+    await prova('codi explícit d\'administració: sense reserva ni regeneració', async () => {
+        const { servei, crides } = serveiCodiFals();
+        const partida = await servei.create({
+            estat: 'esperant', codi_partida: 'A7K2', data_inici: '2026-11-26',
+            id_categoria: 8, num_rondas: 1, num_participants: 5
+        }, 'Host');
+
+        assert.equal(partida.codi_partida, 'A7K2');
+        assert.equal(crides.some((c) => ['GET_LOCK', 'RELEASE', 'IDEA_PARTIDA'].includes(c[0])), false);
+        assert.deepEqual(crides.filter((c) => c[0] === 'INSERT').map((c) => c[1]), ['A7K2']);
+    });
+
+    await prova('repositori: SQL de lock compartit i taula IDEA_PARTIDA tolerant', async () => {
+        const repositori = new PartidaRepository();
+        const sqls = [];
+        const conn = {
+            async execute(sql, params) {
+                sqls.push({ sql, params });
+                if (sql.includes('GET_LOCK')) return [[{ obtingut: 1 }]];
+                if (sql.includes('RELEASE_LOCK')) return [[{ alliberat: 1 }]];
+                if (sql.includes('IDEA_PARTIDA')) return params[0] === 'A7K2' ? [[{ 1: 1 }]] : [[]];
+                return [[]];
+            }
+        };
+
+        assert.equal(await repositori.reservarCodi('A7K2', conn), true);
+        assert.equal(await repositori.codiEnUsAltreServei('A7K2', conn), true);
+        assert.equal(await repositori.codiEnUsAltreServei('ZZZZ', conn), false);
+        await repositori.alliberarCodi('A7K2', conn);
+
+        assert.match(sqls[0].sql, /GET_LOCK\(CONCAT\(DATABASE\(\), ':codi:', \?\), 2\)/);
+        assert.deepEqual(sqls[0].params, ['A7K2']);
+        assert.match(sqls[1].sql, /SELECT 1 FROM IDEA_PARTIDA WHERE codi_partida = \? LIMIT 1/);
+        assert.match(sqls[3].sql, /RELEASE_LOCK\(CONCAT\(DATABASE\(\), ':codi:', \?\)\)/);
+        assert.deepEqual(sqls[3].params, ['A7K2']);
+
+        const error = Object.assign(new Error('taula inexistent'), { code: 'ER_NO_SUCH_TABLE' });
+        const connAntic = { async execute() { throw error; } };
+        assert.equal(await repositori.codiEnUsAltreServei('A7K2', connAntic), false);
+    });
+
+    await prova('la clau del Map segueix el codi final de la sala', async () => {
+        const rooms = new Map();
+        const sala = crearSala(rooms);
+        const codiInicial = sala.codi_partida;
+        assert.match(codiInicial, /^[0-9A-Z]{4}$/);
+
+        const codiFinal = codiInicial === 'ZZZZ' ? 'YYYY' : 'ZZZZ';
+        sala.codi_partida = codiFinal;
+        sincronitzarCodiSala(rooms, sala, codiInicial);
+
+        assert.equal(rooms.has(codiInicial), false);
+        assert.equal(rooms.get(codiFinal), sala);
+    });
+
     await prova('exportació del banc amb columnes JSON/CSV (sense BD)', async () => {
         const repoPreguntes = require('../src/repositories/pregunta.repository.js');
         const repoCategories = require('../src/repositories/category.repository.js');
@@ -284,8 +455,10 @@ async function main() {
             const res = await pujar('/api/preguntas/importar', 'preguntes.json', JSON.stringify({
                 categories: [{ nom_categoria: `Prova ${sufix}` }],
                 preguntes: [
-                    { enunciat: `Prova JSON ${sufix}`, resposta_correcta: 7, minimo: 1, maximo: 10, id_categoria: 8 },
-                    { enunciat: `Invalida ${sufix}`, resposta_correcta: 'abc', id_categoria: 8 }
+                    // Categoria pròpia, no la comodí 8: així cap pregunta de
+                    // prova pot sortir en una partida real si la neteja falla.
+                    { enunciat: `Prova JSON ${sufix}`, resposta_correcta: 7, minimo: 1, maximo: 10, id_categoria: `Prova ${sufix}` },
+                    { enunciat: `Invalida ${sufix}`, resposta_correcta: 'abc', id_categoria: `Prova ${sufix}` }
                 ]
             }), 'application/json');
             assert.equal(res.status, 200, JSON.stringify(res.body));
@@ -295,7 +468,7 @@ async function main() {
         });
 
         await prova('REST: importació CSV i exportacions', async () => {
-            const csv = `enunciat,resposta_correcta,minimo,maximo,id_categoria\nProva CSV ${sufix},42,1,100,8\n`;
+            const csv = `enunciat,resposta_correcta,minimo,maximo,id_categoria\nProva CSV ${sufix},42,1,100,Prova ${sufix}\n`;
             const res = await pujar('/api/preguntas/importar-csv', 'preguntes.csv', csv, 'text/csv');
             assert.equal(res.status, 200, JSON.stringify(res.body));
             assert.equal(res.body.importades, 1);
@@ -312,6 +485,29 @@ async function main() {
             });
             assert.equal(csvBanc.status, 200);
             assert.match(await csvBanc.text(), /imagen_keyword/);
+
+            // Neteja d'aquesta execució: `dades` ja conté ids i enunciats.
+            // Només es toquen les files del sufix d'aquesta prova; la categoria
+            // s'esborra després de les preguntes per respectar la FK RESTRICT.
+            const esProva = (enunciat) =>
+                [`Prova JSON ${sufix}`, `Prova CSV ${sufix}`].includes(enunciat);
+            for (const pregunta of dades.preguntes.filter((p) => esProva(p.enunciat))) {
+                const esborrat = await fetch(`${API}/api/preguntas/${pregunta.id_pregunta}`, {
+                    method: 'DELETE', headers: ADMIN_HEADERS
+                });
+                assert.ok(esborrat.ok || esborrat.status === 404,
+                    `No s'ha pogut esborrar la pregunta ${pregunta.id_pregunta}: ${esborrat.status}`);
+            }
+            const idCategoriaProva = dades.categories.find(
+                (c) => c.nom_categoria === `Prova ${sufix}`
+            )?.id_categoria;
+            if (idCategoriaProva !== undefined) {
+                const esborrat = await fetch(`${API}/api/categories/${idCategoriaProva}`, {
+                    method: 'DELETE'
+                });
+                assert.ok(esborrat.ok || esborrat.status === 404,
+                    `No s'ha pogut esborrar la categoria ${idCategoriaProva}: ${esborrat.status}`);
+            }
         });
 
         await prova('REST: classificació SQL i export d\'una partida no acabada', async () => {

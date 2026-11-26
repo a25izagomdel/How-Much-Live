@@ -5,6 +5,7 @@ import {
   updateCategory,
   deleteCategory,
 } from '../../services/adminApi'
+import { useNotification } from '../../composables/useNotification'
 
 const props = defineProps({
   categories: {
@@ -17,7 +18,8 @@ const props = defineProps({
   },
 })
 
-const emit = defineEmits(['refresh', 'notify'])
+const emit = defineEmits(['refresh'])
+const { notify } = useNotification()
 
 const CATEGORIA_GENERAL_ID = 8
 
@@ -94,10 +96,16 @@ const saveCategory = async () => {
 
     if (editingId.value) {
       await updateCategory(editingId.value, payload)
-      emit('notify', { type: 'success', text: 'Categoria actualitzada correctament.' })
+      notify.success('Categoria actualitzada correctament.', {
+        title: 'Categories',
+        id: `category-updated:${editingId.value}`,
+      })
     } else {
       await createCategory(payload)
-      emit('notify', { type: 'success', text: 'Categoria creada correctament.' })
+      notify.success('Categoria creada correctament.', {
+        title: 'Categories',
+        id: 'category-created',
+      })
     }
 
     formDialog.value = false
@@ -119,12 +127,20 @@ const confirmDelete = async () => {
   deleting.value = true
   try {
     await deleteCategory(categoryToDelete.value.id_categoria)
-    emit('notify', { type: 'success', text: 'Categoria suprimida correctament.' })
+    notify.success('Categoria suprimida correctament.', {
+      title: 'Categories',
+      id: `category-deleted:${categoryToDelete.value.id_categoria}`,
+    })
     deleteDialog.value = false
     categoryToDelete.value = null
     emit('refresh')
   } catch (err) {
-    emit('notify', { type: 'error', text: err.message || "No s'ha pogut suprimir la categoria." })
+    if (!err?.notified) {
+      notify.error(err.message || "No s'ha pogut suprimir la categoria.", {
+        title: 'Categories',
+        id: 'category-delete-error',
+      })
+    }
     deleteDialog.value = false
   } finally {
     deleting.value = false

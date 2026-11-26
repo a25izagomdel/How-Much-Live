@@ -215,3 +215,30 @@ Animacions del client web: des del 25/11 hi ha transicions de diàleg, formulari
 *hover*, animacions d'entrada i estats de càrrega; el podio i les barres de resultats ja estan
 animats. A Unity continuen sent animacions previstes: transició entre pantalles, comptador de punts
 i barres que creixen en mostrar els resultats.
+
+## 5. IDEA PARTY: reutilització del lobby i del sistema visual (proposta, no implementada)
+
+IDEA PARTY **no crea un lobby nou ni una identitat visual nova**. La proposta deriva el flux des de
+la pantalla inicial i el lobby existents, però la sessió, el WebSocket i la REST apunten a
+`idea-party-service`, no a `game-service`. El recorregut previst és: Inici → selecció de mode →
+sala → Lobby existent → taulell → pregunta comuna → resultats per distància → dau → moviment →
+efectes → torn següent → victòria → lobby del mateix mode.
+
+- **Selecció:** s'afegeix l'opció a `HomeView`; en crear sala, la derivació ha de ser completa i no
+  enviar un `mode` desconegut a `POST /api/rooms`. Al lobby, el resum i «Editar partida» s'han
+  d'adaptar al mode: amagar categoria/rondes/temps del quiz i mostrar longitud del taulell, torns i
+  configuració d'efectes. El permís per canviar de mode dins del lobby està pendent (D-01).
+- **Navegació i sessió:** cal un únic propietari del token i del socket per mode, amb una clau de
+  sessió distintiva. El guard actual i `rutaActual` només coneixen `stores/game.js`; decideixen
+  entre rutes noves i renderitzat condicional (D-08). La reconnexió ha de portar un *snapshot* propi
+  amb torn, pregunta, símbols, posicions, tirades i efectes.
+- **Recursos reutilitzats:** `.game-background` (`App.vue`), estrelles i degradats (`estilo.css`),
+  planetes/nau SVG, variables de `base.css`, tema Vuetify fosc, `.app-bubble`, targetes de jugador,
+  `Leaderboard`, `TimerBar`, diàlegs i `v-snackbar`. No s'han de crear nous fons, tipografies ni
+  logo; cal revisar la condició de celebració de `App.vue` si s'afegeix una ruta.
+- **Components nous permesos:** `IdeaBoard.vue`, `IdeaToken.vue`, `IdeaDice.vue` i
+  `IdeaTurnIndicator.vue`, construïts amb els tokens anteriors i amb el valor del dau generat pel
+  servidor. La paritat amb Unity/Electron està pendent de decidir (D-15).
+
+Detall complet, evidències i decisions a [`IDEA_PARTY.md`](IDEA_PARTY.md). Cap element d'aquesta
+secció està implementat.

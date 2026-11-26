@@ -12,20 +12,6 @@ const categories = ref([])
 const mostrarEditarPartida = ref(false)
 const saliendo = ref(false)
 
-const snackbar = ref({
-  show: false,
-  text: '',
-  color: 'success',
-})
-
-const showSnackbar = ({ type = 'success', text = '' }) => {
-  snackbar.value = {
-    show: true,
-    text,
-    color: type === 'error' ? 'error' : 'success',
-  }
-}
-
 const carregarCategories = async () => {
   try {
     const res = await fetch(`${API_BASE}/categoria`)
@@ -260,24 +246,8 @@ const salir = async () => {
     <EditGameDialog
       v-model="mostrarEditarPartida"
       :categories="categories"
-      @notify="showSnackbar"
       @updated="carregarCategories"
     />
-
-    <v-snackbar
-      v-model="snackbar.show"
-      :color="snackbar.color"
-      timeout="4000"
-      location="bottom right"
-      rounded="pill"
-    >
-      {{ snackbar.text }}
-      <template #actions>
-        <v-btn variant="text" color="white" size="small" @click="snackbar.show = false">
-          D'acord
-        </v-btn>
-      </template>
-    </v-snackbar>
   </div>
 </template>
 

@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  ServiceManagerMenu.uxml — adaptació mòbil vertical del `menu.uxml` del repo
+  extern Draco544/node_docker (vegeu Unity/node_docker/ORIGIN.md).
+
+  Els ids (apiState/apiStart/..., workerState/..., logsTitle, logsPanel) es
+  mantenen exactament perquè NodeDockerMenuController.cs els busca amb Q<T>().
+-->
+<ui:UXML xmlns:ui="UnityEngine.UIElements" editor-extension-mode="False">
+    <ui:VisualElement name="gestor-root" style="flex-grow: 1; flex-direction: column; background-color: rgb(24, 40, 58); padding: 16px;">
+        <ui:Label text="GESTOR DE SERVEIS" style="font-size: 22px; color: rgb(255, 255, 255); margin-bottom: 4px;" />
+        <ui:Label text="Eina de demostració (node_docker) — no substitueix service-manager" style="font-size: 12px; color: rgb(160, 180, 200); margin-bottom: 16px;" />
+
+        <ui:VisualElement name="serveis" style="flex-direction: column; margin-bottom: 12px;">
+            <ui:VisualElement name="apiRow" style="flex-direction: column; background-color: rgb(40, 58, 78); padding: 10px; margin-bottom: 10px; border-radius: 8px;">
+                <ui:Label text="servei-api" style="font-size: 16px; color: rgb(255, 255, 255); margin-bottom: 4px;" />
+                <ui:Label name="apiState" text="desconegut" style="font-size: 14px; color: rgb(180, 180, 180); margin-bottom: 8px;" />
+                <ui:VisualElement style="flex-direction: row; flex-wrap: wrap;">
+                    <ui:Button name="apiStart" text="Iniciar" style="margin-right: 4px; margin-bottom: 4px;" />
+                    <ui:Button name="apiStop" text="Parar" style="margin-right: 4px; margin-bottom: 4px;" />
+                    <ui:Button name="apiRestart" text="Reiniciar" style="margin-right: 4px; margin-bottom: 4px;" />
+                    <ui:Button name="apiStatus" text="Estat" style="margin-right: 4px; margin-bottom: 4px;" />
+                    <ui:Button name="apiLogs" text="Logs" style="margin-bottom: 4px;" />
+                </ui:VisualElement>
+            </ui:VisualElement>
+
+            <ui:VisualElement name="workerRow" style="flex-direction: column; background-color: rgb(40, 58, 78); padding: 10px; margin-bottom: 10px; border-radius: 8px;">
+                <ui:Label text="servei-worker" style="font-size: 16px; color: rgb(255, 255, 255); margin-bottom: 4px;" />
+                <ui:Label name="workerState" text="desconegut" style="font-size: 14px; color: rgb(180, 180, 180); margin-bottom: 8px;" />
+                <ui:VisualElement style="flex-direction: row; flex-wrap: wrap;">
+                    <ui:Button name="workerStart" text="Iniciar" style="margin-right: 4px; margin-bottom: 4px;" />
+                    <ui:Button name="workerStop" text="Parar" style="margin-right: 4px; margin-bottom: 4px;" />
+                    <ui:Button name="workerRestart" text="Reiniciar" style="margin-right: 4px; margin-bottom: 4px;" />
+                    <ui:Button name="workerStatus" text="Estat" style="margin-right: 4px; margin-bottom: 4px;" />
+                    <ui:Button name="workerLogs" text="Logs" style="margin-bottom: 4px;" />
+                </ui:VisualElement>
+            </ui:VisualElement>
+        </ui:VisualElement>
+
+        <ui:Label name="logsTitle" text="Logs" style="font-size: 16px; color: rgb(255, 255, 255); margin-bottom: 4px;" />
+        <ui:ScrollView name="logsPanel" style="flex-grow: 1; background-color: rgb(25, 28, 33); padding: 8px; border-radius: 8px;" />
+    </ui:VisualElement>
+</ui:UXML>

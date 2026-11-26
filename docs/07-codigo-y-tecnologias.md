@@ -32,6 +32,7 @@ actualizan a 24 de noviembre de 2026 (sección 6 y §9.4).
 12. [Lo que todavía no existe](#12-lo-que-todavía-no-existe)
 13. [Convenciones y seguridad](#13-convenciones-y-seguridad)
 14. [Referencias](#14-referencias)
+15. [IDEA PARTY (Fases 0–6 en código, Fase 7 pendiente)](#15-idea-party-fases-06-en-código-fase-7-pendiente)
 
 ---
 
@@ -129,13 +130,17 @@ imágenes `node:24-alpine` de los Dockerfiles.
 |---|---|---|
 | Electron Forge | `^8.0.1` | CLI, empaquetado (`package`, `make`) y plugin de fuses |
 | Electron | `^45.4.1` | `BrowserWindow` que carga la SPA con `loadURL(APP_URL)` |
-| `electron-squirrel-startup` | `^1.0.1` | Arranque en Windows |
+| `electron-squirrel-startup` | `^1.0.1` | Arranque en Windows (Squirrel) |
+| `@electron-forge/maker-squirrel` | `^8.0.1` | Instalador Windows (`.exe`) |
+| `@electron-forge/maker-zip` | `^8.0.1` | ZIP portable/alternativo (Linux/Windows/macOS) |
+| `@electron-forge/maker-deb` | `^8.0.1` | Paquete DEB para Linux |
+| `@electron-forge/maker-dmg` | `^8.0.1` | DMG para macOS |
 
 `main.js` no incluye UI propia: mantiene `webSecurity`, `contextIsolation` y `sandbox` activados y
-carga la SPA servida por Vite/Nginx. `HOW_MUCH_URL` elige el origen (`:5173` en desarrollo, URL
-pública en producción); así se evitan CORS, `file://` y cambios en Vue. `forge.config.js` activa
-`asar` y `maker-zip` solo para `darwin`/`win32`. Pendiente: `assets/icon.png` y validar el
-instalador.
+carga la SPA servida por Vite/Nginx. `HOW_MUCH_URL` elige el origen (producción por defecto; en
+desarrollo se puede fijar a `http://localhost:5173`); así se evitan CORS, `file://` y cambios en Vue.
+`forge.config.js` activa `asar` y selecciona makers por plataforma. La publicación automática se hace
+con `.github/workflows/release-electron.yml` al crear tags `v*`.
 
 ### Servicio de juego (`game-service/`)
 
@@ -250,7 +255,8 @@ tr1-dam-equip2/
 ├── docs/                        Entregables y auditoría (esta carpeta)
 ├── doc/                         Documentación operativa anterior y wireframes
 ├── scripts/
-│   ├── db-compat.sh             Migraciones automáticas en deploy (5: token, 2× BIGINT, imágenes, UNIQUE)
+│   ├── db-compat.sh             Migraciones automáticas en deploy (7: token, 2× BIGINT, imágenes, UNIQUE, 2× IDEA)
+│   ├── db-compat-check.sql      Verificación de forma del esquema IDEA_* (solo lectura)
 │   └── health-check.sh          Verificación post-deploy (/api, /manager, /ws)
 ├── .github/workflows/
 │   ├── ci.yml                   node --check, build, pruebas del gestor y 43 pruebas con MySQL efímero
@@ -596,7 +602,11 @@ respondido (por eso el frontend solo hace el `DELETE` al salir del lobby).
 | `2026-11-17_bigint_preguntas.sql` | **Vigente e idempotente.** Amplía a `BIGINT` los campos de `PREGUNTA`. Lo aplica `scripts/db-compat.sh` en cada deploy, después del token |
 | `2026-11-19_pregunta_imagen.sql` | **Vigente e idempotente.** Añade `imagen_url`, `imagen_keyword` e `imagen_alt` y rellena metadatos de las 15 preguntas iniciales. Lo aplica `scripts/db-compat.sh` en tercer lugar |
 | `2026-11-22_pregunta_duplicados_unique.sql` | **Vigente e idempotente.** Reasigna las `RONDA` de duplicados exactos y añade `UNIQUE (enunciat(190), id_categoria)`. Lo aplica `db-compat.sh` en cuarto lugar; aborta si hay colisiones de prefijo |
-| `2026-11-22_respuesta_valor_bigint.sql` | **Vigente e idempotente.** Amplía `RESPUESTA.valor_estimat` a `BIGINT`. Lo aplica `db-compat.sh` en quinto y último lugar |
+| `2026-11-22_respuesta_valor_bigint.sql` | **Vigente e idempotente.** Amplía `RESPUESTA.valor_estimat` a `BIGINT`. Lo aplica `db-compat.sh` en quinto lugar |
+| `2026-11-25_idea_party_fase2.sql` | **Vigente e idempotente.** Crea cuatro tablas `IDEA_*` con `IF NOT EXISTS`. Lo aplica `db-compat.sh` en sexto lugar (D-20) |
+| `2026-11-25_idea_party_fase3.sql` | **Vigente e idempotente.** Crea tres tablas `IDEA_*` con `IF NOT EXISTS`. Lo aplica `db-compat.sh` en séptimo y último lugar (D-20); depende de Fase 2 por las FK |
+| `2026-11-24_rangos_preguntas_descentradas.sql` | **Manual.** Cambio de datos que exige una ventana sin partidas activas; D-20 no lo incluye en el despliegue automático |
+| `scripts/db-compat-check.sql` | No es una migración: verifica 7 tablas, 5 columnas `BIGINT`, `rejoin_token` NOT NULL con índice único y 7 FK internas antes de permitir el build |
 | `2026-11-15_compat_rejoin_token_nullable.sql` | Histórico; no aplicar con el código actual |
 | `2026-11-15_rollback_rejoin_token.sql` | Histórico; **no aplicar**, dejaría al código sin columna donde guardar el token |
 
@@ -770,9 +780,12 @@ cd "$DEPLOY_PATH" && git sparse-checkout set --no-cone '/*' '!/Unity/' \
   && docker-compose up -d --build && sh scripts/health-check.sh
 ```
 
-`scripts/db-compat.sh` aplica, en orden y con fail-fast, cinco migraciones idempotentes: las tres
-del 17/11 (token, `BIGINT` de `PREGUNTA` e imágenes) y las dos del 22/11 (`UNIQUE` de pregunta por
-categoría y `BIGINT` de `RESPUESTA`); las dos migraciones históricas del 15/11 siguen sin aplicarse.
+`scripts/db-compat.sh` aplica, en orden y con fail-fast, siete migraciones idempotentes: las tres
+del 17/11 (token, `BIGINT` de `PREGUNTA` e imágenes), las dos del 22/11 (`UNIQUE` de pregunta por
+categoría y `BIGINT` de `RESPUESTA`) y las dos de IDEA PARTY del 25/11 (Fase 2 y Fase 3, D-20). A
+continuación ejecuta `scripts/db-compat-check.sql`, de solo lectura, que aborta el despliegue
+si la forma del esquema `IDEA_*` no coincide con `init.sql`. Las dos migraciones históricas del
+15/11 siguen sin aplicarse.
 `scripts/health-check.sh` verifica con reintentos `/api/health` (`adminConfigured`), `/api/health/db`
 (`SELECT 1`), `/health`, `/manager/health` y el handshake `/ws` (HTTP 101) con un `Origin` permitido;
 si falla, el deploy falla visiblemente. No comprueba las rutas de control del gestor porque exigen
@@ -906,7 +919,7 @@ No dar por hechas estas filas. Detalle y plan en
 | REST/WS seguros (B02) | ✅ | Alta REST con `esperant` y sin token, `x-rejoin-token` en PATCH/DELETE, errores 500 opacos, `/ws` con verificación de `Origin` |
 | `CLOSE_ROUND` y timeout de voto (B04) | ✅ | Tres vías de cierre con guard `tancantRonda`; `VOTE_TIMEOUT_MS` (60 s por defecto), `CONTRARELLOTGE_TIMEOUT_MS` (8 s), tiempos por sala del editor (5–300 s / 3–60 s), temporizador en memoria y compensación si falla la BD |
 | Editor de partida en el lobby (25/11) | 🟡 | `EditGameDialog.vue` + `PUT /api/rooms/:id` con `x-rejoin-token`, regeneración transaccional de rondas y campos WS aditivos; sin pruebas nuevas y con los dos riesgos de autorización/consistencia descritos en la auditoría §3.2.13 |
-| Electron (`electron/`) | 🟡 | Cliente con Forge que abre la SPA por HTTP (`HOW_MUCH_URL`); pendientes icono y validación del instalador |
+| Electron (`electron/`) | 🟡 | Cliente con Forge que abre la SPA por HTTP (`HOW_MUCH_URL`); release por tag `v*` en GitHub Actions, pendiente firma/notarización y validación final de instaladores |
 | Sequelize (RAD-2) | 🟡 | Modelos `Categoria`/`Pregunta` sin `sync()`, CRUD, DTOs zod, asociación 1-N y borrado transaccional con `FOR UPDATE`. 12 unitarias OK (12/12); 4 REST en CI y local (16/16) |
 | Importación/exportación JSON y CSV (RAD-5) | 🟡 | `validarPregunta()`, `fs.promises`, `csv-parse`/`csv-stringify`, una transacción por importación, duplicados y errores por fila. Endpoint de partida CSV/JSON y del banco |
 | Gestor M9 completo | 🟡 | Registro + health y plano de control REST: `x-manager-password`, allowlist, `start`/`stop`/`restart`/`status`/`logs`/`alerts` y socket Docker solo en el gestor; validación en producción pendiente |
@@ -948,9 +961,10 @@ Orden pendiente: **icono y paquete de Electron + validación del gestor M9 en pr
 - `/var/run/docker.sock` se monta solo en `service-manager`, sin `privileged` ni puertos nuevos:
   equivale a root del host. Nunca montarlo en `game-service`, el frontend ni la demo, ni usar el
   servidor WS de `Unity/node_docker/` contra el Docker de producción.
-- Migraciones idempotentes; `db-compat.sh` aplica en deploy las cinco vigentes (token y `BIGINT`
-  del 17/11, imágenes del 19/11, `UNIQUE` de pregunta y `BIGINT` de respuesta del 22/11). No aplicar
-  la migración de *rollback* del 15/11.
+- Migraciones idempotentes; `db-compat.sh` aplica en deploy las siete vigentes (token y `BIGINT`
+  del 17/11, imágenes del 19/11, `UNIQUE` de pregunta y `BIGINT` de respuesta del 22/11, y Fase 2 y
+  Fase 3 de IDEA PARTY) y valida la forma con `db-compat-check.sql`. No aplicar la migración de
+  *rollback* del 15/11.
 - Un `POST /api/rooms` solo devuelve el token una vez; ni las consultas de participantes ni
   `POST /api/participants` lo exponen. `PATCH`/`DELETE` requieren `x-rejoin-token`.
 - Verificar siempre en servidor el estado de la partida, el rol del host y el permiso del token: la
@@ -982,3 +996,62 @@ Orden pendiente: **icono y paquete de Electron + validación del gestor M9 en pr
 | [`06-desplegament-i-operacions.md`](06-desplegament-i-operacions.md) | Deploy, migraciones y rollback |
 | [`../EXPLICACION_PROYECTO.md`](../EXPLICACION_PROYECTO.md) | Explicación centrada en el cliente Unity |
 | [`../Unity/My project/Assets/UI/README.md`](../Unity/My%20project/Assets/UI/README.md) | UXML, endpoints y configuración de Unity |
+
+---
+
+## 15. IDEA PARTY (Fases 0–6 en código, Fase 7 pendiente)
+
+A 26 de noviembre IDEA PARTY tiene servicio propio, cliente Vue, esquema `IDEA_*` e infraestructura
+de Fase 6 en el repositorio. Sigue **sin desplegar en producción**, sin secretos de catálogo
+configurados en el servidor y sin partida completa verificada en dos pantallas. Esta sección es una
+guía de lectura del código y del estado real; Unity y Electron no han cambiado.
+
+**Fuente de verdad:** [`IDEA_PARTY.md`](IDEA_PARTY.md) (visión, arquitectura, reglas, API, datos,
+plan y decisiones D-01…D-15) y [`IDEA_PARTY_PROGRESS.md`](IDEA_PARTY_PROGRESS.md) (estado, tareas y
+`CONTINUAR DESDE AQUÍ`).
+
+### 15.1 Frontera con el código existente
+
+- La derivación se hace **desde Home**: `HomeView.vue` crea o une la sala del servicio nuevo y el
+  guard de `router/index.js` elige el store por el prefijo `/idea-party/`. La sesión, el store, el
+  token y el socket son propios (`howmuch:idea-party-session`). `game-service/src/utils/modes.js`
+  sigue cerrado en `clasic|impostor|contrarellotge`; no se añade `idea`.
+- `idea-party-service` es CommonJS, con `package.json`, `Dockerfile`, `Dockerfile.dev`, `src/` y
+  `tests/` propios. Sigue el patrón `routes → controllers → services → repositories → pool/mysql2`,
+  DTO zod, `AppError`, errores 500 opacos, un único pool con `supportBigNumbers`/`bigNumberStrings`,
+  SQL parametrizado y transacciones con `commit`/`rollback`/`release` en `finally`. Fase 6 lo define
+  también en `docker-compose.yml` (override de dev incluido) y lo registra en el gestor.
+- No importa ni llama a `game-service`, no usa su `Map rooms`, sus DTO ni `utils/puntuacio.js`, y no
+  escribe en `PARTIDA`, `RONDA`, `RESPUESTA` ni `PARTICIPANTS`. Debe funcionar con `game-service`
+  parado (Fase 7). Comparte solo infraestructura: red, MariaDB con tablas propias, catálogo en
+  lectura, Nginx/Vite, gestor y convenciones de CI.
+- El adaptador de catálogo hace `SELECT` de columnas concretas sobre `PREGUNTA`/`CATEGORIA` y no expone
+  `resposta_correcta`. D-13 se cerró con un usuario dedicado (`CATALOG_DB_*`), pero por decisión
+  explícita del operador de 26/11 Compose usa `DB_USER`/`DB_PASSWORD` de `game-service`; el adaptador
+  sigue siendo de solo lectura. Los valores `BIGINT` viajan como cadenas decimales y se comparan con
+  `BigInt`. Sin credenciales de catálogo, `START_GAME` falla cerrado con `CATALOG_UNAVAILABLE`.
+
+### 15.2 Contratos implementados y superficie de infraestructura
+
+| Superficie | Valor | Estado |
+|---|---|---|
+| REST | `/idea-party/api/health`, `/health/db`, `/rooms`, `/catalog/...` | ✅ implementado; catálogo dependiente de secretos |
+| WebSocket | `/idea-party/ws`, cliente plano y servidor `{ type, payload }` | ✅ implementado y expuesto en Fase 6 |
+| Eventos propios | `GAME_STARTED`, `QUESTION_STARTED`, `QUESTION_RESULTS`, `DICE_ROLLED`, `PLAYER_MOVED`, `EFFECT_APPLIED`, `TURN_STARTED`, `GAME_FINISH` | ✅ implementados; `GAME_RESET` no existe (IP-14 pendiente) |
+| Datos | `IDEA_PARTIDA`, `IDEA_JUGADOR`, `IDEA_TABLERO`, `IDEA_CASILLA`, `IDEA_TURNO`, `IDEA_PREGUNTA`, `IDEA_RESPUESTA` | ✅ en `init.sql` y migraciones locales; ❌ sin `IDEA_EFECTO` |
+| Infraestructura | servicio `:3100`, proxy en Nginx/Vite, allowlist `idea-party`, build secuencial en deploy | ✅ en el repo; pendiente de desplegar y verificar en producción |
+
+El dau, el movimiento, los efectos y la victoria los decide el servidor; el cliente solo recibe y
+anima el resultado. El token de reconexión es propio del nuevo servicio y nunca se registra en logs.
+
+### 15.3 Convenciones conservadas y deuda
+
+CommonJS en servicios Node, ESM en Vue; identificadores SQL y enums en catalán; nunca `sync()` de
+Sequelize para alterar el esquema; migraciones IDEA idempotentes, **incluidas en `db-compat.sh`
+desde D-20** con verificación de forma (la migración de datos del 24/11 sigue siendo manual); `SliderInt` de Unity limitado a `int` frente a DTO `long`; y paridad de
+nombres de evento entre Vue y Unity si se decide ampliar esos clientes (D-15). Cualquier cambio de
+contrato debe documentarse primero en `IDEA_PARTY.md` y `03-arquitectura-i-protocol.md`.
+
+Las comprobaciones reales de Fase 6 son locales: sintaxis de Compose, `node --check`, `sh -n`,
+`nginx -t`, tests del servicio, build del frontend y smoke HTTP/WS con Compose. No se han ejecutado
+el CI remoto, el deploy, la migración de volúmenes desplegados ni la validación en dos pantallas.

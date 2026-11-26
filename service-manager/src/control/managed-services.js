@@ -3,6 +3,7 @@ const fs = require('node:fs');
 // El cliente solo conoce el nombre lógico; el contenedor y el host los decide el servidor.
 const MAPA_POR_DEFECTO = {
     game: { container: 'game_service', host: 'local' },
+    'idea-party': { container: 'idea-party-service', host: 'local' },
     frontend: { container: 'vue_frontend', host: 'local' },
     xampp: { container: 'xampp_container2', host: 'local' },
     manager: { container: 'service_manager', host: 'local' }

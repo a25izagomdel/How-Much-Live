@@ -14,7 +14,7 @@ git fetch origin main
 git checkout "$HEAD_SHA"
 sh scripts/db-compat.sh
 # Builds seqüencials: el frontend npm install pot morir per OOM si es
-# construeixen les tres imatges en paral·lel (exit 137).
+# construeixen les quatre imatges en paral·lel (exit 137).
 docker-compose build game-service
 docker-compose build service-manager
 docker-compose build frontend
@@ -28,17 +28,17 @@ Què implica:
 |---|---|
 | `git sparse-checkout set --no-cone '/*' '!/Unity/'` | Configura el working tree del servidor per excloure `Unity/`: el client d'escriptori es versiona a `develop`/`main`, però no s'ha de desplegar. És idempotent i s'executa abans del `fetch`/`checkout` perquè la primera vegada el servidor encara no té res descarregat. La resta de fitxers (i els build de Docker) no canvien: cap Dockerfile fa servir `Unity/` com a context |
 | `git fetch origin main` + `git checkout "$HEAD_SHA"` | Desplega exactament el SHA que va passar el CI (`workflow_run.head_sha`), no un `main` mòbil que pot haver canviat mentre esperava l'aprovació. El checkout deixa el HEAD separat; els propers deploys fan fetch i checkout d'un altre SHA. Comprova `git status` si el directori té canvis locals |
-| `db-compat.sh` | Aplica les cinc migracions idempotents vigents, en ordre i amb fail-fast: `2026-11-17_rejoin_token.sql` (columna, `UUID()`, `NOT NULL`, índex únic), `2026-11-17_bigint_preguntas.sql` (`PREGUNTA` a `BIGINT`), `2026-11-19_pregunta_imagen.sql` (`imagen_*`), `2026-11-22_pregunta_duplicados_unique.sql` (`UNIQUE (enunciat, id_categoria)`) i `2026-11-22_respuesta_valor_bigint.sql` (`RESPUESTA.valor_estimat` a `BIGINT`). És l'**única** migració automàtica; si el contenidor no existeix no fa res. Si alguna falla, el job falla i **no** es reconstrueix el stack |
-| `build <servei>` (un a un) + `up -d --no-build` | Reconstrueix les imatges seqüencialment i recrea els contenidors sense tornar-les a construir. Evita el pic de memòria de `up -d --build`, que construeix les tres imatges en paral·lel i pot fer que el `npm install` del frontend acabi amb exit 137 (OOM) en una VM petita. Els serveis estan caiguts o servint la versió vella mentre dura la construcció |
-| `health-check.sh` | Comprova amb reintents (30 × 2 s per endpoint) `/api/health` (inclòs `adminConfigured:true`), `/api/health/db` (`SELECT 1`), `/health` (directe del gestor), `/manager/health` (via Nginx) i el handshake `/ws` (HTTP 101) amb un `Origin` permès. Si alguna falla, el job de deploy falla explícitament; no llegeix `.env` ni secrets |
+| `db-compat.sh` | Aplica les set migracions idempotents vigents, en ordre i amb fail-fast: `2026-11-17_rejoin_token.sql` (columna, `UUID()`, `NOT NULL`, índex únic), `2026-11-17_bigint_preguntas.sql` (`PREGUNTA` a `BIGINT`), `2026-11-19_pregunta_imagen.sql` (`imagen_*`), `2026-11-22_pregunta_duplicados_unique.sql` (`UNIQUE (enunciat, id_categoria)`), `2026-11-22_respuesta_valor_bigint.sql` (`RESPUESTA.valor_estimat` a `BIGINT`), `2026-11-25_idea_party_fase2.sql` i `2026-11-25_idea_party_fase3.sql` (taules `IDEA_*`). Després executa `scripts/db-compat-check.sql`, de només lectura, que verifica la forma de l'esquema IDEA i aborta abans del build si no coincideix. És l'**única** migració automàtica; si el contenidor no existeix no fa res. Si alguna falla, el job falla i **no** es reconstrueix el stack |
+| `build <servei>` (un a un) + `up -d --no-build` | Reconstrueix les imatges seqüencialment i recrea els contenidors sense tornar-les a construir. Evita el pic de memòria de `up -d --build`, que construeix les quatre imatges en paral·lel i pot fer que el `npm install` del frontend acabi amb exit 137 (OOM) en una VM petita. Els serveis estan caiguts o servint la versió vella mentre dura la construcció |
+| `health-check.sh` | Comprova amb reintents (30 × 2 s per endpoint) `/api/health` (inclòs `adminConfigured:true`), `/api/health/db` (`SELECT 1`), `/idea-party/api/health` i `/idea-party/api/health/db` (7 taules `IDEA_*`), `/health` (directe del gestor), `/manager/health` (via Nginx) i els handshake `/ws` i `/idea-party/ws` (HTTP 101) amb un `Origin` permès. Si alguna falla, el job de deploy falla explícitament; no llegeix `.env` ni secrets |
 
 Per comprovar la exclusió al servidor: `git -C "$DEPLOY_PATH" sparse-checkout list` ha de mostrar
 `/*` i `!/Unity/`. Per tornar a materialitzar el directori en un entorn que no sigui producció:
 `git -C "$DEPLOY_PATH" sparse-checkout disable`.
 
 Més enllà d'aquest pas de compatibilitat, el workflow **no** aplica altres migracions. Les de
-`database/migrations/` que no siguin les cinc vigents (les històriques del 15/11) s'han d'aplicar a
-mà (vegeu §3). La verificació
+`database/migrations/` que no siguin les set vigents (les històriques del 15/11 i la de rangos del
+24/11, que requereix finestra sense partides) s'han d'aplicar a mà (vegeu §3). La verificació
 automàtica posterior la fa `scripts/health-check.sh` (§6) i la verificació funcional segueix sent
 manual (§6); les proves les executa el workflow de CI (vegeu §1.1).
 
@@ -54,7 +54,7 @@ manual (§6); les proves les executa el workflow de CI (vegeu §1.1).
 | Workflow | Quan corre | Què fa |
 |---|---|---|
 | `.github/workflows/ci.yml` (`name: CI`) | `push` i `pull_request` a `main` i `develop` | Node 24.12; `node --check` de tots els `.js` de serveis i tests (inclòs `service-manager/tests`), `npm run build` del frontend, `npm --prefix service-manager test` (gestor amb un Docker fals, sense Docker real) i un job d'integració amb MySQL 8 efímer, `service-manager` i `game-service` en marxa, que executa `npm test` (43 proves d'integració), 12 proves unitàries i 4 de REST (`DADES_INTEGRATION=1`) |
-| `.github/workflows/deploy.yml` | `workflow_run` del workflow `CI` quan acaba | Només si `conclusion == success`, `event == push` i `head_branch == main`; `environment: production`, `concurrency: production-deploy` (sense cancel·lar en curs) i `timeout-minutes: 20`; SSH, `db-compat.sh`, builds seqüencials de les tres imatges i `health-check.sh` |
+| `.github/workflows/deploy.yml` | `workflow_run` del workflow `CI` quan acaba | Només si `conclusion == success`, `event == push` i `head_branch == main`; `environment: production`, `concurrency: production-deploy` (sense cancel·lar en curs) i `timeout-minutes: 20`; SSH, `db-compat.sh` + check d'esquema, builds seqüencials de les quatre imatges i `health-check.sh` |
 
 El job de deploy té `environment: production` i la URL del lloc és literal
 `https://grup2howmuch.dam.inspedralbes.cat`. **No s'hi pot fer servir `secrets.PRODUCTION_URL`**:
@@ -173,8 +173,10 @@ Docker de producció ni substituir `service-manager/`.
 | `2026-11-17_bigint_preguntas.sql` | Passa `PREGUNTA.resposta_correcta`, `minimo` i `maximo` a `BIGINT` | **Automàticament** a cada desplegament, via `db-compat.sh`, després de la del token. Idempotent i sense efecte si ja hi és |
 | `2026-11-19_pregunta_imagen.sql` | Afegeix `PREGUNTA.imagen_url`, `imagen_keyword` i `imagen_alt`, i omple els metadats de les 15 preguntes inicials | **Automàticament** a cada desplegament, via `db-compat.sh`, en tercer lloc. Idempotent i sense efecte si ja hi és; la imatge final la resol Unsplash de forma opcional |
 | `2026-11-22_pregunta_duplicados_unique.sql` | Reassigna les `RONDA` de duplicats exactes i afegeix `UNIQUE (enunciat(190), id_categoria)` per evitar preguntes repetides en importar | **Automàticament** a cada desplegament, via `db-compat.sh`, en quart lloc. Idempotent; no esborra files alienes i aborta si hi ha col·lisions de prefix |
-| `2026-11-22_respuesta_valor_bigint.sql` | Passa `RESPUESTA.valor_estimat` de `INT` a `BIGINT` | **Automàticament** a cada desplegament, via `db-compat.sh`, en cinquè i darrer lloc. Idempotent i sense efecte si ja hi és |
-| `2026-11-24_rangos_preguntas_descentradas.sql` | Descentra els rangs de les preguntes 16-499: manté `resposta_correcta` i mou `minimo`/`maximo` (id parell ~25 %, imparell ~75 %) | **Manual**; no l'aplica `db-compat.sh` perquè és un canvi de dades, no d'esquema. Idempotent i amb guarda per enunciat i valors antics |
+| `2026-11-22_respuesta_valor_bigint.sql` | Passa `RESPUESTA.valor_estimat` de `INT` a `BIGINT` | **Automàticament** a cada desplegament, via `db-compat.sh`, en cinquè lloc. Idempotent i sense efecte si ja hi és |
+| `2026-11-25_idea_party_fase2.sql` | Crea `IDEA_PARTIDA`, `IDEA_JUGADOR`, `IDEA_TABLERO` i `IDEA_CASILLA` amb `IF NOT EXISTS` | **Automàticament** via `db-compat.sh`, en sisè lloc (D-20). No repara taules existents amb forma derivada: ho detecta `db-compat-check.sql` |
+| `2026-11-25_idea_party_fase3.sql` | Crea `IDEA_TURNO`, `IDEA_PREGUNTA` i `IDEA_RESPUESTA` amb `IF NOT EXISTS` | **Automàticament** via `db-compat.sh`, en setè i darrer lloc (D-20). Depèn de Fase 2 per les FK |
+| `2026-11-24_rangos_preguntas_descentradas.sql` | Descentra els rangs de les preguntes 16-499: manté `resposta_correcta` i mou `minimo`/`maximo` (id parell ~25 %, imparell ~75 %) | **Manual**; no l'aplica `db-compat.sh` perquè és un canvi de dades, no d'esquema (D-20 no l'afegeix al desplegament). Idempotent i amb guarda per enunciat i valors antics |
 | `2026-11-15_compat_rejoin_token_nullable.sql` | Fa nullable `PARTICIPANTS.rejoin_token`; no elimina res | Històric. Ja **no** s'aplica automàticament; el substitueix la migració del 17/11 |
 | `2026-11-15_rollback_rejoin_token.sql` | Elimina `PARTICIPANTS.rejoin_token` i el seu índex únic i torna `RESPUESTA.id_participant` a `RESTRICT` | Manual i opcional, **incompatible** amb el codi actual: el deixaria sense poder desar el token |
 
@@ -183,15 +185,16 @@ en una finestra sense sales actives (una ronda oberta té el rang a memòria). N
 preguntes editades per un administrador perquè la guarda comprova enunciat i valors antics, i una
 segona execució no fa res.
 
-Per a un volum antic, `db-compat.sh` aplica les cinc migracions vigents en ordre; no cal executar-les
-a mà. Si cal llançar alguna manualment (diagnòstic, per exemple):
+Per a un volum antic, `db-compat.sh` aplica les set migracions vigents en ordre i després verifica
+la forma de l'esquema IDEA amb `scripts/db-compat-check.sql`; no cal executar-les a mà.
+Si cal llançar alguna manualment (diagnòstic, per exemple):
 
 ```bash
 docker exec -i xampp_container2 /opt/lampp/bin/mysql -u root \
   < database/migrations/2026-11-17_bigint_preguntas.sql
 ```
 
-Gràcies al `db-compat.sh`, l'ordre entre desplegar i migrar les cinc migracions vigents ja no
+Gràcies al `db-compat.sh`, l'ordre entre desplegar i migrar les set migracions vigents ja no
 importa. Si
 el job falla a `db-compat.sh`, el stack **no** es reconstrueix: arregla el MySQL i torna a llançar el
 desplegament, o aplica el fitxer a mà:
@@ -226,10 +229,10 @@ curs queden sense files a la BD. No fer-ho amb gent jugant.
 | Escenari | Acció |
 |---|---|
 | El deploy falla durant el `build` o el `up` | `docker compose up -d` al servidor arrenca amb les imatges anteriors si encara existeixen; si no, cal tornar a construir des del commit anterior |
-| El deploy falla a `db-compat.sh` | El stack **no** s'ha reconstruït i el codi vell continua servint. Arreglar MySQL (`docker start xampp_container2`, comprovar que root no demana contrasenya) i tornar a llançar el workflow |
-| Cal tornar a una versió anterior del codi | `git revert` (o `git reset` sobre `main`) i deixar que el workflow desplegui. Revisa si la reversió toca `database/init.sql`; les cinc migracions vigents no es desfan soles |
+| El deploy falla a `db-compat.sh` o al check d'esquema | El stack **no** s'ha reconstruït i el codi vell continua servint. Arreglar MySQL (`docker start xampp_container2`, comprovar que root no demana contrasenya); si és el check de forma, comparar la definició real de les taules `IDEA_*` amb `init.sql` i corregir-la a mà, i tornar a llançar el workflow |
+| Cal tornar a una versió anterior del codi | `git revert` (o `git reset` sobre `main`) i deixar que el workflow desplegui. Revisa si la reversió toca `database/init.sql`; les set migracions vigents no es desfan soles |
 | Host desconnectat i sala bloquejada | El codi actual transfereix el rol al primer jugador connectat al cap de 60 s (`TEMPS_GRACIA`). Si l'host original torna abans, conserva el rol. No cal cap acció manual |
-| Vols l'esquema igual que `init.sql` | No executis cap rollback: `init.sql` ja inclou el token, els `BIGINT`, les columnes d'imatge i l'índex únic de pregunta. En un volum antic aplica les cinc migracions vigents (§3.1); el rollback del 15/11 és incompatible amb el codi actual |
+| Vols l'esquema igual que `init.sql` | No executis cap rollback: `init.sql` ja inclou el token, els `BIGINT`, les columnes d'imatge, l'índex únic de pregunta i les set taules `IDEA_*`. En un volum antic aplica les set migracions vigents (§3.1); el rollback del 15/11 és incompatible amb el codi actual |
 
 Regla: **les migracions no s'esborren mai**; es corregeixen amb una de nova.
 
@@ -239,7 +242,7 @@ El workflow ja executarà `sh scripts/health-check.sh` al servidor (§1); les or
 comprovació manual equivalent i ampliada:
 
 ```bash
-sh scripts/health-check.sh                       # /api/health, /health, /manager/health i /ws (101)
+sh scripts/health-check.sh                       # /api, /idea-party/api, /health, /manager/health i /ws (101)
 
 curl -fsS http://127.0.0.1:8080/api/health      # { ok: true, rooms: N }
 curl -fsS http://127.0.0.1:8080/manager/health
@@ -375,34 +378,88 @@ docker compose -f docker-compose.demo.yml down
 
 El client d'escriptori viu a `electron/` i reutilitza la SPA de `frontend/`: `main.js` fa
 `win.loadURL(APP_URL)`, on `APP_URL` és `process.env.HOW_MUCH_URL` o, si no hi ha la variable,
-`http://localhost:5173`. No cal recompilar Vue ni copiar `dist`: el renderer carrega el mateix
-origen HTTP que ja serveix Vite (desenvolupament) o Nginx/Caddy (producció), així `/api`, `/ws`,
-`createWebHistory` i `sessionStorage` funcionen igual que al navegador.
+`https://grup2howmuch.dam.inspedralbes.cat`. No cal recompilar Vue ni copiar `dist`: el renderer
+carrega el mateix origen HTTP que ja serveix Vite (desenvolupament) o Nginx/Caddy (producció),
+així `/api`, `/ws`, `createWebHistory` i `sessionStorage` funcionen igual que al navegador.
 
 ### Desenvolupament
 
 ```bash
 cd electron
 npm install
-npm start       # requereix el stack dev en marxa a :5173
+HOW_MUCH_URL=http://localhost:5173 npm start   # requereix el stack dev en marxa a :5173
 ```
 
-### Producció
+### Build local
 
 ```bash
-HOW_MUCH_URL=https://grup2howmuch.dam.inspedralbes.cat npm start
+# Frontend (validació opcional, Electron no l'empqueta)
+cd frontend
+npm install
+npm run build
+
+# Electron: executar a la plataforma corresponent
+cd ../electron
+npm install
+npm run package        # paquet sense instal·lador
+npm run make:linux     # Linux: ZIP + DEB
+npm run make:win32     # Windows: Squirrel setup + ZIP
+npm run make:darwin    # macOS: DMG + ZIP
 ```
 
-També es pot fixar la URL com a valor per defecte a `main.js` per als usuaris que obren
-l'executable directament: `HOW_MUCH_URL` es llegeix a l'arrencada, no en compilar amb
-`npm run make`. Amb HTTPS, `config.js` genera `wss://.../ws`; Caddy fa `reverse_proxy frontend:80`
-i Nginx proxya `/ws` a `game-service`. És mateix origen, per això no cal CORS ni
-`WS_ALLOWED_ORIGINS`.
+`HOW_MUCH_URL` es llegeix a l'arrencada, no en compilar amb `npm run make`. Amb HTTPS,
+`config.js` genera `wss://.../ws`; Caddy fa `reverse_proxy frontend:80` i Nginx proxya `/ws` a
+`game-service`. És mateix origen, per això no cal CORS ni `WS_ALLOWED_ORIGINS`.
 
-`npm run package` i `npm run make` empaqueten amb Electron Forge. Ara mateix només hi ha
-`maker-zip` per a `darwin`/`win32`, i `main.js` referencia `assets/icon.png`, que encara no
-existeix: tots dos punts són pendents. El client necessita el stack desplegat; si el procés de
-`game-service` reinicia, les sales en memòria es perden igual que al web.
+### Publicació automàtica (GitHub Releases)
+
+El workflow `.github/workflows/release-electron.yml` publica instal·ladors quan es crea un tag
+`vX.Y.Z`. No s'executa en PR ni en push normal, i no toca `deploy.yml` ni el deploy web.
+
+Procediment:
+
+```bash
+# 1) Situa't a la branca adequada i actualitza
+git checkout main
+git pull origin main
+
+# 2) Actualitza la versió a electron/package.json (ha de coincidir amb el tag)
+#    Exemple: "version": "1.0.1"
+
+# 3) Valida en local
+cd frontend && npm install && npm run build
+cd ../electron && npm install && node --check main.js && node --check forge.config.js
+
+# 4) Commit dels canvis de versió (només si l'equip ho demana explícitament)
+# git add electron/package.json
+# git commit -m "chore(electron): bump version to 1.0.1"
+
+# 5) Crea i puja el tag
+git tag v1.0.1
+git push origin v1.0.1
+```
+
+GitHub Actions compilarà la matriu Linux/Windows/macOS, recollirà artefactes i crearà o
+actualitzarà la Release `v1.0.1`.
+
+### On descarregar
+
+```text
+GitHub → Repository → Releases → Latest → Assets
+```
+
+### Limitacions
+
+- **Signatura Windows/macOS**: no hi ha certificats configurats. Cal afegir secrets i cablejar-los
+  a `forge.config.js`/workflow abans d'habilitar signatura/notarització.
+- **macOS**: DMG es genera en runner macOS; sense notarització Gatekeeper pot mostrar avisos.
+- **AppImage**: no inclòs per defecte perquè Electron Forge 8 no porta maker oficial; es pot afegir
+  `@reforged/maker-appimage` si s'aprova la dependència addicional.
+- **Icona**: s'inclou `electron/assets/icon.png` i `icon.ico`; el `.icns` es genera al runner macOS.
+  L'icona actual és un placeholder derivat de `frontend/public/favicon.png` (64x64) i convé
+  substituir-la per un asset de més resolució abans d'una release pública.
+- **Electron carrega URL remota**: `HOW_MUCH_URL` és d'execució, no de compilació. El client
+  depèn del stack web desplegat.
 
 ## 9. Problemes habituals
 
@@ -426,3 +483,43 @@ existeix: tots dos punts són pendents. El client necessita el stack desplegat; 
 | Electron mostra `Failed to fetch` en crear sala | La finestra s'ha obert amb `loadFile`/`file://` o apunta a un origen sense stack | Comprovar que `main.js` fa `loadURL(APP_URL)` i que `HOW_MUCH_URL` sigui assolible: `http://localhost:5173` en dev, la URL HTTPS en producció |
 | Electron no connecta el WebSocket | `APP_URL` i `WS_URL` no comparteixen hostname o el stack no és accessible | Fer servir sempre la mateixa URL a `HOW_MUCH_URL`; no barrejar `localhost` amb `127.0.0.1` en producció; revisar Caddy/Nginx i `scripts/health-check.sh` |
 | L'executable obre `localhost:5173` en un altre equip | El valor per defecte de `main.js` és local i la variable no s'ha posat a l'arrencada | Posar la URL de producció com a valor per defecte o en un accés directe que defineixi `HOW_MUCH_URL` |
+
+## 10. IDEA PARTY: infraestructura de Fase 6 aplicada (pendent de desplegar)
+
+Fase 6 s'ha aplicat al repositori, però **no s'ha desplegat a producció**. El servei ja no depèn
+del contenidor manual que es va crear per a proves: `docker-compose.yml` el defineix i Compose el
+gestiona. `frontend/vite.config.js` i `frontend/src/config.js` feien servir els prefixos relatius
+des de Fase 5; Fase 6 completa la part de servidor i de desplegament.
+
+- **Contenidor:** `idea-party-service` amb `build: ./idea-party-service`, port intern `3100` amb
+  `expose` (sense publicar a l'host), `env_file: .env`, xarxa `backend_network`, healthcheck propi i
+  `depends_on` de XAMPP i gestor. **No munta `/var/run/docker.sock`**. El override de dev usa
+  `Dockerfile.dev` i muntura `src/`.
+- **Proxy:** `/idea-party/api/` i `/idea-party/ws` publicats a Nginx amb `Upgrade`, `Connection`,
+  `proxy_read_timeout 3600s` i `proxy_buffering off`; Vite conserva els seus `target` propis. Caddy
+  continua enviant tot a `frontend:80`. `/api`, `/ws` i `/manager` no s'han tocat. Com que
+  `nginx.conf` s'hornea a la imatge, el proper deploy ha de reconstruir `frontend`; aquí només s'ha
+  validat la sintaxi amb `nginx -t`.
+- **Gestor:** `idea-party` és a l'allowlist per defecte (`idea-party-service`) i el servei envia el
+  heartbeat amb `SERVICE_MANAGER_PASSWORD=${MANAGER_PASSWORD}`. Sense `MANAGER_PASSWORD` a
+  producció el registre falla tancat i cal verificar `/manager/services/idea-party` després del
+  desplegament.
+- **CI/deploy:** el job de build ja feia `node --check` i els tests del servei; Fase 6 afegeix un
+  smoke de `/idea-party/api/health` al job d'integració amb MySQL efímer (sense secret de catàleg).
+  `deploy.yml` afegeix `docker-compose build idea-party-service` a la seqüència seqüencial i
+  `scripts/health-check.sh` comprova `/idea-party/api/health`, `/idea-party/api/health/db` i el
+  handshake `/idea-party/ws`. El workflow continua amb `workflow_run`, aprovació manual de
+  `production` i SHA exacte; no s'ha executat des d'aquesta sessió.
+- **Base de dades:** les set taules `IDEA_*` són a `init.sql` i les dues migracions s'han aplicat
+  només al MySQL local. **D-20 (26/11) ha afegit ambdues a `db-compat.sh`** (set migracions en
+  total) i `scripts/db-compat-check.sql` verifica la forma abans del build. El check s'ha provat
+  en lectura contra el MySQL local i amb un `docker` fals per a l'ordre i el fail-fast; **cap
+  desplegament remot ni volum desplegat s'han executat aquí**. Si una taula existeix amb forma
+  derivada, el check aborta: cal corregir-la comparant amb `init.sql`.
+- **Verificació local feta:** sintaxi de Compose, `node --check`, `sh -n`, `nginx -t`, tests del
+  servei, build del frontend i smoke HTTP/WS contra el servei gestionat per Compose al proxy de
+  Vite. Queden pendents el CI remot, el desplegament, la partida completa en dues pantalles i la
+  regressió amb `game-service` aturat.
+
+Pla detallat a [`IDEA_PARTY.md`](IDEA_PARTY.md) §8 i estat a
+[`IDEA_PARTY_PROGRESS.md`](IDEA_PARTY_PROGRESS.md).

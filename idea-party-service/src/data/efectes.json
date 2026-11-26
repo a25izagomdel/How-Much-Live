@@ -1,0 +1,58 @@
+[
+  {
+    "codi_efecte": "avancar_caselles",
+    "tipus": "moviment",
+    "parametres": { "caselles": 2 },
+    "probabilitat": 1,
+    "sentit": "positiu"
+  },
+  {
+    "codi_efecte": "tirada_addicional",
+    "tipus": "tirada",
+    "parametres": { "tirades": 1 },
+    "probabilitat": 1,
+    "sentit": "positiu"
+  },
+  {
+    "codi_efecte": "pregunta_extra",
+    "tipus": "pregunta",
+    "parametres": { "preguntes": 1 },
+    "probabilitat": 1,
+    "sentit": "positiu"
+  },
+  {
+    "codi_efecte": "modalitat_pista",
+    "tipus": "modalitat",
+    "parametres": { "modalitat": "pista" },
+    "probabilitat": 1,
+    "sentit": "positiu"
+  },
+  {
+    "codi_efecte": "retrocedir_caselles",
+    "tipus": "moviment",
+    "parametres": { "caselles": 2 },
+    "probabilitat": 1,
+    "sentit": "negatiu"
+  },
+  {
+    "codi_efecte": "retrocedir_altre",
+    "tipus": "moviment_altre",
+    "parametres": { "caselles": 1, "objectiu": "aleatori" },
+    "probabilitat": 1,
+    "sentit": "negatiu"
+  },
+  {
+    "codi_efecte": "perdre_tirada",
+    "tipus": "tirada",
+    "parametres": { "tirades": 1 },
+    "probabilitat": 1,
+    "sentit": "negatiu"
+  },
+  {
+    "codi_efecte": "modalitat_desfavorable",
+    "tipus": "modalitat",
+    "parametres": { "modalitat": "rang_estret", "durada": 1 },
+    "probabilitat": 1,
+    "sentit": "negatiu"
+  }
+]

@@ -87,7 +87,7 @@ buits funcionals (`CHECK`, entre d'altres).
 | Àrea | Estat | Evidència / forat |
 |---|---|---|
 | **DI — Vue + Vuetify + Pinia** | 🟡 | `frontend/src/views/{Home,Lobby,Question,Results}View.vue`, `components/Leaderboard.vue` i, des del 25/11, `components/EditGameDialog.vue` funcionen; estat centralitzat a `stores/game.js`. Forats: UI barreja HTML/CSS propi amb Vuetify; hi ha transicions de diàleg/formulari/llista i animacions d'entrada, però cap transició entre rutes; `alert()` encara apareix a Home i Question, mentre el lobby i l'administració fan servir `v-snackbar`. |
-| **DI — Electron** | 🟡 | `electron/` amb Electron Forge: `main.js` obre la SPA amb `win.loadURL(APP_URL)` i `HOW_MUCH_URL` per a producció. Sense canvis a Vue ni al protocol; pendents icona i validació de l'instal·lador. |
+| **DI — Electron** | 🟡 | `electron/` amb Electron Forge: `main.js` obre la SPA amb `win.loadURL(APP_URL)` i `HOW_MUCH_URL` per a producció. Workflow `.github/workflows/release-electron.yml` genera instal·ladors en tags `v*`; pendents signatura/notarització, icona d'alta resolució i validació final dels artefactes. |
 | **Unity + UI Toolkit** | 🟡 | Client implementat a `Unity/My project/` (**Unity 6.3 LTS `6000.3.28f1`**): `Assets/UI/` (4 pantalles UXML + 4 components + 5 USS), `Assets/Scripts/` (HTTP `UnityWebRequest`, WS `NativeWebSocket` amb token de reconnexió, `GameManager`, `GameState`, controladors), `NetworkConfig.asset` i `SampleScene.unity` connectada. Pendent de provar en Play dins d'Unity Hub. |
 | **M9 — API REST** | ✅ | `game-service/src/routes.js` + `src/routes/*.js`, validació zod, `enviarError` amb errors 500 opacs. L'alta de participant comprova `estat === 'esperant'` sota `FOR UPDATE` i no exposa token; `PATCH`/`DELETE` exigeixen `x-rejoin-token`. El 25/11 s'afegeix `PUT /api/rooms/:id` (host amb `x-rejoin-token`) i s'amplia `GET /api/rooms/:id`; la ruta genèrica `PUT /api/partidas/:id` no sincronitza la sala en memòria (vegeu §3.2, punt 13). |
 | **M9 — WebSocket** | ✅ | `game-service/src/websockets.js` amb `ws` a `/ws`, verificació d'Origen, sales aïllades, broadcast per sala, reconnexió amb token i snapshot d'estat. `CLOSE_ROUND` (només host) i timeout per mode (`VOTE_TIMEOUT_MS`, o `CONTRARELLOTGE_TIMEOUT_MS` a `contrarellotge`); les tres formes de tancament comparteixen `RondaService.tancar()`. El timer és en memòria. |
@@ -104,6 +104,8 @@ buits funcionals (`CHECK`, entre d'altres).
 | **Documentació kick-off** | ✅ | Aquest `docs/` conté visió, UX/UI, arquitectura i protocol, accés a dades, backlog i auditoria; `doc/` té les guies operatives. |
 | **Seguretat d'administració** | 🟡 | GET públics de preguntes sense `resposta_correcta`; CRUD i import/export darrere `x-admin-token` (`ADMIN_TOKEN`; `dev-admin-token` només en desenvolupament; fail-closed en producció). `/api/health` exposa `adminConfigured` i `/api/health/db` fa `SELECT 1`. |
 | **Proves** | 🟡 | 43 proves d'integració a `game-service/tests/microservices.test.js`, 12 proves unitàries i 4 proves REST a `game-service/tests/dades.test.js` (`DADES_INTEGRATION=1`, 16/16 en total) i 10 proves del gestor a `service-manager/tests/control.test.js` amb un Docker fals. Totes s'executen a `ci.yml`. Passades locals documentades: 38/38 el 18/11, **38/38 el 22/11** amb la tanda fase 1+2 i **43/43 el 23/11** amb el tercer mode; 12/12 unitàries i 16/16 amb REST el 22/11 i 12/12 de nou el 23/11, amb les cinc migracions aplicades; **10/10** del gestor el 24/11. La combinació de 43 + 10 després d'aquesta fusió encara no té una passada completa registrada aquí; els commits de l'editor del 25/11 tampoc tenen una passada registrada i no han afegit casos de prova nous. |
+
+| **IDEA PARTY (microservei independent)** | 🟡 | Fases 1 i 2 executades el 25/11: `idea-party-service/` CommonJS amb `/health`, `/idea-party/api/health`, `/idea-party/api/health/db` (`SELECT 1` + 4 taules `IDEA_*`), WS `/idea-party/ws`, REST `POST/GET /idea-party/api/rooms`, token privat amb comparació de temps constant, símbols, posicions, taulell i gràcia/traspàs de 60 s. Quatre taules `IDEA_*` codificades a `init.sql` i migració manual idempotent nova, **no aplicada a cap volum**; `db-compat.sh` intacte aleshores (D-14; després D-20 l'ha inclòs). Verificat amb 47/47 tests propis, 12/12 de dades i 10/10 del gestor, sense MySQL real, Compose, proxy ni client. **No hi ha preguntes, dau, efectes ni partida completa.** Font: `IDEA_PARTY.md` i `IDEA_PARTY_PROGRESS.md` |
 
 Llegenda: ✅ complert · 🟡 parcial · ❌ absent.
 
@@ -144,10 +146,12 @@ Llegenda: ✅ complert · 🟡 parcial · ❌ absent.
    (`adminConfigured`), `/api/health/db` (`SELECT 1`), `/health`, `/manager/health` i handshake
    `/ws` amb un `Origin` permès. Suite reexecutada el 22/11 amb la tanda integrada (**38/38**) i el
    23/11 amb el tercer mode (**43/43**).
-7. **~~Migracions automàtiques insuficients~~ → resolt.** `db-compat.sh` aplica cinc migracions
-   idempotents, en ordre i amb fail-fast; `init.sql` ja les conté totes. Les cinc s'han aplicat i
-   verificat en local el 22/11 (índex únic i `valor_estimat` `BIGINT`, sense col·lisions de prefix).
-   Els altres fitxers de `database/migrations/` són històrics i no s'han d'aplicar amb aquest codi.
+7. **~~Migracions automàtiques insuficients~~ → resolt.** `db-compat.sh` aplica set migracions
+   idempotents, en ordre i amb fail-fast: les cinc clàssiques (verificades en local el 22/11) i,
+   des de D-20 (26/11), les dues d'IDEA PARTY Fase 2 i Fase 3, amb `scripts/db-compat-check.sql`
+   que valida la forma abans del build. `init.sql` ja les conté totes. Els altres fitxers de
+   `database/migrations/` són històrics o manuals (el de rangos del 24/11 requereix finestra sense
+   partides) i no entren al desplegament automàtic.
 
 El 23/11 s'ha convertit el contrarellotge en un **mode seleccionable** (`contrarellotge`) al costat
 de `clasic` i `impostor`: es tria en crear la sala, al lobby amb `SET_MODE` i, des del 25/11, amb
@@ -338,6 +342,89 @@ registrada aquí. `/api/health` retorna `adminConfigured:true` i `/api/health/db
 El CI les executa amb MySQL 8 efímer i un smoke del proxy Nginx;
 **no s'ha verificat producció, l'URL/secrets del workflow ni Unity Play**. La verificació manual
 completa del joc necessita dues pestanyes (amfitrió i jugador), i el traspàs complet d'host als 60 s
-és manual. Si el volum MySQL és antic, `db-compat.sh` aplica automàticament les cinc migracions
-vigents abans de reconstruir el stack. Unity s'ha de validar a Unity Hub `6000.3.28f1`; Electron
+és manual. Si el volum MySQL és antic, `db-compat.sh` aplica automàticament les set migracions
+vigents i valida la forma abans de reconstruir el stack. Unity s'ha de validar a Unity Hub `6000.3.28f1`; Electron
 s'ha provat arrencant contra el stack local, però el paquetat i la icona no s'han validat aquí.
+
+## 7. IDEA PARTY — Fases 1, 2 i 3 executades, joc pendent (25/11)
+
+El 25/11 s'ha completat la **Fase 0 (anàlisi i documentació)** d'una ampliació anomenada IDEA PARTY:
+un segon mode inspirat en Mario Party amb preguntes, tirades de dau, taulell, caselles especials i
+símbols de jugador. La decisió arquitectònica aprovada és **derivació en client** des del lobby
+existent, amb un microservei nou `idea-party-service/` independent de `game-service`. No s'afegeix
+un quart valor a `utils/modes.js` i no s'estenen `/api`, `/ws` ni els seus payloads.
+
+Amb aprovació explícita s'han executat la **Fase 1** (esquelet CommonJS arrancable amb salut, WS propi
+i registre tolerant al gestor), la **Fase 2** (sales, token privat, símbols, posicions, taulell i
+persistència `IDEA_*`) i la **Fase 3** (pregunta comuna, distàncies `BIGINT`, classificació
+determinista, tirades, tancament de pregunta i adaptador de catàleg `SELECT`). El servei té capes
+`routes → controllers → services → repositories`, DTOs zod `.strict()`, SQL parametritzat i
+transaccions amb `commit` abans de mutar el `Map`. L'ordre de bloqueig és
+`IDEA_PARTIDA → IDEA_TABLERO → IDEA_CASILLA → IDEA_JUGADOR → IDEA_TURNO → IDEA_RESPUESTA`. REST propi:
+`POST/GET /idea-party/api/rooms`, `/health`, `/health/db` (ara amb les set taules) i
+`/catalog/categories` i `/catalog/preguntes` amb usuari `SELECT` dedicat. WS propi: `JOIN_ROOM`,
+`ready`, `START_GAME`, `SUBMIT_ANSWER`, `END_TURN` (només host) i `joined`, `ROOM_STATE`,
+`GAME_STARTED`, `QUESTION_STARTED`, `ANSWER_RECEIVED`, `QUESTION_RESULTS`, `ERROR`; la solució només
+es difon en tancar la pregunta i cap token apareix en logs ni broadcasts. El tancament és idempotent
+per host, última resposta o timeout amb transició a BD sota `FOR UPDATE`. D-11 implementa 60 s de
+gràcia per a sala buida/host desconnectat, traspàs al primer jugador connectat i cancel·lació de
+timers en reconnectar i al shutdown, amb revalidació del successor abans de mutar el `Map`.
+
+`database/init.sql` conté **set** taules noves (`IDEA_PARTIDA`, `IDEA_JUGADOR`, `IDEA_TABLERO`,
+`IDEA_CASILLA`, `IDEA_TURNO`, `IDEA_PREGUNTA`, `IDEA_RESPUESTA`) i existeixen dues migracions manuals
+idempotents, `2026-11-25_idea_party_fase2.sql` i `2026-11-25_idea_party_fase3.sql`. **Ambdues s'han
+aplicat al contenidor MySQL local** amb còpia de seguretat lògica prèvia: verificació amb
+`information_schema` de les set taules InnoDB, FK només interns, zero FK a `PREGUNTA`/`CATEGORIA` i
+columnes `BIGINT` correctes; les taules noves estan buides. Cap volum desplegat les té, però D-20
+(26/11) les ha afegit a `db-compat.sh` amb verificació de forma. No hi ha `CHECK`; els rangs es
+validen als DTO. `simbol` usa
+`utf8mb4_bin` perquè `🚀` i `🪐` xoquen amb `utf8mb4_unicode_ci`.
+
+Verificació real local: `node --check` de tot el servei, **119/119** tests d'`idea-party-service`
+(42 de Fase 4, 6 d'ells de regresió post-QA), **12/12** de `game-service/test:dades`, **10/10** del
+gestor amb Docker fals, YAML de CI vàlid i `git diff --check` sense sortida. Smoke previ amb BD
+forçada a fallar: `/health` i `/idea-party/api/health` responen, `/health/db` i la creació de sala
+fallen de forma segura (503/400) i el WS propi accepta l'handshake mentre `/ws` roman reservat al joc
+existent. Smoke posterior contra MySQL real: `/health/db` 200 amb les set taules,
+`/catalog/categories` i `/catalog/preguntes` 200 sense `resposta_correcta`, filtre `?categoria=`
+aplicat (3 preguntes de Geografia per a `categoria=1`) i handshake `/idea-party/ws` 101. La revisió
+d'aquest smoke va corregir un mapatge del query `categoria` a `id_categoria` al controlador, amb un
+test de regresió nou. L'usuari de catàleg `idea_catalog` té `SELECT` només per columna: llegeix les
+permeses i falla en llegir `imagen_url` o fer `UPDATE`. La revisió QA de Fase 4 va detectar una
+carrera entre el timeout de dau i un `ROLL_DICE` en vol i el doble pas de tancament/obertura (B-1 en
+el flux WS real); tots dos estan corregits amb generació per fase de dau, revalidació abans del
+`commit` i abans de mutar el `Map`, `tancarIObrir()` en una sola transacció i `ERROR` determinista
+únic. Això **no demostra una partida completa ni substitueix la migració al volum desplegat**.
+Riscos residuals documentats: `Map` volàtil, la concurrència només provada amb dobles (no `FOR UPDATE`
+real), finestra entre el `commit` del traspàs i la revalidació pot deixar temporalment el rol de BD i
+el `Map` desincronitzats, i els clients hauran de tractar les cadenes `BIGINT` amb cura (Unity
+`SliderInt` està limitat a `int`).
+
+Decisions tancades per escrit: D-02 (`(distancia ASC, id_jugador ASC)` amb `BigInt`), D-03 (opció B:
+empatats en el tall de la tercera posició reben tirada; `tirades[]` autoritatiu; encert exacte +1),
+D-04 (6 cares generades al servidor), D-05 (*clamp*), D-06 (torn complet i victòria), D-07 (20/10,
+rangs 2..100 i 1..100), D-09 (una pregunta, últim efecte preval), D-10 (8 símbols, `utf8mb4_bin`,
+màxim 8 jugadors), D-11 (gràcia/traspàs), D-12 (*carry-over* amb tope 3), D-13 (usuari dedicat amb
+`SELECT` per columna i `CATALOG_DB_*`; **override 26/11**: Compose usa `DB_USER`/`DB_PASSWORD` per
+decisió explícita de l'operador; sense secrets al repo), D-14 (no afegir la migració a `db-compat.sh`;
+reoberta 26/11 com a D-20) i D-20 (afegir Fase 2 i Fase 3 a `db-compat.sh` amb check de forma).
+Continuen obertes D-01, D-08 i D-15.
+
+Estat real a la data: **no hi ha partida completa d'IDEA PARTY verificada**. Hi ha preguntes,
+distàncies, tirades, dau de 6 cares generat al servidor, moviment amb *clamp*, 8 efectes en JSON,
+modalitat d'una pregunta, *carry-over* i victòria; les correccions QA de Fase 4 estan incloses i
+cobertes per tests. El `Map` és volàtil i es perd en reiniciar el procés. Tampoc hi ha canvis a
+Compose, Nginx/Vite, `deploy.yml`, `health-check.sh`, clients Vue/Unity/Electron ni contractes
+`/api`, `/ws`, `/manager`. `game-service` i `modes.js` romanen intactes. El CI només ha estat ampliat
+al job `build` amb caché, `node --check` i els tests del servei nou; **no s'ha executat a GitHub**.
+
+La proposta completa —visió, independència obligatòria, estructura del servei, REST/WS, model
+`IDEA_*`, riscos, backlog IP-01…IP-17, fases 1–7 i decisions— és a [`IDEA_PARTY.md`](IDEA_PARTY.md).
+L'estat persistent, inclòs el punt de represa, és a [`IDEA_PARTY_PROGRESS.md`](IDEA_PARTY_PROGRESS.md).
+Els documents d'UX, arquitectura, dades, backlog, desplegament i codi s'han ampliat de manera additiva;
+`docs/README.md` i `docs/07-codigo-y-tecnologias.md` encara descriuen només la Fase 0 i queden fora de
+l'abast aprovat.
+
+Qualsevol pas de la Fase 4 endavant, així com aplicar les migracions a un volum desplegat o exposar el
+prefix al proxy, requereix una aprovació nova i específica: aquesta auditoria només registra l'estat,
+no autoritza a crear taules addicionals, migracions, infraestructura ni canvis al client.

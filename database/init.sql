@@ -4,7 +4,7 @@
 -- Aquest fitxer crea:
 --   1. La base de dades HowMuch
 --   2. L'usuari node_user (node_pass) amb privilegis
---   3. L'esquema complet (6 taules)
+--   3. L'esquema complet (13 taules: 6 del joc i 7 d'IDEA PARTY)
 --   4. Dades de prova: categories i preguntes
 --
 -- NOTA: la imatge tomsik68/xampp no executa automàticament els
@@ -151,6 +151,137 @@ CREATE TABLE IF NOT EXISTS RESPUESTA (
 );
 
 -- ============================================
+-- 7. IDEA_PARTIDA (IDEA PARTY, Fase 2)
+-- ============================================
+-- Taules noves del joc IDEA PARTY. No modifiquen les sis taules
+-- anteriors ni afegeixen relacions amb PREGUNTA o CATEGORIA.
+
+CREATE TABLE IF NOT EXISTS IDEA_PARTIDA (
+    id_partida INT AUTO_INCREMENT PRIMARY KEY,
+    codi_partida VARCHAR(4) NOT NULL,
+    estat ENUM('esperant','en curs','acabada') NOT NULL DEFAULT 'esperant',
+    id_categoria INT NULL,
+    longitud_taulell INT NOT NULL,
+    num_torns INT NOT NULL,
+    data_inici DATE NULL,
+
+    CONSTRAINT uq_idea_partida_codi_partida UNIQUE (codi_partida)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- ============================================
+-- 8. IDEA_JUGADOR
+-- ============================================
+
+CREATE TABLE IF NOT EXISTS IDEA_JUGADOR (
+    id_jugador INT AUTO_INCREMENT PRIMARY KEY,
+    codi_partida VARCHAR(4) NOT NULL,
+    nom VARCHAR(100) NOT NULL,
+    simbol VARCHAR(16) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NULL,
+    posicio INT NOT NULL DEFAULT 1,
+    rejoin_token VARCHAR(64) NOT NULL,
+    role ENUM('host','jugador') NOT NULL DEFAULT 'jugador',
+
+    CONSTRAINT uq_idea_jugador_rejoin_token UNIQUE (rejoin_token),
+    CONSTRAINT uq_idea_jugador_codi_partida_nom UNIQUE (codi_partida, nom),
+    CONSTRAINT uq_idea_jugador_codi_partida_simbol UNIQUE (codi_partida, simbol),
+    CONSTRAINT fk_idea_jugador_codi_partida
+        FOREIGN KEY (codi_partida) REFERENCES IDEA_PARTIDA (codi_partida)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- ============================================
+-- 9. IDEA_TABLERO
+-- ============================================
+
+CREATE TABLE IF NOT EXISTS IDEA_TABLERO (
+    id_tablero INT AUTO_INCREMENT PRIMARY KEY,
+    id_partida INT NOT NULL,
+    longitud INT NOT NULL,
+
+    CONSTRAINT uq_idea_tablero_id_partida UNIQUE (id_partida),
+    CONSTRAINT fk_idea_tablero_id_partida
+        FOREIGN KEY (id_partida) REFERENCES IDEA_PARTIDA (id_partida)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- ============================================
+-- 10. IDEA_CASILLA
+-- ============================================
+
+CREATE TABLE IF NOT EXISTS IDEA_CASILLA (
+    id_casilla INT AUTO_INCREMENT PRIMARY KEY,
+    id_tablero INT NOT NULL,
+    numero INT NOT NULL,
+    tipus ENUM('normal','especial','inici','final') NOT NULL,
+    codi_efecte VARCHAR(64) NULL,
+
+    CONSTRAINT uq_idea_casilla_id_tablero_numero UNIQUE (id_tablero, numero),
+    CONSTRAINT fk_idea_casilla_id_tablero
+        FOREIGN KEY (id_tablero) REFERENCES IDEA_TABLERO (id_tablero)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- ============================================
+-- 11. IDEA_TURNO (IDEA PARTY, Fase 3)
+-- ============================================
+-- Torn de preguntes d'una partida IDEA PARTY. id_pregunta és un
+-- identificador lògic del catàleg; no hi ha relació amb el banc
+-- ni amb les categories. Els rangs es validen als DTO del servei.
+
+CREATE TABLE IF NOT EXISTS IDEA_TURNO (
+    id_turno INT AUTO_INCREMENT PRIMARY KEY,
+    id_partida INT NOT NULL,
+    numero INT NOT NULL,
+    estat ENUM('en espera','obert','tancat') NOT NULL DEFAULT 'en espera',
+    id_pregunta INT NULL,
+    modalitat VARCHAR(64) NULL,
+    deadline_vot DATETIME NULL,
+
+    CONSTRAINT uq_idea_turno_id_partida_numero UNIQUE (id_partida, numero),
+    CONSTRAINT fk_idea_turno_id_partida
+        FOREIGN KEY (id_partida) REFERENCES IDEA_PARTIDA (id_partida)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- ============================================
+-- 12. IDEA_PREGUNTA (IDEA PARTY, Fase 3)
+-- ============================================
+-- Còpia de la pregunta assignada al torn. Guarda la resposta
+-- correcta per calcular distàncies al servidor, sense cap
+-- relació amb el banc de preguntes ni amb les categories.
+
+CREATE TABLE IF NOT EXISTS IDEA_PREGUNTA (
+    id_pregunta_idea INT AUTO_INCREMENT PRIMARY KEY,
+    id_turno INT NOT NULL,
+    id_pregunta INT NOT NULL,
+    enunciat VARCHAR(1000) NOT NULL,
+    resposta_correcta BIGINT NOT NULL,
+    unitat VARCHAR(50) NULL,
+    minimo BIGINT NULL,
+    maximo BIGINT NULL,
+
+    CONSTRAINT uq_idea_pregunta_id_turno UNIQUE (id_turno),
+    CONSTRAINT fk_idea_pregunta_id_turno
+        FOREIGN KEY (id_turno) REFERENCES IDEA_TURNO (id_turno)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- ============================================
+-- 13. IDEA_RESPUESTA (IDEA PARTY, Fase 3)
+-- ============================================
+-- Una resposta per jugador i torn. La distància la calcula el
+-- servidor amb BigInt i es desa com a BIGINT.
+
+CREATE TABLE IF NOT EXISTS IDEA_RESPUESTA (
+    id_respuesta INT AUTO_INCREMENT PRIMARY KEY,
+    id_turno INT NOT NULL,
+    id_jugador INT NOT NULL,
+    valor_estimat BIGINT NOT NULL,
+    distancia BIGINT NOT NULL,
+
+    CONSTRAINT uq_idea_respuesta_id_turno_id_jugador UNIQUE (id_turno, id_jugador),
+    CONSTRAINT fk_idea_respuesta_id_turno
+        FOREIGN KEY (id_turno) REFERENCES IDEA_TURNO (id_turno),
+    CONSTRAINT fk_idea_respuesta_id_jugador
+        FOREIGN KEY (id_jugador) REFERENCES IDEA_JUGADOR (id_jugador)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- ============================================
 -- DADES DE PROVA: CATEGORIES
 -- ============================================
 
@@ -200,3 +331,7 @@ VALUES
 SHOW TABLES;
 SELECT COUNT(*) AS total_categories FROM CATEGORIA;
 SELECT COUNT(*) AS total_preguntes FROM PREGUNTA;
+SELECT TABLE_NAME
+FROM information_schema.TABLES
+WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME LIKE 'IDEA%'
+ORDER BY TABLE_NAME;

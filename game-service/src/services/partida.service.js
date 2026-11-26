@@ -4,6 +4,7 @@ const PartidaRepository = require('../repositories/partida.repository.js');
 const RondaRepository = require('../repositories/ronda.repository.js');
 const ParticipantRepository = require('../repositories/participant.repository.js');
 const { obtenirConnexio, alliberarConnexio } = require('../utils/pool.js');
+const { generarCodiPartida, MAX_INTENTS_CODI } = require('../utils/codi.js');
 const AppError = require('../utils/app-error.js');
 
 // Baralla una còpia de l'array amb Fisher–Yates.
@@ -18,12 +19,29 @@ function barallar(items) {
     return baralla;
 }
 
+function esDupEntry(error) {
+    const codi = error?.code || error?.parent?.code || error?.original?.code;
+    return codi === 'ER_DUP_ENTRY';
+}
+
 class PartidaService {
 
-    constructor() {
-        this.repository = new PartidaRepository();
-        this.rondaRepository = new RondaRepository();
-        this.participantRepository = new ParticipantRepository();
+    // Injecció opcional per a les proves: el comportament per defecte és el
+    // mateix de sempre (repositoris reals, pool únic i generador de 4 caràcters).
+    constructor({
+        repository,
+        rondaRepository,
+        participantRepository,
+        obtenirConnexio: obtenirConnexioInjectada,
+        alliberarConnexio: alliberarConnexioInjectada,
+        generarCodi
+    } = {}) {
+        this.repository = repository || new PartidaRepository();
+        this.rondaRepository = rondaRepository || new RondaRepository();
+        this.participantRepository = participantRepository || new ParticipantRepository();
+        this.obtenirConnexio = obtenirConnexioInjectada || obtenirConnexio;
+        this.alliberarConnexio = alliberarConnexioInjectada || alliberarConnexio;
+        this.generarCodi = generarCodi || generarCodiPartida;
     }
 
     async getAll() {
@@ -40,10 +58,24 @@ class PartidaService {
         return partida;
     }
 
-    // Crea la partida, les seves rondes i el participant del host
-    // en una única transacció.
-    async create(data, nom = null) {
-        const conn = await obtenirConnexio();
+    // Crea la partida, les seves rondes i el participant del host en una
+    // única transacció. `reservarCodi` és exclusiu del flux de sales: la
+    // ruta genèrica d'administració passa un codi explícit i no el regenera.
+    async create(data, nom = null, opcions = {}) {
+        if (opcions.reservarCodi) {
+            return this._crearAmbCodiReservat(
+                data,
+                nom,
+                opcions.generarCodi || this.generarCodi
+            );
+        }
+        return this._crearAmbCodiExplicit(data, nom);
+    }
+
+    // Codi triat per l'administrador: es respecta exactament, sense lock ni
+    // reintents (l'únic recurs és la restricció UNIQUE de PARTIDA).
+    async _crearAmbCodiExplicit(data, nom) {
+        const conn = await this.obtenirConnexio();
 
         try {
             await conn.beginTransaction();
@@ -57,57 +89,130 @@ class PartidaService {
                 throw new AppError(409, "El codi de partida ja existeix");
             }
 
-            const partida = await this.repository.create(data, conn);
-
-            // Cada ronda rep una pregunta diferent: es barallen els ids
-            // candidats i se'n prenen tants com rondes hi hagi.
-            const disponibles = await this.rondaRepository.findPreguntaIds(
-                data.id_categoria,
-                conn
-            );
-
-            if (disponibles.length < data.num_rondas) {
-                const preguntes = disponibles.length === 1 ? "pregunta" : "preguntes";
-                const rondes = data.num_rondas === 1 ? "ronda" : "rondes";
-
-                throw new AppError(
-                    400,
-                    `Aquesta categoria només té ${disponibles.length} ${preguntes} i has demanat ${data.num_rondas} ${rondes}. Tria menys rondes o una altra categoria.`
-                );
-            }
-
-            const baralla = barallar(disponibles);
-            const rondes = [];
-
-            for (let i = 1; i <= data.num_rondas; i++) {
-                const ronda = await this.rondaRepository.create({
-                    nombre_ronda: i,
-                    estat: "en espera",
-                    codi_partida: data.codi_partida,
-                    id_pregunta: baralla[i - 1]
-                }, conn);
-
-                rondes.push(ronda);
-            }
-
-            // El host ocupa la primera plaça de la partida.
-            const host = nom
-                ? await this.participantRepository.create({
-                    nom,
-                    codi_partida: data.codi_partida
-                }, conn)
-                : null;
-
+            const resultat = await this.inserirPartida(conn, data, nom);
             await conn.commit();
-
-            return { ...partida, rondes, host };
-
+            return resultat;
         } catch (error) {
-            await conn.rollback();
+            try {
+                await conn.rollback();
+            } catch {
+                // Si la connexió ja és invalidada, conservam l'error original.
+            }
             throw error;
         } finally {
-            alliberarConnexio(conn);
+            this.alliberarConnexio(conn);
         }
+    }
+
+    // Codi de sala: GET_LOCK compartit amb l'altre servei, comprovació de les
+    // dues taules i lock retingut fins al commit (o rollback). Cada candidat
+    // que xoca allibera el seu lock abans de provar el següent.
+    async _crearAmbCodiReservat(data, nom, generarCodi) {
+        for (let intent = 0; intent < MAX_INTENTS_CODI; intent++) {
+            const conn = await this.obtenirConnexio();
+            let codiReservat = null;
+
+            try {
+                await conn.beginTransaction();
+
+                const codi = generarCodi();
+                if (!(await this.repository.reservarCodi(codi, conn))) {
+                    await conn.rollback();
+                    continue;
+                }
+                codiReservat = codi;
+
+                const propi = await this.repository.findByCodiPartida(codi, conn);
+                const altre = await this.repository.codiEnUsAltreServei(codi, conn);
+
+                if (propi || altre) {
+                    await this.alliberarCodi(conn, codi);
+                    codiReservat = null;
+                    await conn.rollback();
+                    continue;
+                }
+
+                const resultat = await this.inserirPartida(
+                    conn,
+                    { ...data, codi_partida: codi },
+                    nom
+                );
+                await conn.commit();
+                return resultat;
+            } catch (error) {
+                try {
+                    await conn.rollback();
+                } catch {
+                    // No es tapai l'error que ha provocat el rollback.
+                }
+                if (esDupEntry(error) && intent < MAX_INTENTS_CODI - 1) {
+                    // La UNIQUE és l'últim recurs: proven un altre codi.
+                    continue;
+                }
+                throw error;
+            } finally {
+                if (codiReservat) await this.alliberarCodi(conn, codiReservat);
+                this.alliberarConnexio(conn);
+            }
+        }
+
+        throw new AppError(503, "No s'ha pogut generar un codi de sala únic");
+    }
+
+    // Un error en alliberar el lock mai ha de substituir l'error real de la
+    // transacció (commit, insert, rollback, ...).
+    async alliberarCodi(conn, codi) {
+        try {
+            await this.repository.alliberarCodi(codi, conn);
+        } catch {
+            // S'ignora a propòsit: la connexió es retorna igualment al pool.
+        }
+    }
+
+    // Feina comuna a les dues vies de creació, dins de la transacció oberta.
+    async inserirPartida(conn, dades, nom) {
+        const partida = await this.repository.create(dades, conn);
+
+        // Cada ronda rep una pregunta diferent: es barallen els ids
+        // candidats i se'n prenen tants com rondes hi hagi.
+        const disponibles = await this.rondaRepository.findPreguntaIds(
+            dades.id_categoria,
+            conn
+        );
+
+        if (disponibles.length < dades.num_rondas) {
+            const preguntes = disponibles.length === 1 ? "pregunta" : "preguntes";
+            const rondes = dades.num_rondas === 1 ? "ronda" : "rondes";
+
+            throw new AppError(
+                400,
+                `Aquesta categoria només té ${disponibles.length} ${preguntes} i has demanat ${dades.num_rondas} ${rondes}. Tria menys rondes o una altra categoria.`
+            );
+        }
+
+        const baralla = barallar(disponibles);
+        const rondes = [];
+
+        for (let i = 1; i <= dades.num_rondas; i++) {
+            const ronda = await this.rondaRepository.create({
+                nombre_ronda: i,
+                estat: "en espera",
+                codi_partida: dades.codi_partida,
+                id_pregunta: baralla[i - 1]
+            }, conn);
+
+            rondes.push(ronda);
+        }
+
+        // El host ocupa la primera plaça de la partida.
+        const host = nom
+            ? await this.participantRepository.create({
+                nom,
+                codi_partida: dades.codi_partida
+            }, conn)
+            : null;
+
+        return { ...partida, codi_partida: dades.codi_partida, rondes, host };
     }
 
     async actualitzarEstat(id_partida, estat) {

@@ -28,6 +28,43 @@ class PartidaRepository {
         return rows[0] || null;
     }
 
+    // Bloqueig advisory compartit amb idea-party-service: el nom del lock
+    // inclou la BD (DATABASE()) i el codi, així cap de les dues taules pot
+    // triar el mateix codi mentre l'altra el té reservat. S'ha d'executar
+    // amb la mateixa connexió de la transacció que després insereix.
+    async reservarCodi(codi_partida, conn) {
+        const files = await consulta(
+            "SELECT GET_LOCK(CONCAT(DATABASE(), ':codi:', ?), 2) AS obtingut",
+            [codi_partida],
+            conn
+        );
+        return files[0]?.obtingut === 1;
+    }
+
+    async alliberarCodi(codi_partida, conn) {
+        return consulta(
+            "SELECT RELEASE_LOCK(CONCAT(DATABASE(), ':codi:', ?)) AS alliberat",
+            [codi_partida],
+            conn
+        );
+    }
+
+    // Lectura a la taula de l'altre servei amb la connexió de la transacció.
+    // Un volum antic pot no tenir IDEA_PARTIDA: en aquest cas el codi és lliure.
+    async codiEnUsAltreServei(codi_partida, conn) {
+        try {
+            const files = await consulta(
+                "SELECT 1 FROM IDEA_PARTIDA WHERE codi_partida = ? LIMIT 1",
+                [codi_partida],
+                conn
+            );
+            return files.length > 0;
+        } catch (error) {
+            if (error?.code === "ER_NO_SUCH_TABLE") return false;
+            throw error;
+        }
+    }
+
     // Bloqueja la fila de la partida dins d'una transacció.
     // Serveix perquè la comprovació del límit de participants sigui atòmica.
     async findByCodiPartidaAmbBloqueig(codi_partida, conn) {

@@ -2,6 +2,7 @@
 import { ref, computed, watch } from 'vue'
 import { useGameStore } from '../stores/game'
 import { API_BASE } from '../config'
+import { useNotification } from '../composables/useNotification'
 
 const props = defineProps({
   modelValue: {
@@ -14,9 +15,10 @@ const props = defineProps({
   },
 })
 
-const emit = defineEmits(['update:modelValue', 'notify', 'updated'])
+const emit = defineEmits(['update:modelValue', 'updated'])
 
 const game = useGameStore()
+const { notify } = useNotification()
 
 const CATEGORIA_GENERAL = 8
 const rondesBase = [1, 3, 5, 10, 15, 20]
@@ -253,19 +255,21 @@ const submitChanges = async () => {
 
     await game.actualizarPartida(payload)
 
-    emit('notify', {
-      type: 'success',
-      text: 'Partida actualitzada correctament.',
+    notify.success('Partida actualitzada correctament.', {
+      title: 'Partida actualitzada',
+      id: `partida-actualitzada:${game.partida.codi_partida}`,
     })
     emit('updated')
     emit('update:modelValue', false)
   } catch (err) {
     const message = err.message || "No s'ha pogut actualitzar la partida."
     formError.value = message
-    emit('notify', {
-      type: 'error',
-      text: message,
-    })
+    if (!err?.notified) {
+      notify.error(message, {
+        title: 'Error en actualitzar la partida',
+        id: 'edit-game-error',
+      })
+    }
   } finally {
     saving.value = false
   }

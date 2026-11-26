@@ -8,6 +8,7 @@ import {
   downloadQuestionsCsv,
 } from '../../services/adminApi'
 import { formatNumeroCa } from '../../utils/format'
+import { useNotification } from '../../composables/useNotification'
 
 const props = defineProps({
   questions: {
@@ -24,7 +25,8 @@ const props = defineProps({
   },
 })
 
-const emit = defineEmits(['refresh', 'notify'])
+const emit = defineEmits(['refresh'])
+const { notify } = useNotification()
 
 const search = ref('')
 const filterCategory = ref(null)
@@ -199,10 +201,16 @@ const saveManual = async () => {
 
     if (editingId.value) {
       await updateQuestion(editingId.value, payload)
-      emit('notify', { type: 'success', text: 'Pregunta actualitzada correctament.' })
+      notify.success('Pregunta actualitzada correctament.', {
+        title: 'Preguntes',
+        id: `question-updated:${editingId.value}`,
+      })
     } else {
       await createQuestion(payload)
-      emit('notify', { type: 'success', text: 'Pregunta creada correctament.' })
+      notify.success('Pregunta creada correctament.', {
+        title: 'Preguntes',
+        id: 'question-created',
+      })
     }
 
     formDialog.value = false
@@ -266,7 +274,10 @@ const handleImportJson = async () => {
           ? "S'ha importat 1 pregunta correctament."
           : `S'han importat ${informe.importades} preguntes correctament.`
 
-    emit('notify', { type: 'success', text: msg })
+    notify.success(msg, {
+      title: 'Importació JSON',
+      id: 'questions-imported',
+    })
     formDialog.value = false
     jsonText.value = ''
     emit('refresh')
@@ -284,9 +295,17 @@ const handleExportCsv = async () => {
   exportingCsv.value = true
   try {
     await downloadQuestionsCsv()
-    emit('notify', { type: 'success', text: 'CSV exportat correctament.' })
+    notify.success('CSV exportat correctament.', {
+      title: 'Exportació CSV',
+      id: 'questions-exported-csv',
+    })
   } catch (err) {
-    emit('notify', { type: 'error', text: err.message || "No s'ha pogut exportar el CSV." })
+    if (!err?.notified) {
+      notify.error(err.message || "No s'ha pogut exportar el CSV.", {
+        title: 'Exportació CSV',
+        id: 'questions-export-error',
+      })
+    }
   } finally {
     exportingCsv.value = false
   }
@@ -304,12 +323,20 @@ const confirmDelete = async () => {
   deleting.value = true
   try {
     await deleteQuestion(questionToDelete.value.id_pregunta)
-    emit('notify', { type: 'success', text: 'Pregunta suprimida correctament.' })
+    notify.success('Pregunta suprimida correctament.', {
+      title: 'Preguntes',
+      id: `question-deleted:${questionToDelete.value.id_pregunta}`,
+    })
     deleteDialog.value = false
     questionToDelete.value = null
     emit('refresh')
   } catch (err) {
-    emit('notify', { type: 'error', text: err.message || "No s'ha pogut suprimir la pregunta." })
+    if (!err?.notified) {
+      notify.error(err.message || "No s'ha pogut suprimir la pregunta.", {
+        title: 'Preguntes',
+        id: 'question-delete-error',
+      })
+    }
     deleteDialog.value = false
   } finally {
     deleting.value = false
