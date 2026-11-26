@@ -271,7 +271,10 @@ tr1-dam-equip2/
 
 `src/main.js` crea la app en este orden: importa estilos de Vuetify, crea la instancia con todos los
 componentes y directivas, registra **Pinia**, **vue-router** y **Vuetify**, y monta en `#app`.
-El CSS principal es `src/assets/estilo.css` (el `main.css` del starter está comentado).
+Desde el 25/11 define el tema oscuro/dorado `howMuchTheme`, valores por defecto de Vuetify
+(botones `pill`, campos con color `primary`) y la transición global `dialog-bottom-transition` para
+`VDialog`. El CSS principal es `src/assets/estilo.css` (el `main.css` del starter está comentado);
+incluye estilos de diálogos, botones y animaciones de entrada.
 
 ### 4.2 Configuración de direcciones
 
@@ -310,7 +313,10 @@ La navegación entre fases **no** la hace el router directamente: los `watch` de
 
 Es el corazón del cliente: guarda la sesión (`codi_partida`, `nom`, `id_participant`,
 `rejoin_token`), los jugadores, las preguntas, la pregunta actual, los resultados, la conexión y el
-socket (que se mantiene fuera de la reactividad, en una variable local).
+socket (que se mantiene fuera de la reactividad, en una variable local). Desde el 25/11
+`configuracio` incluye `nomPartida`, `idCategoria`, `numQuestions`, `numParticipants`,
+`tempsVotSegons` y `tempsResultatsSegons`, y la acción `actualizarPartida()` envía el `PUT` con la
+cabecera `x-rejoin-token`.
 
 - **Persistencia:** la sesión se guarda en `sessionStorage` bajo la clave `howmuch:session`.
   Sobrevive a un F5 y a la navegación interna, pero no a cerrar la pestaña.
@@ -323,7 +329,10 @@ socket (que se mantiene fuera de la reactividad, en una variable local).
 ### 4.5 Vistas y componentes
 
 - `HomeView.vue` — formularios de creación/unirse; ofrece «Tornar a la partida» si hay sesión.
-- `LobbyView.vue` — lista de jugadores con estado *listo*; solo el host ve activo el inicio.
+- `LobbyView.vue` — resumen de configuración (categoría, rondas, modo, aforamiento y tiempos), lista
+  de jugadores con estado *listo*, botón «Editar partida» solo para el host y botón de inicio.
+- `EditGameDialog.vue` — nuevo el 25/11; edita nombre, categoría, rondas, modo, aforamiento, tiempos
+  y preguntas concretas, y llama a `store.actualizarPartida()` (`PUT /api/rooms/:codi`).
 - `QuestionView.vue` — slider entre `minimo` y `maximo`, envío único por ronda, `TimerBar` con el
   deadline del servidor, `v-alert` de errores, botón de cierre del host y foto de la pregunta
   (`imagen_url` de Unsplash, con `imatge` como alternativa local).
@@ -338,8 +347,9 @@ socket (que se mantiene fuera de la reactividad, en una variable local).
 - `src/components/` aún conserva componentes sin usar del starter de Vue (`TheWelcome.vue`,
   `WelcomeItem.vue`, iconos).
 
-> Deuda DI: estilos HTML/CSS escritos a mano mezclados con Vuetify, sin transiciones y errores
-> mostrados con `alert()`. Ver auditoría.
+> Deuda DI: estilos HTML/CSS escritos a mano mezclados con Vuetify y transiciones solo de
+> diálogos/formularios/listas (no entre rutas); `alert()` sigue en `HomeView.vue` y
+> `QuestionView.vue`, aunque el lobby, la administración y el editor usan `v-snackbar`. Ver auditoría.
 
 ### 4.6 Servicio y proxy
 
@@ -372,12 +382,14 @@ el gestor si está definida `SERVICE_MANAGER_URL`.
 | `GET` | `/api/health` | `{ ok: true, rooms: rooms.size }` |
 | `GET` | `/api/preguntes` | Preguntas del JSON estático, **sin** el campo `answer` |
 | `GET` | `/api/categoria` | Categorías con `COUNT` de preguntas (`GROUP BY`); la categoría 8 (General) informa del total |
-| `POST` | `/api/rooms` | Crea sala en memoria + `PARTIDA` + `RONDA`s + participante host en BD |
-| `GET` | `/api/rooms/:id` | Estado resumido de una sala en memoria |
+| `POST` | `/api/rooms` | Crea sala en memoria + `PARTIDA` + `RONDA`s + participante host en BD; acepta `mode` y `nom_partida` opcionales |
+| `GET` | `/api/rooms/:id` | Estado de una sala en memoria: `estat`, `count`, `hostId`, `mode`, `nom_partida`, `id_categoria`, `num_rondas`, `num_participants`, `temps_vot_segons`, `temps_resultats_segons` |
+| `PUT` | `/api/rooms/:id` | Edita la configuración en `esperant`; exige `x-rejoin-token` del host, valida límites y regenera las rondas en transacción; emite `ROOM_STATE` |
 
 `crearSala()` genera un código alfanumérico de 4 caracteres único en el `Map` y inicializa la
-estructura: `jugadors`, `respostes`, `estat`, `ronda`, `preguntes`, `config`, `hostId`,
-`hostParticipantId`, `hostToken`, temporizadores y resultados. `crearPartida()` valida el cuerpo con
+estructura: `jugadors`, `respostes`, `estat`, `ronda`, `nom_partida`, `id_categoria`, `num_rondas`,
+`num_participants`, `preguntes`, `config`, `hostId`, `hostParticipantId`, `hostToken`,
+`tempsVotMs`, `tempsResultatsMs`, temporizadores y resultados. `crearPartida()` valida el cuerpo con
 zod, delega en `PartidaService.create()` y carga las preguntas ya asignadas a las rondas desde MySQL.
 
 > Ojo: `/api/preguntes` lee `src/data/questions.json`, pero las rondas reales eligen filas de la
@@ -395,7 +407,7 @@ routes/*.routes.js  →  controllers/*.controller.js  →  services/*.service.js
 | Capa | Archivos | Responsabilidad |
 |---|---|---|
 | `routes/` | `partida`, `ronda`, `participant`, `resposta` | Declarar los endpoints REST |
-| `dtos/` | 4 archivos | `CrearPartidaDTO` con zod (`z.object`, `z.enum`, `z.iso.date()`) y funciones de respuesta |
+| `dtos/` | 4 archivos | `CrearPartidaDTO` y `ActualitzarPartidaDTO` con zod (`z.object`, `z.enum`, `z.iso.date()`) y funciones de respuesta |
 | `controllers/` | 4 clases estáticas | `safeParse`, llamar al servicio, `enviarError(res, error)` |
 | `services/` | 4 clases | Reglas de negocio y transacciones con `obtenirConnexio()` |
 | `repositories/` | 4 clases | SQL parametrizado, `consulta(sql, params, connexio)` |
@@ -405,7 +417,7 @@ Endpoints REST de los subrouters:
 
 | Recurso | Endpoints |
 |---|---|
-| `/api/partidas` | `GET /`, `GET /:id`, `POST /`, `PATCH /:id/estat`, `DELETE /:id` |
+| `/api/partidas` | `GET /`, `GET /:id`, `POST /`, `PUT /:id`, `PATCH /:id/estat`, `DELETE /:id`. El `PUT` usa `ActualitzarPartidaDTO`, actualiza la BD y recrea rondas, pero no exige token de host ni sincroniza la sala en memoria (riesgo abierto, auditoría §3.2.13) |
 | `/api/rondes` | CRUD de rondas |
 | `/api/participants` | Alta (bloquea `PARTIDA`, exige `esperant`, **sin token** en la respuesta), consulta y baja; `PATCH`/`DELETE` requieren `x-rejoin-token` |
 | `/api/respostes` | Consulta por ronda/participante y creación transaccional (`FOR UPDATE` sobre `RONDA`) |
@@ -413,7 +425,9 @@ Endpoints REST de los subrouters:
 
 `RondaService.tancar()` cierra la ronda en una transacción con el orden de bloqueo
 `RONDA → PARTIDA → RESPUESTA`, valida `oberta → tancada`, recalcula puntos y devuelve las filas
-actualizadas. Los errores 500 se devuelven con el mensaje genérico `Error intern del servidor`.
+actualizadas. `PartidaService.update()` (editor del lobby) bloquea `PARTIDA` con `FOR UPDATE`,
+comprueba `esperant` y aforamiento, actualiza la fila y borra/recrea todas las rondas en la misma
+transacción. Los errores 500 se devuelven con el mensaje genérico `Error intern del servidor`.
 
 Quedan restos sin uso (`utils/db.js`, `utils/errors.js`, `src/diagnostic.js`) del acceso a datos anterior.
 
@@ -429,6 +443,7 @@ persiste cada paso.
 | `JOIN_ROOM` | Entrar o reconectar | `codi_partida`, `nom`; en rejoin añade `id_participant` + `token` |
 | `ready` / `READY` | Marcar preparado | `ready: boolean` |
 | `START_ROUND` | El host inicia ronda | — |
+| `SET_MODE` | El host cambia el modo en `esperant`; el lobby Vue usa `PUT /api/rooms/:id` desde el 25/11 | `mode` |
 | `SUBMIT_ANSWER` | Enviar estimación | `valor_estimat` |
 | `CLOSE_ROUND` | El host cierra la ronda abierta | — (`NOT_HOST` / `ROUND_NOT_ACTIVE` si no procede) |
 | `NEW_GAME` | El host crea otra partida | Configuración de la sala nueva |
@@ -437,8 +452,8 @@ persiste cada paso.
 
 | Mensaje | Contenido |
 |---|---|
-| `joined` | Identidad, `role`, `token` y snapshot de reconexión |
-| `ROOM_STATE` | Jugadores (con `haRespost`), `answered`, roles y estado de la sala |
+| `joined` | Identidad, `role`, `token`, snapshot de reconexión y, desde el 25/11, configuración (`nom_partida`, `id_categoria`, `num_participants`, `temps_vot_segons`, `temps_resultats_segons`) |
+| `ROOM_STATE` | Jugadores (con `haRespost`), `answered`, roles, estado de la sala y la configuración ampliada (`nom_partida`, `id_categoria`, `num_rondas`, `num_participants`, `temps_*_segons`) |
 | `ROUND_STARTED` | Pregunta, `minimo`, `maximo`, `unitat`, `imagen_url`/`imagen_alt` (aditivos), número de ronda y deadline de votación |
 | `ANSWER_RECEIVED` | Confirmación al jugador |
 | `VOTE_PROGRESS` | `answered` / `total` en directo y deadline de votación |
@@ -453,12 +468,14 @@ persiste cada paso.
   `NAME_IN_USE` en lugar de reutilizar la fila. La reconexión exige token y comprueba que el
   participante pertenezca a esa sala.
 - La ronda se cierra de tres formas: cuando `respostes.size === jugadors.size`, con `CLOSE_ROUND`
-  del host y por timeout (`VOTE_TIMEOUT_MS`, 60 s por defecto). Las tres llaman a
+  del host y por timeout (`VOTE_TIMEOUT_MS`, 60 s; `CONTRARELLOTGE_TIMEOUT_MS`, 8 s; o
+  `sala.tempsVotMs`, 5–300 s, configurado en el editor del 25/11). Las tres llaman a
   `finalitzarRonda()`, que usa `sala.tancantRonda` como guard y delega en
   `RondaService.tancar()`. Si la BD falla, deja la ronda abierta, reprograma el timeout y envía un
-  `ERROR` con mensaje genérico. Los resultados avanzan solos al cabo de `TEMPS_RESULTATS` (8 s).
-  Ambos temporizadores se pausan si la sala queda vacía y se reanudan al volver alguien; viven en
-  memoria (no hay columnas `RONDA.temps_limit` ni `RESPUESTA.created_at`).
+  `ERROR` con mensaje genérico. Los resultados avanzan solos al cabo de `TEMPS_RESULTATS` (8 s) o
+  de `sala.tempsResultatsMs` (3–60 s). Ambos temporizadores se pausan si la sala queda vacía y se
+  reanudan al volver alguien; viven en memoria (no hay columnas `RONDA.temps_limit` ni
+  `RESPUESTA.created_at`).
 - El servidor escucha WebSocket solo en `/ws` y `verifyClient` comprueba el `Origin`: se aceptan
   peticiones sin `Origin` (nativas y tests), el mismo *hostname* y la lista `WS_ALLOWED_ORIGINS`; el
   resto recibe 403. Los orígenes loopback (`localhost`, `127.0.0.1`, `::1`) solo se aceptan
@@ -760,10 +777,10 @@ categoría y `BIGINT` de `RESPUESTA`); las dos migraciones históricas del 15/11
 (`SELECT 1`), `/health`, `/manager/health` y el handshake `/ws` (HTTP 101) con un `Origin` permitido;
 si falla, el deploy falla visiblemente. No comprueba las rutas de control del gestor porque exigen
 `x-manager-password` y el script no maneja secretos. El recuento actual es 43 pruebas de integración
-en `microservices.test.js`; el CI las ejecuta con MySQL 8 efímero. La última pasada completa
-documentada fue del conjunto anterior de 38 (**38/38 OK**, 18/11 y 22/11); la suite ampliada a 43
-está pendiente de una ejecución completa registrada aquí. No se ha validado el despliegue en
-producción.
+en `microservices.test.js`; el CI las ejecuta con MySQL 8 efímero. Las pasadas registradas son
+**38/38 OK** del conjunto anterior (18/11 y 22/11) y **43/43 OK** de la suite ampliada (23/11).
+Los commits del editor del 25/11 no añadieron casos de prueba ni tienen una pasada completa
+registrada aquí. No se ha validado el despliegue en producción.
 
 ### 9.5 Entornos y direcciones
 
@@ -792,26 +809,32 @@ Máquina de estados: partida `esperant → en curs → acabada`; ronda `en esper
    BD: nuevos PARTICIPANTS. El socket queda asociado a ws.jugador y ws.sala.
    El alta REST alternativa no devuelve token; PATCH/DELETE exigen x-rejoin-token.
 
-3. Jugadores: ready {ready:true}  →  ROOM_STATE con `answered`/lista de listos.
+3. Host (opcional, solo en `esperant`): PUT /api/rooms/:codi con `x-rejoin-token`
+   {nom_partida, id_categoria, num_rondas, mode, num_participants, temps_*_segons, preguntes_ids?}
+   ← configuración + `partida.rondes`, y `ROOM_STATE` ampliado a todos.
+   BD: UPDATE PARTIDA + DELETE/INSERT RONDA en una transacción con `FOR UPDATE`; se sustituye
+   `sala.preguntes` con las rondas regeneradas.
 
-4. Host: START_ROUND
+4. Jugadores: ready {ready:true}  →  ROOM_STATE con `answered`/lista de listos.
+
+5. Host: START_ROUND
    BD: ronda pasa a `oberta`. Si no hay `imagen_url`, se intenta resolver con Unsplash
    (best-effort, máximo 4 s); el deadline se fija **después** de esa espera.
    ← ROUND_STARTED {pregunta (con imagen_url/imagen_alt), minimo, maximo, unitat, ronda,
                      deadline_vot, durada_vot_ms, ara_servidor_ms}
 
-5. Jugadores: SUBMIT_ANSWER {valor_estimat}  (o host: CLOSE_ROUND)
+6. Jugadores: SUBMIT_ANSWER {valor_estimat}  (o host: CLOSE_ROUND)
    → ANSWER_RECEIVED + VOTE_PROGRESS {answered, total, deadline_vot, durada_vot_ms, ara_servidor_ms}
    BD: RESPUESTA + posición/puntos (transacción con RONDA → PARTIDA → RESPUESTA).
 
-6. Servidor: cierra la ronda por answered === connected, por CLOSE_ROUND o por timeout
-   (VOTE_TIMEOUT_MS, 60 s por defecto; guard local tancantRonda).
+7. Servidor: cierra la ronda por answered === connected, por CLOSE_ROUND o por timeout
+   (VOTE_TIMEOUT_MS, CONTRARELLOTGE_TIMEOUT_MS o `sala.tempsVotMs`; guard local `tancantRonda`).
    RondaService.tancar() valida oberta → tancada, recalcula puntos y devuelve las filas
    ← ROUND_RESULTS {resposta_correcta, results[], deadline_resultats, durada_resultats_ms, ara_servidor_ms}
-   Tras 8 s (si la sala no está vacía) abre la ronda siguiente. El timeout se detiene con la sala
+   Tras 8 s o `sala.tempsResultatsMs` (si la sala no está vacía) abre la ronda siguiente. El timeout se detiene con la sala
    vacía y se reanuda al reconectar; vive en memoria.
 
-7. Última ronda → GAME_FINISH {classificacioFinal}.
+8. Última ronda → GAME_FINISH {classificacioFinal}.
    El host puede enviar NEW_GAME y toda la sala salta a la sala nueva.
 
 F5 / pérdida de red: JOIN_ROOM {codi_partida, id_participant, token}
@@ -852,9 +875,19 @@ docker exec -i xampp_container2 /opt/lampp/bin/mysql -u root < database/migratio
 docker exec -i xampp_container2 /opt/lampp/bin/mysql -u root < database/migrations/2026-11-17_bigint_preguntas.sql
 ```
 
-Si el stack no publica el 8080, las pruebas pueden apuntar al proxy de Vite:
+Si el stack no publica el 8080, las pruebas pueden apuntar al proxy de Vite. Con el gestor abierto
+de CI/desarrollo:
 
 ```bash
+API_BASE_TEST=http://localhost:5173 WS_URL_TEST=ws://localhost:5173/ws \
+MANAGER_VIA_NGINX=http://localhost:5173/manager npm test
+```
+
+Si el gestor exige `x-manager-password`, hay que indicar dónde está y enviar su valor real (el mismo
+`MANAGER_PASSWORD` del proceso del gestor):
+
+```bash
+MANAGER_TEST_URL=http://127.0.0.1:4000 MANAGER_TEST_PASSWORD=<valor_de_MANAGER_PASSWORD> \
 API_BASE_TEST=http://localhost:5173 WS_URL_TEST=ws://localhost:5173/ws \
 MANAGER_VIA_NGINX=http://localhost:5173/manager npm test
 ```
@@ -871,7 +904,8 @@ No dar por hechas estas filas. Detalle y plan en
 | CI con pruebas y gate de deploy (B05) | ✅ | `ci.yml` ejecutará las 43 pruebas de integración, las 16 de datos y las del gestor con Docker falso; `deploy.yml` exige CI exitoso en `main` y `health-check.sh` posterior. Aprobación manual vía *Required reviewers* (configuración de GitHub, no del YAML) |
 | `FOR UPDATE` al responder y orden de bloqueo (B01) | ✅ | `RONDA → PARTIDA → RESPUESTA`; `tancar()` valida la transición y devuelve las filas puntuadas |
 | REST/WS seguros (B02) | ✅ | Alta REST con `esperant` y sin token, `x-rejoin-token` en PATCH/DELETE, errores 500 opacos, `/ws` con verificación de `Origin` |
-| `CLOSE_ROUND` y timeout de voto (B04) | ✅ | Tres vías de cierre con guard `tancantRonda`; `VOTE_TIMEOUT_MS` (60 s por defecto), temporizador en memoria y compensación si falla la BD |
+| `CLOSE_ROUND` y timeout de voto (B04) | ✅ | Tres vías de cierre con guard `tancantRonda`; `VOTE_TIMEOUT_MS` (60 s por defecto), `CONTRARELLOTGE_TIMEOUT_MS` (8 s), tiempos por sala del editor (5–300 s / 3–60 s), temporizador en memoria y compensación si falla la BD |
+| Editor de partida en el lobby (25/11) | 🟡 | `EditGameDialog.vue` + `PUT /api/rooms/:id` con `x-rejoin-token`, regeneración transaccional de rondas y campos WS aditivos; sin pruebas nuevas y con los dos riesgos de autorización/consistencia descritos en la auditoría §3.2.13 |
 | Electron (`electron/`) | 🟡 | Cliente con Forge que abre la SPA por HTTP (`HOW_MUCH_URL`); pendientes icono y validación del instalador |
 | Sequelize (RAD-2) | 🟡 | Modelos `Categoria`/`Pregunta` sin `sync()`, CRUD, DTOs zod, asociación 1-N y borrado transaccional con `FOR UPDATE`. 12 unitarias OK (12/12); 4 REST en CI y local (16/16) |
 | Importación/exportación JSON y CSV (RAD-5) | 🟡 | `validarPregunta()`, `fs.promises`, `csv-parse`/`csv-stringify`, una transacción por importación, duplicados y errores por fila. Endpoint de partida CSV/JSON y del banco |
@@ -925,7 +959,8 @@ Orden pendiente: **icono y paquete de Electron + validación del gestor M9 en pr
 - Verificación disponible aquí: `npm run build` (frontend, ejecutado en el contenedor),
   `node --check <archivo>` o `node -e "require('./src/routes.js')"` (servicios), `npm test`
   (43 pruebas con el stack en marcha; **43/43 OK** el 23/11 con el tercer modo, además del
-  **38/38 OK** del conjunto anterior los días 18 y 22/11), `npm --prefix service-manager test`
+  **38/38 OK** del conjunto anterior los días 18 y 22/11; sin pasada registrada tras los commits
+  del editor del 25/11), `npm --prefix service-manager test`
   (10 pruebas con Docker falso, **10/10** el 24/11), `npm run test:dades` (12 unitarias, **12/12**)
   y con `DADES_INTEGRATION=1` (**16/16**, 4 REST). El CI ejecuta todas con MySQL 8 efímero. Unity
   requiere validación en Play; Electron se ha arrancado contra el stack local, pero su paquete e

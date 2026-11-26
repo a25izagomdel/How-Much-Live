@@ -6,6 +6,7 @@
 //    * - GET api/room/:id (existeix la sala?)
 //    * - GET api/health (veure l'estat del servidor)
 const express = require("express");
+const { WebSocket } = require("ws");
 const preguntas = require("./data/questions.json");
 const partidaRoutes = require("./routes/partida.routes.js");
 const rondaRoutes = require("./routes/ronda.routes.js");
@@ -13,6 +14,7 @@ const participantRoutes = require("./routes/participant.routes.js");
 const respostaRoutes = require("./routes/resposta.routes.js");
 const imageRoutes = require("./routes/image.routes.js");
 const PartidaService = require("./services/partida.service.js");
+const ParticipantService = require("./services/participant.service.js");
 const RondaRepository = require("./repositories/ronda.repository.js");
 
 const categoryRoutes = require("./routes/category.routes.js");
@@ -22,7 +24,11 @@ const { consulta } = require("./utils/pool.js");
 const { enviarError } = require("./utils/http-error.js");
 const AppError = require("./utils/app-error.js");
 const { adminConfigured } = require("./middleware/admin.js");
-const { CrearPartidaDTO, PartidaResponseDTO } = require("./dtos/partida.dto.js");
+const {
+  CrearPartidaDTO,
+  ActualitzarPartidaDTO,
+  PartidaResponseDTO,
+} = require("./dtos/partida.dto.js");
 const { RondaResponseDTO } = require("./dtos/ronda.dto.js");
 const { MODE_PER_DEFECTE, esModeValid } = require("./utils/modes.js");
 
@@ -30,6 +36,7 @@ const { MODE_PER_DEFECTE, esModeValid } = require("./utils/modes.js");
 const CATEGORIA_GENERAL = 8;
 
 const partidaService = new PartidaService();
+const participantService = new ParticipantService();
 const rondaRepository = new RondaRepository();
 
 function crearSala(rooms) {
@@ -40,15 +47,20 @@ function crearSala(rooms) {
 
   const sala = {
     codi_partida,
+    nom_partida: "",
     jugadors: new Map(),
     estat: "esperant",
     ronda: 0,
     num_rondas: 5,
+    id_categoria: CATEGORIA_GENERAL,
+    num_participants: 5,
     preguntes: [],
     respostes: new Map(),
     mode: MODE_PER_DEFECTE,
     impostorId: null,
-    config: { category: null },
+    config: { category: CATEGORIA_GENERAL },
+    tempsVotMs: null,
+    tempsResultatsMs: null,
     hostId: null,
     hostParticipantId: null,
     // Token privat del host per poder-lo reconnectar a la sala nova.
@@ -69,6 +81,42 @@ function crearSala(rooms) {
   };
   rooms.set(codi_partida, sala);
   return sala;
+}
+
+function difondreEstatSala(sala) {
+  const payload = {
+    type: "ROOM_STATE",
+    payload: {
+      codi_partida: sala.codi_partida,
+      nom_partida: sala.nom_partida ?? "",
+      id_categoria: sala.id_categoria ?? CATEGORIA_GENERAL,
+      num_rondas: sala.num_rondas,
+      num_participants: sala.num_participants ?? 5,
+      temps_vot_segons: sala.tempsVotMs ? Math.round(sala.tempsVotMs / 1000) : null,
+      temps_resultats_segons: sala.tempsResultatsMs
+        ? Math.round(sala.tempsResultatsMs / 1000)
+        : null,
+      count: sala.jugadors.size,
+      answered: sala.respostes.size,
+      mode: sala.mode ?? MODE_PER_DEFECTE,
+      jugadors: [...sala.jugadors.values()].map((j) => ({
+        playerId: j.id,
+        id_participant: j.id_participant,
+        nom: j.nom,
+        role: j.role,
+        listo: j.listo ?? false,
+        punts: j.punts ?? 0,
+        haRespost: j.resposta != null,
+      })),
+    },
+  };
+
+  const missatge = JSON.stringify(payload);
+  for (const jugador of sala.jugadors.values()) {
+    if (jugador.ws && jugador.ws.readyState === WebSocket.OPEN) {
+      jugador.ws.send(missatge);
+    }
+  }
 }
 
 function errorValidacio(message, path = "body") {
@@ -109,7 +157,7 @@ async function crearPartida(body = {}, sala) {
   const validation = CrearPartidaDTO.safeParse(partidaData);
 
   if (!validation.success) {
-    const error = new Error("Datos de partida no válidos");
+    const error = new Error("Dades de partida no vàlides");
     error.name = "ValidationError";
     error.issues = validation.error.issues;
     throw error;
@@ -118,6 +166,10 @@ async function crearPartida(body = {}, sala) {
   const partida = await partidaService.create(validation.data, nom);
 
   sala.id_partida = partida.id_partida;
+  sala.nom_partida = typeof body.nom_partida === "string" ? body.nom_partida.trim().slice(0, 60) : "";
+  sala.id_categoria = partida.id_categoria;
+  sala.config.category = partida.id_categoria;
+  sala.num_participants = partida.num_participants;
   sala.hostParticipantId = partida.host?.id_participant ?? null;
   sala.hostToken = partida.host?.rejoin_token ?? null;
   sala.hostName = nom;
@@ -250,11 +302,180 @@ function createRouter(rooms) {
     if (!sala) return res.status(404).json({ error: "La sala no existeix" });
     res.json({
       codi_partida: sala.codi_partida,
+      nom_partida: sala.nom_partida ?? "",
       estat: sala.estat,
       count: sala.jugadors.size,
       hostId: sala.hostId,
       mode: sala.mode,
+      id_categoria: sala.id_categoria ?? CATEGORIA_GENERAL,
+      num_rondas: sala.num_rondas,
+      num_participants: sala.num_participants ?? 5,
+      temps_vot_segons: sala.tempsVotMs ? Math.round(sala.tempsVotMs / 1000) : null,
+      temps_resultats_segons: sala.tempsResultatsMs
+        ? Math.round(sala.tempsResultatsMs / 1000)
+        : null,
     });
+  });
+
+  // Actualitza la configuració de la sala i de la partida a BD mentre està en espera.
+  router.put("/rooms/:id", async (req, res) => {
+    try {
+      const codi = req.params.id.toUpperCase();
+      const sala = rooms.get(codi);
+      if (!sala) {
+        return res.status(404).json({ error: "La sala no existeix" });
+      }
+
+      if (sala.estat !== "esperant") {
+        return res.status(409).json({
+          error: "Només es pot editar la partida abans de començar",
+        });
+      }
+
+      const token = String(req.headers["x-rejoin-token"] || "").trim();
+      let esHostAutoritzat = Boolean(token && sala.hostToken && token === sala.hostToken);
+
+      // Si el rol d'amfitrió s'ha transferit a un altre jugador, validem el seu token.
+      if (!esHostAutoritzat && token && sala.hostId) {
+        const hostActual = sala.jugadors.get(sala.hostId);
+        if (hostActual?.id_participant) {
+          const participantHost = await participantService.getById(hostActual.id_participant);
+          esHostAutoritzat = Boolean(
+            participantHost?.rejoin_token && participantHost.rejoin_token === token
+          );
+        }
+      }
+
+      if (!esHostAutoritzat) {
+        return res.status(403).json({
+          error: "Només l'amfitrió pot editar la partida",
+        });
+      }
+
+      const body = req.body ?? {};
+      const mode = body.mode ?? sala.mode ?? MODE_PER_DEFECTE;
+      if (!esModeValid(mode)) {
+        return res.status(400).json({ error: "Mode de joc no vàlid" });
+      }
+
+      const nomPartida =
+        body.nom_partida !== undefined
+          ? String(body.nom_partida ?? "").trim()
+          : (sala.nom_partida ?? "");
+
+      if (nomPartida.length > 60) {
+        return res.status(400).json({
+          error: "El nom de la partida no pot superar els 60 caràcters",
+        });
+      }
+
+      let tempsVotMs = sala.tempsVotMs ?? null;
+      if (body.temps_vot_segons !== undefined) {
+        if (body.temps_vot_segons === null || body.temps_vot_segons === "") {
+          tempsVotMs = null;
+        } else {
+          const segons = Number(body.temps_vot_segons);
+          if (!Number.isInteger(segons) || segons < 5 || segons > 300) {
+            return res.status(400).json({
+              error: "El temps per pregunta ha de ser un enter entre 5 i 300 segons",
+            });
+          }
+          tempsVotMs = segons * 1000;
+        }
+      }
+
+      let tempsResultatsMs = sala.tempsResultatsMs ?? null;
+      if (body.temps_resultats_segons !== undefined) {
+        if (body.temps_resultats_segons === null || body.temps_resultats_segons === "") {
+          tempsResultatsMs = null;
+        } else {
+          const segons = Number(body.temps_resultats_segons);
+          if (!Number.isInteger(segons) || segons < 3 || segons > 60) {
+            return res.status(400).json({
+              error: "El temps de resultats ha de ser un enter entre 3 i 60 segons",
+            });
+          }
+          tempsResultatsMs = segons * 1000;
+        }
+      }
+
+      const dadesBD = {
+        id_categoria: Number(body.id_categoria ?? sala.id_categoria ?? CATEGORIA_GENERAL),
+        num_rondas: Number(body.num_rondas ?? sala.num_rondas ?? 5),
+        num_participants: Number(body.num_participants ?? sala.num_participants ?? 5),
+        ...(Array.isArray(body.preguntes_ids)
+          ? { preguntes_ids: body.preguntes_ids.map(Number) }
+          : {}),
+      };
+
+      const validation = ActualitzarPartidaDTO.safeParse(dadesBD);
+      if (!validation.success) {
+        return res.status(400).json({ errors: validation.error.issues });
+      }
+
+      if (validation.data.num_participants < sala.jugadors.size) {
+        return res.status(400).json({
+          error: `El màxim de participants no pot ser menor que els jugadors connectats (${sala.jugadors.size}).`,
+        });
+      }
+
+      const partidaActualitzada = await partidaService.update(
+        sala.id_partida,
+        validation.data
+      );
+
+      const files = await rondaRepository.findPreguntesByPartida(sala.codi_partida);
+
+      sala.nom_partida = nomPartida;
+      sala.id_categoria = partidaActualitzada.id_categoria;
+      sala.config.category = partidaActualitzada.id_categoria;
+      sala.num_rondas = partidaActualitzada.num_rondas;
+      sala.num_participants = partidaActualitzada.num_participants;
+      sala.mode = mode;
+      sala.impostorId = null;
+      sala.tempsVotMs = tempsVotMs;
+      sala.tempsResultatsMs = tempsResultatsMs;
+      clearTimeout(sala.timerVot);
+      sala.timerVot = null;
+      sala.deadlineVot = null;
+      sala.duradaVot = null;
+
+      sala.preguntes = files.map((p) => ({
+        id_pregunta: p.id_pregunta,
+        id_ronda: p.id_ronda,
+        enunciat: p.enunciat,
+        unitat: p.unitat,
+        minimo: p.minimo,
+        maximo: p.maximo,
+        resposta_correcta: p.resposta_correcta,
+        nom_categoria: p.nom_categoria ?? null,
+        imagen_url: p.imagen_url ?? null,
+        imagen_keyword: p.imagen_keyword ?? null,
+        imagen_alt: p.imagen_alt ?? null,
+      }));
+
+      difondreEstatSala(sala);
+
+      const respostaPartida = PartidaResponseDTO(partidaActualitzada);
+      respostaPartida.rondes = partidaActualitzada.rondes.map(RondaResponseDTO);
+
+      return res.json({
+        codi_partida: sala.codi_partida,
+        nom_partida: sala.nom_partida,
+        mode: sala.mode,
+        id_categoria: sala.id_categoria,
+        num_rondas: sala.num_rondas,
+        num_participants: sala.num_participants,
+        temps_vot_segons: sala.tempsVotMs ? Math.round(sala.tempsVotMs / 1000) : null,
+        temps_resultats_segons: sala.tempsResultatsMs
+          ? Math.round(sala.tempsResultatsMs / 1000)
+          : null,
+        partida: respostaPartida,
+      });
+    } catch (error) {
+      console.error("[API] error en actualitzar sala:", error.status ?? error.code ?? error.name);
+      return enviarError(res, error);
+    }
   });
   return router;
 }

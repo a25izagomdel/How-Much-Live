@@ -100,7 +100,8 @@ calculi o (c) una transacció l'ha de bloquejar i comprovar.
 | Dada | On viu | Per què |
 |---|---|---|
 | Categories i preguntes | BD | Han de durar entre partides; el banc de preguntes és el producte |
-| Partida (codi, estat, categoria, núm. rondes) | BD | El codi ha de ser únic i l'estat ha de sobreviure al procés |
+| Partida (codi, estat, categoria, núm. rondes, aforament) | BD | El codi ha de ser únic i l'estat ha de sobreviure al procés; categoria, rondes i aforament s'actualitzen en editar la partida |
+| Nom de la partida, mode i temps configurats (`nom_partida`, `mode`, `tempsVotMs`, `tempsResultatsMs`) | Memòria (`rooms`) | Són configuració de la sala en directe; no hi ha columnes noves a `PARTIDA` i es perden si reinicia el procés |
 | Participants (nom i token) | BD | `UNIQUE (codi_partida, nom)` evita noms repetits; `rejoin_token` (únic, generat pel servidor) permet reprendre el participant sense suplantació |
 | Rondes (número, pregunta, estat) | BD | Cal bloquejar-les amb `FOR UPDATE` en respondre i tancar |
 | Respostes (valor, posició, punts) | BD | Amb aquestes files es calcula la classificació SQL sota demanda (`GET /api/partidas/:id/classificacio`); la partida en directe manté un rànquing en memòria |
@@ -118,6 +119,8 @@ calculi o (c) una transacció l'ha de bloquejar i comprovar.
 | CRUD de preguntes i consultes amb `include` de categoria | **Sequelize** (RAD-2) | Models sobre taules existents, sense `sync()`; les escriptures exigeixen `x-admin-token` |
 | GET públic del banc de preguntes | **mysql2** / JSON estàtic | `/api/preguntes` i `/api/preguntas` sense `resposta_correcta`; cap token requerit |
 | Crear partida + rondes + amfitrió | **mysql2**, transacció | Atomicitat: si falla una part, rollback |
+| Actualitzar partida i regenerar rondes (`PUT /api/rooms/:id`, editor del lobby) | **mysql2**, transacció + `FOR UPDATE` sobre `PARTIDA` | Exigeix `esperant` i token d'host; valida preguntes disponibles, actualitza la fila, esborra i recrea `RONDA`, i després sincronitza `sala.preguntes` i difon `ROOM_STATE` |
+| Actualitzar partida (ruta genèrica `PUT /api/partidas/:id`) | **mysql2**, transacció | Fa la part de BD sense demanar token d'host i sense sincronitzar la sala en memòria; risc documentat a `00-auditoria-i-pla.md` §3.2, punt 13 |
 | Unir-se a una partida (WS) | **mysql2**, transacció + `FOR UPDATE` | Bloqueja `PARTIDA` i comprova límit i estat |
 | Alta de participant (REST) | **mysql2**, transacció + `FOR UPDATE` | Bloqueja `PARTIDA` i exigeix `estat === 'esperant'` (409 si no); no retorna el token |
 | Obrir ronda (pregunta no repetida) | **mysql2** | Selecció de preguntes no usades a la partida |
@@ -145,6 +148,13 @@ i `PartidaRepository.findByCodiPartidaAmbBloqueig()` fa el mateix sobre `PARTIDA
 3. **Respondre (concurrència).** `SELECT … FOR UPDATE` sobre `RONDA`, comprovar que és `oberta` i
    inserir la resposta; després recalcula punts dins de la mateixa transacció. Així una resposta
    tardana ja no pot quedar desada sense puntuar mentre una altra transacció tanca la ronda.
+
+A més d'aquestes tres operacions obligatòries, l'editor del lobby (25/11) fa una quarta transacció:
+`PartidaService.update()` bloqueja `PARTIDA` amb `FOR UPDATE`, comprova l'estat i l'aforament,
+comprova que la categoria tingui prou preguntes, actualitza la fila i **esborra i recrea totes les
+`RONDA`** abans de commitar. Si falla qualsevol pas, rollback. El token d'host es comprova a la ruta
+`PUT /api/rooms/:id`, no dins del servei; per això la ruta genèrica `PUT /api/partidas/:id` no és
+equivalent i és un risc obert (vegeu l'auditoria, §3.2, punt 13).
 
 ## 6. Format d'importació de preguntes (JSON)
 

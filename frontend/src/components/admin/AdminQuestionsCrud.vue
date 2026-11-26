@@ -7,6 +7,7 @@ import {
   importQuestionsJson,
   downloadQuestionsCsv,
 } from '../../services/adminApi'
+import { formatNumeroCa } from '../../utils/format'
 
 const props = defineProps({
   questions: {
@@ -57,11 +58,11 @@ const jsonErrors = ref([])
 const questionToDelete = ref(null)
 
 const headers = [
-  { title: 'Enunciado', key: 'enunciat', sortable: true },
-  { title: 'Categoría', key: 'nom_categoria', sortable: true },
-  { title: 'Rango', key: 'rango', align: 'center', sortable: false },
-  { title: 'Respuesta correcta', key: 'resposta_correcta', sortable: false },
-  { title: 'Acciones', key: 'actions', align: 'end', sortable: false },
+  { title: 'Enunciat', key: 'enunciat', sortable: true },
+  { title: 'Categoria', key: 'nom_categoria', sortable: true },
+  { title: 'Rang', key: 'rango', align: 'center', sortable: false },
+  { title: 'Resposta correcta', key: 'resposta_correcta', sortable: false },
+  { title: 'Accions', key: 'actions', align: 'end', sortable: false },
 ]
 
 const categoryOptions = computed(() =>
@@ -100,17 +101,17 @@ const filteredQuestions = computed(() => {
 
 const integerRule = (required = false) => (v) => {
   const s = v === null || v === undefined ? '' : String(v).trim()
-  if (!s) return required ? 'Campo obligatorio' : true
-  return /^-?\d+$/.test(s) || 'Debe ser un número entero válido'
+  if (!s) return required ? 'Camp obligatori' : true
+  return /^-?\d+$/.test(s) || 'Ha de ser un número enter vàlid'
 }
 
 const enunciatRules = [
-  (v) => (v && v.trim().length > 0) || 'El enunciado es obligatorio',
-  (v) => !v || v.trim().length <= 1000 || 'Máximo 1000 caracteres',
+  (v) => (v && v.trim().length > 0) || "L'enunciat és obligatori",
+  (v) => !v || v.trim().length <= 1000 || 'Màxim 1000 caràcters',
 ]
 
 const categoryRules = [
-  (v) => !!v || 'Debes seleccionar una categoría',
+  (v) => !!v || 'Has de seleccionar una categoria',
 ]
 
 const openCreate = (mode = 'manual') => {
@@ -166,19 +167,19 @@ const saveManual = async () => {
     const maxBig = maxStr ? BigInt(maxStr) : null
 
     if (minBig !== null && maxBig !== null && minBig > maxBig) {
-      formError.value = 'El valor mínimo no puede ser mayor que el máximo.'
+      formError.value = 'El valor mínim no pot ser més gran que el màxim.'
       return
     }
     if (minBig !== null && respBig < minBig) {
-      formError.value = 'La respuesta correcta debe ser mayor o igual que el mínimo.'
+      formError.value = 'La resposta correcta ha de ser més gran o igual que el mínim.'
       return
     }
     if (maxBig !== null && respBig > maxBig) {
-      formError.value = 'La respuesta correcta debe ser menor o igual que el máximo.'
+      formError.value = 'La resposta correcta ha de ser més petita o igual que el màxim.'
       return
     }
   } catch {
-    formError.value = 'Los campos numéricos deben ser enteros válidos.'
+    formError.value = 'Els camps numèrics han de ser enters vàlids.'
     return
   }
 
@@ -198,33 +199,33 @@ const saveManual = async () => {
 
     if (editingId.value) {
       await updateQuestion(editingId.value, payload)
-      emit('notify', { type: 'success', text: 'Pregunta actualizada correctamente.' })
+      emit('notify', { type: 'success', text: 'Pregunta actualitzada correctament.' })
     } else {
       await createQuestion(payload)
-      emit('notify', { type: 'success', text: 'Pregunta creada correctamente.' })
+      emit('notify', { type: 'success', text: 'Pregunta creada correctament.' })
     }
 
     formDialog.value = false
     emit('refresh')
   } catch (err) {
-    formError.value = err.message || 'No se pudo guardar la pregunta.'
+    formError.value = err.message || "No s'ha pogut desar la pregunta."
   } finally {
     saving.value = false
   }
 }
 
-// ---------- IMPORTACIÓN JSON ----------
+// ---------- IMPORTACIÓ JSON ----------
 
 const loadJsonExample = () => {
   const sampleCategory = categoryOptions.value[0]?.title || 'Ciència'
   const sample = [
     {
       categoria: sampleCategory,
-      pregunta: '¿Cuántos planetas tiene el sistema solar?',
+      pregunta: 'Quants planetes té el sistema solar?',
       respuesta_correcta: 8,
       minimo: 1,
       maximo: 20,
-      unitat: 'planetas',
+      unitat: 'planetes',
     },
   ]
   jsonText.value = JSON.stringify(sample, null, 2)
@@ -234,7 +235,7 @@ const loadJsonExample = () => {
 const handleImportJson = async () => {
   jsonErrors.value = []
   if (!jsonText.value || !jsonText.value.trim()) {
-    jsonErrors.value = ['Pega un JSON válido antes de importar.']
+    jsonErrors.value = ["Enganxa un JSON vàlid abans d'importar."]
     return
   }
 
@@ -242,7 +243,7 @@ const handleImportJson = async () => {
   try {
     parsed = JSON.parse(jsonText.value)
   } catch (e) {
-    jsonErrors.value = [`Formato JSON inválido: ${e.message}`]
+    jsonErrors.value = [`Format JSON no vàlid: ${e.message}`]
     return
   }
 
@@ -260,8 +261,10 @@ const handleImportJson = async () => {
 
     const msg =
       descartades.length > 0
-        ? `Importadas ${informe.importades} pregunta(s) y descartadas ${descartades.length}.`
-        : `Se ${informe.importades === 1 ? 'ha importado 1 pregunta' : `han importado ${informe.importades} preguntas`} correctamente.`
+        ? `Importades ${informe.importades} ${informe.importades === 1 ? 'pregunta' : 'preguntes'} i descartades ${descartades.length}.`
+        : informe.importades === 1
+          ? "S'ha importat 1 pregunta correctament."
+          : `S'han importat ${informe.importades} preguntes correctament.`
 
     emit('notify', { type: 'success', text: msg })
     formDialog.value = false
@@ -271,7 +274,7 @@ const handleImportJson = async () => {
     jsonErrors.value =
       Array.isArray(err.details) && err.details.length > 0
         ? err.details
-        : [err.message || 'Error al importar el JSON.']
+        : [err.message || 'Error en importar el JSON.']
   } finally {
     importing.value = false
   }
@@ -281,15 +284,15 @@ const handleExportCsv = async () => {
   exportingCsv.value = true
   try {
     await downloadQuestionsCsv()
-    emit('notify', { type: 'success', text: 'CSV exportado correctamente.' })
+    emit('notify', { type: 'success', text: 'CSV exportat correctament.' })
   } catch (err) {
-    emit('notify', { type: 'error', text: err.message || 'No se pudo exportar el CSV.' })
+    emit('notify', { type: 'error', text: err.message || "No s'ha pogut exportar el CSV." })
   } finally {
     exportingCsv.value = false
   }
 }
 
-// ---------- ELIMINAR ----------
+// ---------- SUPRIMIR ----------
 
 const openDeleteConfirm = (item) => {
   questionToDelete.value = item
@@ -301,12 +304,12 @@ const confirmDelete = async () => {
   deleting.value = true
   try {
     await deleteQuestion(questionToDelete.value.id_pregunta)
-    emit('notify', { type: 'success', text: 'Pregunta eliminada correctamente.' })
+    emit('notify', { type: 'success', text: 'Pregunta suprimida correctament.' })
     deleteDialog.value = false
     questionToDelete.value = null
     emit('refresh')
   } catch (err) {
-    emit('notify', { type: 'error', text: err.message || 'No se pudo eliminar la pregunta.' })
+    emit('notify', { type: 'error', text: err.message || "No s'ha pogut suprimir la pregunta." })
     deleteDialog.value = false
   } finally {
     deleting.value = false
@@ -319,8 +322,8 @@ const confirmDelete = async () => {
     <div class="admin-section__toolbar">
       <v-text-field
         v-model="search"
-        label="Buscar pregunta"
-        placeholder="Buscar por enunciado, respuesta o unidad..."
+        label="Cerca una pregunta"
+        placeholder="Cerca per enunciat, resposta o unitat..."
         density="compact"
         variant="outlined"
         hide-details
@@ -331,7 +334,7 @@ const confirmDelete = async () => {
       <v-select
         v-model="filterCategory"
         :items="filterCategoryOptions"
-        label="Filtrar por categoría"
+        label="Filtra per categoria"
         density="compact"
         variant="outlined"
         hide-details
@@ -340,19 +343,20 @@ const confirmDelete = async () => {
       />
 
       <div class="d-flex ga-2 flex-wrap">
-        <v-btn color="primary" variant="flat" @click="openCreate('manual')">
-          + Nueva pregunta
+        <v-btn variant="flat" class="app-btn-primary" @click="openCreate('manual')">
+          + Nova pregunta
         </v-btn>
-        <v-btn color="secondary" variant="tonal" @click="openCreate('json')">
-          Importar JSON
+        <v-btn variant="outlined" class="app-btn-secondary" @click="openCreate('json')">
+          Importa JSON
         </v-btn>
         <v-btn
           color="success"
           variant="tonal"
+          class="font-weight-bold"
           :loading="exportingCsv"
           @click="handleExportCsv"
         >
-          Exportar CSV
+          Exporta CSV
         </v-btn>
       </div>
     </div>
@@ -363,8 +367,8 @@ const confirmDelete = async () => {
       :loading="loading"
       item-value="id_pregunta"
       density="comfortable"
-      no-data-text="No hay preguntas que coincidan con el filtro."
-      items-per-page-text="Filas por página"
+      no-data-text="No hi ha preguntes que coincideixin amb el filtre."
+      items-per-page-text="Files per pàgina"
       class="admin-table"
     >
       <template #item.enunciat="{ item }">
@@ -379,44 +383,52 @@ const confirmDelete = async () => {
 
       <template #item.rango="{ item }">
         <span class="text-caption text-medium-emphasis">
-          {{ item.minimo ?? '—' }} a {{ item.maximo ?? '—' }}
+          {{ formatNumeroCa(item.minimo) }} a {{ formatNumeroCa(item.maximo) }}
         </span>
       </template>
 
       <template #item.resposta_correcta="{ item }">
         <span class="font-weight-medium text-success">
-          {{ item.resposta_correcta }} {{ item.unitat || '' }}
+          {{ formatNumeroCa(item.resposta_correcta) }} {{ item.unitat || '' }}
         </span>
       </template>
 
       <template #item.actions="{ item }">
         <div class="d-flex justify-end ga-2">
-          <v-btn size="small" variant="tonal" color="primary" @click="openEdit(item)">
-            Editar
+          <v-btn size="small" variant="outlined" class="app-btn-secondary" @click="openEdit(item)">
+            Edita
           </v-btn>
-          <v-btn size="small" variant="tonal" color="error" @click="openDeleteConfirm(item)">
-            Eliminar
+          <v-btn size="small" variant="tonal" color="error" class="app-btn-danger" @click="openDeleteConfirm(item)">
+            Suprimeix
           </v-btn>
         </div>
       </template>
     </v-data-table>
 
-    <!-- Diálogo Crear / Editar / Importar JSON -->
-    <v-dialog v-model="formDialog" max-width="700" scrollable>
-      <v-card>
-        <v-card-title class="text-h6 pt-4 px-5">
-          {{ editingId ? 'Editar pregunta' : 'Crear pregunta' }}
+    <!-- Diàleg Crea / Edita / Importa JSON -->
+    <v-dialog v-model="formDialog" max-width="700" scrollable transition="dialog-bottom-transition">
+      <v-card class="app-dialog-card">
+        <v-card-title class="app-dialog-header px-5 py-4">
+          <h3 class="app-dialog-title">
+            {{ editingId ? 'Edita la pregunta' : 'Crea una pregunta' }}
+          </h3>
         </v-card-title>
 
-        <v-tabs v-if="!editingId" v-model="createMode" color="primary" class="px-5">
-          <v-tab value="manual">Creación manual</v-tab>
-          <v-tab value="json">Creación mediante JSON</v-tab>
+        <v-tabs
+          v-if="!editingId"
+          v-model="createMode"
+          color="primary"
+          bg-color="#0d1622"
+          class="px-5 admin-tabs"
+        >
+          <v-tab value="manual">Creació manual</v-tab>
+          <v-tab value="json">Creació mitjançant JSON</v-tab>
         </v-tabs>
 
         <v-divider />
 
-        <v-card-text class="pt-4 px-5">
-          <!-- MODO MANUAL -->
+        <v-card-text class="pt-5 px-5">
+          <!-- MODE MANUAL -->
           <div v-if="editingId || createMode === 'manual'">
             <v-alert
               v-if="formError"
@@ -431,8 +443,8 @@ const confirmDelete = async () => {
             <v-form ref="formRef" @submit.prevent="saveManual">
               <v-textarea
                 v-model="formData.enunciat"
-                label="Enunciado de la pregunta *"
-                placeholder="Escribe el texto completo de la pregunta..."
+                label="Enunciat de la pregunta *"
+                placeholder="Escriu el text complet de la pregunta..."
                 variant="outlined"
                 density="comfortable"
                 rows="2"
@@ -444,7 +456,7 @@ const confirmDelete = async () => {
               <v-select
                 v-model="formData.id_categoria"
                 :items="categoryOptions"
-                label="Categoría asociada *"
+                label="Categoria associada *"
                 variant="outlined"
                 density="comfortable"
                 :rules="categoryRules"
@@ -454,24 +466,24 @@ const confirmDelete = async () => {
               <div class="grid-3 mb-3">
                 <v-text-field
                   v-model="formData.resposta_correcta"
-                  label="Respuesta correcta *"
-                  placeholder="Ej: 1969"
+                  label="Resposta correcta *"
+                  placeholder="Ex.: 1969"
                   variant="outlined"
                   density="comfortable"
                   :rules="[integerRule(true)]"
                 />
                 <v-text-field
                   v-model="formData.minimo"
-                  label="Mínimo"
-                  placeholder="Ej: 1900"
+                  label="Mínim"
+                  placeholder="Ex.: 1900"
                   variant="outlined"
                   density="comfortable"
                   :rules="[integerRule(false)]"
                 />
                 <v-text-field
                   v-model="formData.maximo"
-                  label="Máximo"
-                  placeholder="Ej: 2025"
+                  label="Màxim"
+                  placeholder="Ex.: 2025"
                   variant="outlined"
                   density="comfortable"
                   :rules="[integerRule(false)]"
@@ -481,15 +493,15 @@ const confirmDelete = async () => {
               <div class="grid-2 mb-3">
                 <v-text-field
                   v-model="formData.unitat"
-                  label="Unidad (opcional)"
-                  placeholder="Ej: km, años, litros..."
+                  label="Unitat (opcional)"
+                  placeholder="Ex.: km, anys, litres..."
                   variant="outlined"
                   density="comfortable"
                 />
                 <v-text-field
                   v-model="formData.imagen_keyword"
-                  label="Keyword imagen Unsplash (opcional)"
-                  placeholder="Ej: mount everest himalaya"
+                  label="Paraula clau d'imatge Unsplash (opcional)"
+                  placeholder="Ex.: mount everest himalaya"
                   variant="outlined"
                   density="comfortable"
                 />
@@ -498,15 +510,15 @@ const confirmDelete = async () => {
               <div class="grid-2">
                 <v-text-field
                   v-model="formData.imagen_url"
-                  label="URL de imagen (opcional)"
+                  label="URL de la imatge (opcional)"
                   placeholder="https://..."
                   variant="outlined"
                   density="comfortable"
                 />
                 <v-text-field
                   v-model="formData.imagen_alt"
-                  label="Texto alternativo imagen (opcional)"
-                  placeholder="Descripción de la imagen"
+                  label="Text alternatiu de la imatge (opcional)"
+                  placeholder="Descripció de la imatge"
                   variant="outlined"
                   density="comfortable"
                 />
@@ -514,12 +526,12 @@ const confirmDelete = async () => {
             </v-form>
           </div>
 
-          <!-- MODO JSON -->
+          <!-- MODE JSON -->
           <div v-else>
             <v-alert type="info" variant="tonal" density="compact" class="mb-3">
-              Pega una pregunta individual (objeto JSON), un array de preguntas o
+              Enganxa una pregunta individual (objecte JSON), una matriu de preguntes o
               <code>{ "categories": [...], "preguntes": [...] }</code>.
-              Campos obligatorios: <code>categoria</code> (nombre o ID), <code>pregunta</code> (o <code>enunciat</code>) y <code>respuesta_correcta</code> (entero).
+              Camps obligatoris: <code>categoria</code> (nom o ID), <code>pregunta</code> (o <code>enunciat</code>) i <code>respuesta_correcta</code> (enter).
             </v-alert>
 
             <v-alert
@@ -529,7 +541,7 @@ const confirmDelete = async () => {
               density="compact"
               class="mb-3"
             >
-              <div class="font-weight-bold mb-1">Errores en el JSON:</div>
+              <div class="font-weight-bold mb-1">Errors en el JSON:</div>
               <ul class="pl-4 mb-0">
                 <li v-for="(err, idx) in jsonErrors" :key="idx">{{ err }}</li>
               </ul>
@@ -537,20 +549,20 @@ const confirmDelete = async () => {
 
             <div class="d-flex justify-end mb-2">
               <v-btn size="small" variant="text" color="primary" @click="loadJsonExample">
-                Cargar JSON de ejemplo
+                Carrega un JSON d'exemple
               </v-btn>
             </div>
 
             <v-textarea
               v-model="jsonText"
-              label="JSON de pregunta(s)"
+              label="JSON de preguntes"
               placeholder='{
   "categoria": "Ciència",
-  "pregunta": "¿Cuántos planetas tiene el sistema solar?",
+  "pregunta": "Quants planetes té el sistema solar?",
   "respuesta_correcta": 8,
   "minimo": 1,
   "maximo": 20,
-  "unitat": "planetas"
+  "unitat": "planetes"
 }'
               variant="outlined"
               rows="11"
@@ -559,60 +571,57 @@ const confirmDelete = async () => {
           </div>
         </v-card-text>
 
-        <v-divider />
-
-        <v-card-actions class="px-5 py-3 justify-end">
+        <v-card-actions class="app-dialog-actions px-5 py-3 justify-end ga-2">
           <v-btn
-            variant="text"
+            variant="outlined"
+            class="app-btn-secondary"
             :disabled="saving || importing"
             @click="formDialog = false"
           >
-            Cancelar
+            Cancel·la
           </v-btn>
 
           <v-btn
             v-if="editingId || createMode === 'manual'"
-            color="primary"
             variant="flat"
+            class="app-btn-primary"
             :loading="saving"
             @click="saveManual"
           >
-            {{ editingId ? 'Guardar cambios' : 'Guardar pregunta' }}
+            {{ editingId ? 'Desa els canvis' : 'Desa' }}
           </v-btn>
 
           <v-btn
             v-else
-            color="primary"
             variant="flat"
+            class="app-btn-primary"
             :loading="importing"
             @click="handleImportJson"
           >
-            Importar JSON
+            Importa JSON
           </v-btn>
         </v-card-actions>
       </v-card>
     </v-dialog>
 
-    <!-- Diálogo Confirmar eliminación -->
-    <v-dialog v-model="deleteDialog" max-width="480">
-      <v-card>
-        <v-card-title class="text-h6 pt-4 px-5">
-          Confirmar eliminación
+    <!-- Diàleg Confirma supressió -->
+    <v-dialog v-model="deleteDialog" max-width="480" transition="dialog-bottom-transition">
+      <v-card class="app-dialog-card">
+        <v-card-title class="app-dialog-header px-5 py-4">
+          <h3 class="app-dialog-title">Confirma la supressió</h3>
         </v-card-title>
-        <v-divider />
-        <v-card-text class="pt-4 px-5">
-          <p class="mb-2">¿Estás seguro de que quieres eliminar esta pregunta?</p>
+        <v-card-text class="pt-5 px-5">
+          <p class="mb-2">Segur que vols suprimir aquesta pregunta?</p>
           <v-alert type="warning" variant="tonal" density="compact">
             {{ questionToDelete?.enunciat }}
           </v-alert>
         </v-card-text>
-        <v-divider />
-        <v-card-actions class="px-5 py-3 justify-end">
-          <v-btn variant="text" :disabled="deleting" @click="deleteDialog = false">
-            Cancelar
+        <v-card-actions class="app-dialog-actions px-5 py-3 justify-end ga-2">
+          <v-btn variant="outlined" class="app-btn-secondary" :disabled="deleting" @click="deleteDialog = false">
+            Cancel·la
           </v-btn>
-          <v-btn color="error" variant="flat" :loading="deleting" @click="confirmDelete">
-            Eliminar
+          <v-btn color="error" variant="flat" class="app-btn-danger" :loading="deleting" @click="confirmDelete">
+            Suprimeix
           </v-btn>
         </v-card-actions>
       </v-card>
@@ -644,9 +653,8 @@ const confirmDelete = async () => {
   flex: 0 1 220px;
 }
 
-.admin-table {
-  border: 1px solid rgba(0, 0, 0, 0.12);
-  border-radius: 8px;
+.admin-tabs {
+  border-bottom: 1px solid rgba(142, 101, 60, 0.22);
 }
 
 .grid-3 {

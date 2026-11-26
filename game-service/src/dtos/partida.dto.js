@@ -15,6 +15,16 @@ const CrearPartidaDTO = z.object({
     num_participants: z.number().int().positive()
 });
 
+const ActualitzarPartidaDTO = z.object({
+    id_categoria: z.number().int().positive(),
+
+    num_rondas: z.number().int().positive().max(50),
+
+    num_participants: z.number().int().positive().max(50),
+
+    preguntes_ids: z.array(z.number().int().positive()).optional()
+});
+
 function PartidaResponseDTO(partida) {
     return {
         id_partida: partida.id_partida,
@@ -27,4 +37,4 @@ function PartidaResponseDTO(partida) {
     };
 }
 
-module.exports = { CrearPartidaDTO, PartidaResponseDTO };
+module.exports = { CrearPartidaDTO, ActualitzarPartidaDTO, PartidaResponseDTO };

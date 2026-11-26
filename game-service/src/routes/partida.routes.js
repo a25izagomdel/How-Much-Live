@@ -12,6 +12,7 @@ router.get("/:id/export-json", PartidaController.exportarJSON);
 
 router.get("/:id", PartidaController.getById);
 router.post("/", PartidaController.create);
+router.put("/:id", PartidaController.update);
 router.patch("/:id/estat", PartidaController.actualitzarEstat);
 router.delete("/:id", PartidaController.delete);
 

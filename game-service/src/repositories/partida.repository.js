@@ -68,6 +68,23 @@ class PartidaRepository {
         return this.findById(id_partida, conn);
     }
 
+    async update(id_partida, data, conn = null) {
+        await consulta(
+            `UPDATE PARTIDA
+             SET id_categoria = ?, num_rondas = ?, num_participants = ?
+             WHERE id_partida = ?`,
+            [
+                data.id_categoria,
+                data.num_rondas,
+                data.num_participants,
+                id_partida
+            ],
+            conn
+        );
+
+        return this.findById(id_partida, conn);
+    }
+
     async delete(id, conn = null) {
         const result = await consulta(
             "DELETE FROM PARTIDA WHERE id_partida = ?",

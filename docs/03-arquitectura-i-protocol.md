@@ -96,7 +96,7 @@ Aquests missatges són **plans**: el `type` i els camps conviuen al mateix objec
 | `JOIN_ROOM` | `codi_partida`, `nom`, `id_participant?`, `token?` | Tothom | Amb `id_participant` **cal** el `token` privat per reprendre aquell participant; sense, alta pel nom, només si la partida és `esperant`. Si el nom ja existeix sense token → `NAME_IN_USE` |
 | `ready` / `READY` | `ready: boolean` | Jugadors | Marca *listo* al lobby |
 | `START_ROUND` | — | Amfitrió | Inicia la partida si és `esperant` |
-| `SET_MODE` | `mode: "clasic" \| "impostor" \| "contrarellotge"` | Amfitrió | Només a la sala (`esperant`); canvia el mode i ho difon amb un `ROOM_STATE`. Si no és host → `NOT_HOST`, si ja ha començat → `MODE_LOCKED`, si el valor no és conegut → `MODE_INVALID` |
+| `SET_MODE` | `mode: "clasic" \| "impostor" \| "contrarellotge"` | Amfitrió | Només a la sala (`esperant`); canvia el mode i ho difon amb un `ROOM_STATE`. Si no és host → `NOT_HOST`, si ja ha començat → `MODE_LOCKED`, si el valor no és conegut → `MODE_INVALID`. Continua al protocol; el lobby Vue fa servir `PUT /api/rooms/:id` des del 25/11 |
 | `SUBMIT_ANSWER` | `valor_estimat: number` | Jugadors | Enter dins de `[minimo, maximo]`; una sola vegada per ronda. L'impostor envia un valor dins del mateix `[minimo, maximo]` que els altres jugadors |
 | `NEW_GAME` | `codi_partida` (sala nova) | Amfitrió | Redirigeix tots els jugadors de la sala anterior |
 | `CLOSE_ROUND` | — | Amfitrió | Tanca la ronda oberta abans que tothom respongui; si no és host → `NOT_HOST`, si no hi ha ronda activa → `ROUND_NOT_ACTIVE` |
@@ -108,8 +108,8 @@ a continuació.
 
 | Tipus | Payload | Destinatari |
 |---|---|---|
-| `joined` | `playerId`, `id_participant`, `nom`, `codi_partida`, `role`, `punts`, `listo`, `token`, `estat`, `ronda`, `num_rondas`, `mode`, `pregunta?`, `jaHaRespost`, `resultats?`, `classificacioFinal?`, `deadline_vot?`, `durada_vot_ms?`, `deadline_resultats?`, `durada_resultats_ms?`, `ara_servidor_ms?`, `es_impostor?` | Només al participant que entra. El `token` només s'envia al propi participant; els camps de temps són `null` quan no hi ha comptador actiu. `es_impostor` només apareix quan qui entra és l'impostor d'aquesta ronda, i la seva `pregunta`/`resultats` arriben censurats |
-| `ROOM_STATE` | `codi_partida`, `count`, `answered`, `mode`, `jugadors[{playerId, id_participant, nom, role, listo, punts, haRespost}]` | Tota la sala; `mode` sincronitza el selector del lobby |
+| `joined` | `playerId`, `id_participant`, `nom`, `codi_partida`, `role`, `punts`, `listo`, `token`, `estat`, `ronda`, `num_rondas`, `mode`, `nom_partida`, `id_categoria`, `num_participants`, `temps_vot_segons`, `temps_resultats_segons`, `pregunta?`, `jaHaRespost`, `resultats?`, `classificacioFinal?`, `deadline_vot?`, `durada_vot_ms?`, `deadline_resultats?`, `durada_resultats_ms?`, `ara_servidor_ms?`, `es_impostor?` | Només al participant que entra. El `token` només s'envia al propi participant; els camps de temps són `null` quan no hi ha comptador actiu. La configuració (`nom_partida`, `id_categoria`, `num_participants`, `temps_*_segons`) és additiva des del 25/11. `es_impostor` només apareix quan qui entra és l'impostor d'aquesta ronda, i la seva `pregunta`/`resultats` arriben censurats |
+| `ROOM_STATE` | `codi_partida`, `nom_partida`, `id_categoria`, `num_rondas`, `num_participants`, `temps_vot_segons`, `temps_resultats_segons`, `count`, `answered`, `mode`, `jugadors[{playerId, id_participant, nom, role, listo, punts, haRespost}]` | Tota la sala. Des del 25/11 `mode` i la configuració sincronitzen el resum/diàleg del lobby (el selector antic resta per `SET_MODE`); els camps nous són additius, amb valors per defecte excepte els temps, que són `null` quan no s'han configurat |
 | `ROUND_STARTED` | `nombre_ronda`, `num_rondas`, `question{id_pregunta, enunciat, minimo, maximo, unitat, imagen_url?, imagen_alt?}`, `es_impostor?`, `deadline_vot`, `durada_vot_ms`, `ara_servidor_ms` | Tota la sala, però **un missatge per socket**: l'impostor rep `es_impostor: true` i una pregunta sense enunciat/unitat/`id_pregunta` (però amb els mateixos `minimo`/`maximo` reals); els altres reben la pregunta real i cap camp d'impostor |
 | `ANSWER_RECEIVED` | `accepted: true` | Només a qui respon |
 | `VOTE_PROGRESS` | `answered`, `total`, `deadline_vot`, `durada_vot_ms`, `ara_servidor_ms` | Tota la sala (sense valors de resposta) |
@@ -130,7 +130,11 @@ de resultats.
 **Modes de joc.** El mode (`clasic` per defecte, `impostor` o `contrarellotge`) és configuració de la
 sala en memòria:
 no es desa a BD perquè les sales ja no sobreviuen a un reinici del procés. El host el tria en crear
-la sala (`POST /api/rooms`) o al lobby amb `SET_MODE`, i tothom rep el valor al `ROOM_STATE`. En mode
+la sala (`POST /api/rooms`), al lobby amb `SET_MODE` o, des del 25/11, amb el diàleg «Editar partida»
+que crida `PUT /api/rooms/:id`; tothom rep el valor al `ROOM_STATE`. La resta de la configuració editable
+(`nom_partida`, `id_categoria`, `num_rondas`, `num_participants`, `temps_vot_segons`,
+`temps_resultats_segons`) tampoc afegeix columnes a `PARTIDA`: viu a la sala en memòria, excepte
+categoria/rondes/aforament, que s'actualitzen a la fila BD juntament amb les rondes. En mode
 `impostor`, a l'obrir cada ronda el servidor tria un dels jugadors connectats amb `crypto.randomInt`
 i desa l'id a `sala.impostorId`; pot repetir en rondes consecutives. Només aquell socket rep
 `es_impostor: true` i una pregunta sense enunciat, unitat ni `id_pregunta`, **però amb els mateixos
@@ -145,7 +149,10 @@ En mode `contrarellotge`, cada pregunta té un termini propi més curt
 `VOTE_TIMEOUT_MS` (60 000 ms). El valor es congela en obrir la ronda a `sala.duradaVot` i ja es
 difon amb el camp existent `durada_vot_ms`: no hi ha missatges WS nous, no es desa res a BD i el
 servidor continua sent l'únic que tanca la ronda en vèncer el termini. És un mode únic, no
-combinable amb `impostor`.
+combinable amb `impostor`. Des del 25/11, si la sala té `tempsVotMs` o `tempsResultatsMs` configurats
+a l'editor, aquests valors prevalen sobre els del mode i sobre els 8 s de resultats (`duradaVotPerMode()`
+i `tempsResultatsPerSala()` a `websockets.js`); `null` restaura el valor per defecte. Tampoc hi ha
+columnes noves per a aquests temps.
 
 Els camps de temps són additius i només informatius: `deadline_vot` i `deadline_resultats` són
 epoch-ms absoluts, `durada_*_ms` és la durada configurada i `ara_servidor_ms` és l'hora del
@@ -212,11 +219,12 @@ Hi ha tres vies per tancar una ronda, i totes criden `finalitzarRonda(sala)`:
 2. **Manual**: `CLOSE_ROUND` de l'amfitrió amb la ronda activa (`sala.estat === 'en curs'`, sense
    `rondaTancada` ni `tancantRonda`).
 3. **Timeout**: `programarTancamentVot()` amb `VOTE_TIMEOUT_MS` (60 000 ms per defecte,
-   configurable) o, en mode `contrarellotge`, amb `CONTRARELLOTGE_TIMEOUT_MS` (8 000 ms per
-   defecte). El termini absolut (`deadlineVot`) es desa a la sala: en obrir ronda s'inicia
-   un termini nou, i si la sala queda buida s'atura el `setTimeout` sense allargar el termini; en
-   reconnectar es reprèn el temps restant. Els resultats avancen a la ronda següent al cap de 8 s
-   (`TEMPS_RESULTATS`).
+   configurable), `CONTRARELLOTGE_TIMEOUT_MS` (8 000 ms per defecte) o el valor de la sala
+   `tempsVotMs` configurat a l'editor (5–300 s). El termini absolut (`deadlineVot`) es desa a la
+   sala: en obrir ronda s'inicia un termini nou, i si la sala queda buida s'atura el `setTimeout`
+   sense allargar el termini; en reconnectar es reprèn el temps restant. Els resultats avancen a la
+   ronda següent al cap de 8 s (`TEMPS_RESULTATS`), o al cap de `tempsResultatsMs` (3–60 s) si
+   s'ha configurat a la sala.
 
 El guard local `tancantRonda` evita tancaments duplicats quan coincideixen la darrera resposta, el
 timeout i `CLOSE_ROUND`. `RondaService.tancar()` fa la feina en una transacció amb ordre de bloqueig
@@ -278,10 +286,11 @@ necessita el proxy de Vite o Nginx.
 | `GET/POST/PUT/DELETE` | `/api/preguntas` | CRUD del banc de preguntes (**admin**); els GET públics mai no exposen `resposta_correcta` |
 | `POST` | `/api/preguntas/importar`, `/api/preguntas/importar-csv` | Importació JSON/CSV (**admin**) |
 | `GET` | `/api/preguntas/exportar`, `/api/preguntas/exportar-csv` | Exportació JSON/CSV (**admin**) |
-| `POST` | `/api/rooms` | Crea sala + partida + rondes + amfitrió; retorna codi, `id_participant` i el `token` privat de l'amfitrió |
-| `GET` | `/api/rooms/:codi` | Estat bàsic de la sala (`estat`, `count`, `hostId`) |
+| `POST` | `/api/rooms` | Crea sala + partida + rondes + amfitrió; accepta `mode` i `nom_partida` opcionals; retorna codi, `id_participant`, `mode` i el `token` privat de l'amfitrió |
+| `GET` | `/api/rooms/:codi` | Estat de la sala: `estat`, `count`, `hostId`, `mode`, `nom_partida`, `id_categoria`, `num_rondas`, `num_participants`, `temps_vot_segons`, `temps_resultats_segons` |
+| `PUT` | `/api/rooms/:codi` | Edita la configuració mentre la sala és `esperant`; exigeix `x-rejoin-token` de l'amfitrió (403 si no), 404 si la sala no existeix i 409 si ja ha començat. Cos: `nom_partida`, `id_categoria`, `num_rondas`, `mode`, `num_participants`, `temps_vot_segons`, `temps_resultats_segons`, `preguntes_ids?` |
 | `GET/POST` | `/api/partidas` | Llistat / creació de partides |
-| `GET/DELETE` | `/api/partidas/:id` | Consulta / esborrat |
+| `GET/PUT/DELETE` | `/api/partidas/:id` | Consulta / actualització genèrica / esborrat. El `PUT` valida `id_categoria`, `num_rondas`, `num_participants` i `preguntes_ids?`, actualitza la BD i recrea les rondes, però **no** demana token ni sincronitza la sala en memòria (vegeu `00-auditoria-i-pla.md` §3.2, punt 13) |
 | `GET` | `/api/partidas/:id/classificacio` | Classificació SQL sota demanda amb `JOIN`/`SUM`/`GROUP BY`; no es desa en cap taula |
 | `PATCH` | `/api/partidas/:id/estat` | Canvi d'estat |
 | `GET/POST` | `/api/rondes` | Llistat / creació de rondes |
@@ -335,6 +344,11 @@ Pendent de validació: execució real des d'Unity en Play i en producció.
 - **Una sola font de veritat en memòria per sala.** El `Map rooms` és autoritatiu per a
   connexions, qui ha respost i estat de ronda; la BD desa el que ha de durar (preguntes,
   partides, respostes i punts). Reiniciar `game-service` perd les sales vives.
+- **Edició de la partida abans de començar.** `PUT /api/rooms/:id` autoritza l'host amb el token
+  privat, exigeix `esperant`, actualitza la BD i recrea les rondes en una transacció amb
+  `FOR UPDATE` sobre `PARTIDA`, i després substitueix `sala.preguntes` i emet un `ROOM_STATE` nou.
+  El nom i els temps de la sala són configuració en memòria; categoria, rondes i aforament també
+  s'escriuen a la fila `PARTIDA`. La ruta genèrica `PUT /api/partidas/:id` no fa aquesta sincronització.
 - **El servidor no envia mai `resposta_correcta` abans de tancar la ronda.** Ni el REST ni el
   WS l'exposen durant la votació; els GET públics del banc de preguntes tampoc la contenen.
 - **Preguntes: lectura pública, escriptura privada.** `x-admin-token` protegeix CRUD i

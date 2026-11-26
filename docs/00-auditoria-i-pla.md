@@ -1,12 +1,13 @@
 # Auditoria de l'estat real i pla de treball
 
-Data: 22 de novembre de 2026 · Actualitzat el 24/11 amb el client Electron (`electron/`), el tercer
-mode de joc (`contrarellotge`), el pla de control M9 del gestor i el client Unity administratiu ·
-El port M9 es va commitear a `feature/m9-control-plane-unity-admin` i `develop` ha integrat els
-canvis remots d'Electron, CRUD administratiu i `contrarellotge`; `main` local es manté a `65c72b5`
-i no s'ha publicat · La tanda fase 1+2 va afegir cinc migracions idempotents, token d'administració
-per a les escriptures de preguntes, salut amb comprovació de BD, classificació SQL, proves al CI i
-desplegament del SHA exacte.
+Data: 22 de novembre de 2026 · Actualitzat el 25/11 amb el client Electron (`electron/`), el tercer
+mode de joc (`contrarellotge`), el pla de control M9 del gestor, el client Unity administratiu i
+l'editor de la configuració de partida al lobby · El port M9 es va commitear a
+`feature/m9-control-plane-unity-admin` i `develop` ha integrat els canvis remots d'Electron, CRUD
+administratiu, `contrarellotge` i el PR #15 (`feature/lobby-editar-partida`); `main` local es manté
+a `65c72b5` i no s'ha publicat · La tanda fase 1+2 va afegir cinc migracions idempotents, token
+d'administració per a les escriptures de preguntes, salut amb comprovació de BD, classificació SQL,
+proves al CI i desplegament del SHA exacte.
 
 Aquest document compara l'enunciat complet amb el codi del repositori. No descriu el que
 agradaria tenir, sinó el que hi ha. Les afirmacions es poden contrastar amb l'arxiu indicat.
@@ -15,7 +16,8 @@ agradaria tenir, sinó el que hi ha. Les afirmacions es poden contrastar amb l'a
 
 El **MVP web està sòlid**: crear sala, entrar-hi, lobby, rondes, votació en temps real,
 resultats, classificació, reconnexió després d'un F5, tancament manual i per timeout, tres modes
-(`clasic`, `impostor`, `contrarellotge`), Docker + Nginx + Caddy i CI amb gate de deploy. Hi ha
+(`clasic`, `impostor`, `contrarellotge`), edició de la configuració al lobby abans de començar,
+Docker + Nginx + Caddy i CI amb gate de deploy. Hi ha
 **43 proves d'integració** definides, **12 proves unitàries**, **4 proves REST**
 (`DADES_INTEGRATION=1`, 16/16 en total) i **10 proves del gestor** amb un Docker fals; totes al CI
 (les d'integració amb MySQL 8 efímer). La capa
@@ -27,7 +29,10 @@ contra l'stack local amb les cinc migracions aplicades (**12/12** unitàries i *
 22/11 amb la tanda integrada (**38/38**) i de nou el 23/11 amb el tercer mode (**43/43**). El mode
 `contrarellotge` dóna 8 s per pregunta (configurable amb `CONTRARELLOTGE_TIMEOUT_MS`) i reutilitza
 el camp existent `durada_vot_ms`; no afegeix migracions ni missatges WS. El 24/11 s'han executat les
-**10/10** proves del gestor amb Docker fals, sense Docker ni BD reals.
+**10/10** proves del gestor amb Docker fals, sense Docker ni BD reals. El 25/11 s'ha afegit
+l'editor de partida al lobby (`PUT /api/rooms/:id`), amb camps de configuració additius al WS i
+temporitzadors per sala; no s'han afegit proves noves per a aquest flux ni s'ha registrat una
+passada completa de les 43 proves després d'aquests commits.
 Respecte a l'abast obligatori, Electron ja és a `electron/` i el pla de control M9 està implementat
 al gestor, però tots dos requereixen validació en producció (icona i instal·lador d'Electric,
 `MANAGER_PASSWORD` i socket del gestor). Els clients Unity de joc i administratiu tenen codi i
@@ -81,24 +86,24 @@ buits funcionals (`CHECK`, entre d'altres).
 
 | Àrea | Estat | Evidència / forat |
 |---|---|---|
-| **DI — Vue + Vuetify + Pinia** | 🟡 | `frontend/src/views/{Home,Lobby,Question,Results}View.vue` i `components/Leaderboard.vue` funcionen; estat centralitzat a `stores/game.js`. Forats: UI barreja HTML/CSS propi amb Vuetify, sense transicions/animacions, errors amb `alert()`. |
+| **DI — Vue + Vuetify + Pinia** | 🟡 | `frontend/src/views/{Home,Lobby,Question,Results}View.vue`, `components/Leaderboard.vue` i, des del 25/11, `components/EditGameDialog.vue` funcionen; estat centralitzat a `stores/game.js`. Forats: UI barreja HTML/CSS propi amb Vuetify; hi ha transicions de diàleg/formulari/llista i animacions d'entrada, però cap transició entre rutes; `alert()` encara apareix a Home i Question, mentre el lobby i l'administració fan servir `v-snackbar`. |
 | **DI — Electron** | 🟡 | `electron/` amb Electron Forge: `main.js` obre la SPA amb `win.loadURL(APP_URL)` i `HOW_MUCH_URL` per a producció. Sense canvis a Vue ni al protocol; pendents icona i validació de l'instal·lador. |
 | **Unity + UI Toolkit** | 🟡 | Client implementat a `Unity/My project/` (**Unity 6.3 LTS `6000.3.28f1`**): `Assets/UI/` (4 pantalles UXML + 4 components + 5 USS), `Assets/Scripts/` (HTTP `UnityWebRequest`, WS `NativeWebSocket` amb token de reconnexió, `GameManager`, `GameState`, controladors), `NetworkConfig.asset` i `SampleScene.unity` connectada. Pendent de provar en Play dins d'Unity Hub. |
-| **M9 — API REST** | ✅ | `game-service/src/routes.js` + `src/routes/*.js`, validació zod, `enviarError` amb errors 500 opacs. L'alta de participant comprova `estat === 'esperant'` sota `FOR UPDATE` i no exposa token; `PATCH`/`DELETE` exigeixen `x-rejoin-token`. |
+| **M9 — API REST** | ✅ | `game-service/src/routes.js` + `src/routes/*.js`, validació zod, `enviarError` amb errors 500 opacs. L'alta de participant comprova `estat === 'esperant'` sota `FOR UPDATE` i no exposa token; `PATCH`/`DELETE` exigeixen `x-rejoin-token`. El 25/11 s'afegeix `PUT /api/rooms/:id` (host amb `x-rejoin-token`) i s'amplia `GET /api/rooms/:id`; la ruta genèrica `PUT /api/partidas/:id` no sincronitza la sala en memòria (vegeu §3.2, punt 13). |
 | **M9 — WebSocket** | ✅ | `game-service/src/websockets.js` amb `ws` a `/ws`, verificació d'Origen, sales aïllades, broadcast per sala, reconnexió amb token i snapshot d'estat. `CLOSE_ROUND` (només host) i timeout per mode (`VOTE_TIMEOUT_MS`, o `CONTRARELLOTGE_TIMEOUT_MS` a `contrarellotge`); les tres formes de tancament comparteixen `RondaService.tancar()`. El timer és en memòria. |
-| **Modes de joc** | 🟡 | `clasic`, `impostor` i `contrarellotge` a `utils/modes.js`, `POST /api/rooms`, `SET_MODE` i selectors Vue; el tercer mode és seleccionable des del 23/11 amb termini propi de 8 s per pregunta i no és combinable amb `impostor`. El client Unity no s'ha actualitzat. |
+| **Modes de joc** | 🟡 | `clasic`, `impostor` i `contrarellotge` a `utils/modes.js`, `POST /api/rooms`, `SET_MODE` i, des del 25/11, el diàleg «Editar partida» amb `PUT /api/rooms/:id`; el tercer mode és seleccionable des del 23/11 amb termini propi de 8 s per pregunta i no és combinable amb `impostor`. El client Unity no s'ha actualitzat amb l'editor ni amb els camps nous. |
 | **M9 — Microserveis** | 🟡 | `game-service/` + `service-manager/`, però només **un** servei de negoci. L'enunciat en demana diversos amb criteri semàntic. |
 | **M9 — Eina de gestió** | 🟡 | `service-manager/` conserva el registre i el health-check i afegeix un pla de control REST amb `x-manager-password`, allowlist de contenidors, `start`/`stop`/`restart`/`status`/`logs`/`alerts`, timeout, cola per servei i redacció de secrets als logs; el socket Docker es munta només en aquest servei. Fail-closed en producció sense `MANAGER_PASSWORD`. El client Unity de `Unity/node_docker/unity` parla aquesta REST sota `/manager` amb `UnityWebRequest`. Pendent de validar en Play i en producció. L'adaptació antiga de `Unity/My project/Assets/Admin/NodeDocker/` i el servidor de demo del repo extern resten com a referència històrica, no com a gestor. |
 | **RAD-1 — Model i scripts** | 🟡 | `database/init.sql` crea 6 taules amb PK/FK/UNIQUE, però **cap `CHECK`** i amb noms no canònics (`schema.sql`, `dades-inicials.sql`). `datos_prueba.sql` i `script_BBDD.sql` són obsolets i segueixen versionats. |
 | **RAD-2 — Sequelize** | 🟡 | Models `Categoria`/`Pregunta` sobre `CATEGORIA`/`PREGUNTA` sense `sync()`, CRUD, DTO zod, associació 1-N, bloqueig d'esborrat de categoria amb preguntes i transaccions. Implementat a `game-service/`; proves REST validades amb `DADES_INTEGRATION=1`. |
 | **RAD-3 — Joc amb mysql2** | 🟡 | Pool únic (`utils/pool.js`), `UNIQUE (id_participant, id_ronda)`, preguntes sense repetició. A més hi ha `GET /api/partidas/:id/classificacio` amb `JOIN`/`SUM`/`GROUP BY`; el càlcul en memòria del WS es manté per al joc en directe. |
-| **RAD-4 — Transaccions** | ✅ | Crear partida, unir-se, respondre i tancar ronda són transaccionals. Ordre de bloqueig `RONDA → PARTIDA → RESPUESTA`: `findByIdAmbBloqueig()` fa `FOR UPDATE` a `RONDA` en respondre i en tancar; l'alta REST bloqueja `PARTIDA` i valida l'estat. |
+| **RAD-4 — Transaccions** | ✅ | Crear partida, unir-se, respondre i tancar ronda són transaccionals. Ordre de bloqueig `RONDA → PARTIDA → RESPUESTA`: `findByIdAmbBloqueig()` fa `FOR UPDATE` a `RONDA` en respondre i en tancar; l'alta REST bloqueja `PARTIDA` i valida l'estat. La regeneració de rondes en editar la partida (`PartidaService.update()`) també és transaccional amb `FOR UPDATE` sobre `PARTIDA`. |
 | **RAD-5 — Fitxers** | 🟡 | `validarPregunta()`, importació JSON/CSV amb `fs.promises` + `csv-parse` en una transacció, restricció UNIQUE, valors BIGINT segurs i errors per fila; exportació JSON/CSV del banc i de la partida amb `csv-stringify`. Totes les escriptures exigeixen `x-admin-token`. |
 | **RAD-6 — Capa de dades** | ✅ | `routes → controllers → services → repositories`, `AppError`, errors MySQL traduïts. Restes mortes: `utils/db.js`, `utils/errors.js`, `diagnostic.js`, `backend/`. |
 | **Docker + Nginx + Caddy + desplegament** | ✅ | `docker-compose.yml`, `frontend/nginx.conf` (`/api`, `/ws`, `/manager`), `Caddyfile` (TLS i `reverse_proxy frontend:80`). `ci.yml` compila i executa les proves i un smoke del proxy Nginx quan és possible; `deploy.yml` corre amb `workflow_run` de CI exitós a `main`, aprovació de `production`, SHA exacte `workflow_run.head_sha` i `scripts/health-check.sh`. URL literal a l'environment del workflow; el secret `PRODUCTION_URL` no és vàlid a `environment.url`. |
 | **Documentació kick-off** | ✅ | Aquest `docs/` conté visió, UX/UI, arquitectura i protocol, accés a dades, backlog i auditoria; `doc/` té les guies operatives. |
 | **Seguretat d'administració** | 🟡 | GET públics de preguntes sense `resposta_correcta`; CRUD i import/export darrere `x-admin-token` (`ADMIN_TOKEN`; `dev-admin-token` només en desenvolupament; fail-closed en producció). `/api/health` exposa `adminConfigured` i `/api/health/db` fa `SELECT 1`. |
-| **Proves** | 🟡 | 43 proves d'integració a `game-service/tests/microservices.test.js`, 12 proves unitàries i 4 proves REST a `game-service/tests/dades.test.js` (`DADES_INTEGRATION=1`, 16/16 en total) i 10 proves del gestor a `service-manager/tests/control.test.js` amb un Docker fals. Totes s'executen a `ci.yml`. Passades locals documentades: 38/38 el 18/11, **38/38 el 22/11** amb la tanda fase 1+2 i **43/43 el 23/11** amb el tercer mode; 12/12 unitàries i 16/16 amb REST el 22/11 i 12/12 de nou el 23/11, amb les cinc migracions aplicades; **10/10** del gestor el 24/11. La combinació de 43 + 10 després d'aquesta fusió encara no té una passada completa registrada aquí. |
+| **Proves** | 🟡 | 43 proves d'integració a `game-service/tests/microservices.test.js`, 12 proves unitàries i 4 proves REST a `game-service/tests/dades.test.js` (`DADES_INTEGRATION=1`, 16/16 en total) i 10 proves del gestor a `service-manager/tests/control.test.js` amb un Docker fals. Totes s'executen a `ci.yml`. Passades locals documentades: 38/38 el 18/11, **38/38 el 22/11** amb la tanda fase 1+2 i **43/43 el 23/11** amb el tercer mode; 12/12 unitàries i 16/16 amb REST el 22/11 i 12/12 de nou el 23/11, amb les cinc migracions aplicades; **10/10** del gestor el 24/11. La combinació de 43 + 10 després d'aquesta fusió encara no té una passada completa registrada aquí; els commits de l'editor del 25/11 tampoc tenen una passada registrada i no han afegit casos de prova nous. |
 
 Llegenda: ✅ complert · 🟡 parcial · ❌ absent.
 
@@ -145,10 +150,26 @@ Llegenda: ✅ complert · 🟡 parcial · ❌ absent.
    Els altres fitxers de `database/migrations/` són històrics i no s'han d'aplicar amb aquest codi.
 
 El 23/11 s'ha convertit el contrarellotge en un **mode seleccionable** (`contrarellotge`) al costat
-de `clasic` i `impostor`: es tria en crear la sala o al lobby amb `SET_MODE` i `NEW_GAME` el conserva.
-El termini de cada pregunta és `CONTRARELLOTGE_TIMEOUT_MS` (8 s per defecte) en lloc de
-`VOTE_TIMEOUT_MS` (60 s), es congela a `sala.duradaVot` en obrir la ronda i ja es difon amb
-`durada_vot_ms`. No hi ha columnes noves, missatges WS nous ni canvis al client Unity.
+de `clasic` i `impostor`: es tria en crear la sala, al lobby amb `SET_MODE` i, des del 25/11, amb
+el diàleg «Editar partida» (`PUT /api/rooms/:id`); `NEW_GAME` conserva el mode. El termini de cada
+pregunta és `CONTRARELLOTGE_TIMEOUT_MS` (8 s per defecte) en lloc de `VOTE_TIMEOUT_MS` (60 s), es
+congela a `sala.duradaVot` en obrir la ronda i ja es difon amb `durada_vot_ms`. No hi ha columnes
+noves, missatges WS nous ni canvis al client Unity.
+
+El 25/11 s'ha substituït el selector de mode del lobby per un resum de la configuració i un botó
+«Editar partida» només per a l'amfitrió (`frontend/src/views/LobbyView.vue` i
+`frontend/src/components/EditGameDialog.vue`). El diàleg envia `nom_partida`, `id_categoria`,
+`num_rondas`, `mode`, `num_participants`, `temps_vot_segons`, `temps_resultats_segons` i, si se
+seleccionen preguntes concretes, `preguntes_ids`. L'store fa `PUT /api/rooms/:codi` amb la capçalera
+privada `x-rejoin-token`; el servidor només ho permet amb la sala `esperant` i valida el mode, el nom
+(≤ 60 caràcters), el temps de vot (5–300 s), el de resultats (3–60 s), l'aforament i la disponibilitat
+de preguntes. `PartidaService.update()` bloqueja `PARTIDA` amb `FOR UPDATE`, comprova l'estat,
+actualitza la fila i **esborra i recrea totes les `RONDA`** en la mateixa transacció; després
+sincronitza `sala.preguntes` i difon un `ROOM_STATE` nou amb els camps de configuració. Els camps
+`nom_partida`, `id_categoria`, `num_rondas`, `num_participants`, `temps_vot_segons` i
+`temps_resultats_segons` són additius a `joined` i `ROOM_STATE`, i els temps configurats prevalen
+sobre els valors per defecte del mode. No hi ha columnes noves ni missatges WS nous; el client Unity encara
+no mostra aquesta configuració i no s'han afegit proves automatitzades per a l'editor.
 
 ### 3.2 Forats que continuen oberts
 
@@ -173,10 +194,23 @@ El termini de cada pregunta és `CONTRARELLOTGE_TIMEOUT_MS` (8 s per defecte) en
     (`6000.3.28f1` i `6000.6.0f1`, respectivament).
 12. **Verificació de producció i secrets pendent.** Cal confirmar en GitHub l'URL, els secrets del
     workflow i el resultat real dels workflows; aquí no s'han executat ni producció ni Unity Play.
+13. **Editor del 25/11 sense proves i amb dos riscos detectats per revisió estàtica.** No hi ha
+    casos de prova per a `PUT /api/rooms/:id`, per a l'autorització ni per a la regeneració de
+    rondes, i la suite no s'ha reexecutat després d'aquests commits. D'una banda, `transferirHost()`
+    no actualitza `sala.hostToken` i `routes.js` accepta primer aquest token (i, si no coincideix,
+    valida el token del participant que figura com a host actual), de manera que l'host original
+    podria continuar editant després del traspàs; caldria comprovar només el rol vigent. De l'altra,
+    la ruta genèrica `PUT /api/partidas/:id` no exigeix cap token i
+    esborra/recrea `RONDA` sense actualitzar la sala en memòria, amb risc de desincronització en
+    obrir la ronda següent. Són observacions de lectura de codi, no errors reproduïts en execució;
+    la correcció queda fora d'aquesta actualització documental i requereix aprovació pròpia.
 
 ## 4. El que ja està bé i no s'ha de refer
 
 - Preguntes sense repetició per partida i rebuig de categories amb menys preguntes que rondes.
+- Editor de partida al lobby (25/11): `PUT /api/rooms/:id` autoritzat amb el token privat de
+  l'amfitrió, validació abans de començar i regeneració transaccional de les rondes; la configuració
+  es difon amb camps additius al WS i no afegeix columnes ni missatges nous.
 - Client Electron a `electron/`: obre la mateixa SPA per HTTP amb `loadURL(APP_URL)` i
   `HOW_MUCH_URL`, sense duplicar la UI ni canviar el protocol REST/WS; pendent d'icona i de validar
   l'instal·lador.
@@ -202,14 +236,15 @@ El termini de cada pregunta és `CONTRARELLOTGE_TIMEOUT_MS` (8 s per defecte) en
 
 ## 5. Pla per blocs
 
-Estat a 24/11 (port M9 fusionat amb els canvis remots d'Electron, CRUD administratiu i
-`contrarellotge` a `develop`; `main` local a `65c72b5`, sense publicar): B00 (documentació),
-B01 (RAD-4), B02 (REST/WS segurs), B03 (client Unity), B04 (tancament de ronda) i B05 (CI/deploy)
-són al codi, igual que la tanda del 22/11 (cinc migracions, token d'administració, `/api/health/db`
-i classificació SQL) i el tercer mode del 23/11. La resta del pla —de B06 a B15— continua pendent:
-Eina de gestió
-M9, `CHECK`, BIGINT/SliderInt a Unity, validació en Play i neteja de fitxers morts. Les línies
-següents conserven el pla original amb els elements ja fets marcats com a tals.
+Estat a 25/11 (port M9 fusionat amb els canvis remots d'Electron, CRUD administratiu i
+`contrarellotge` a `develop`, i amb el PR #15 d'edició de partida al lobby; `main` local a
+`65c72b5`, sense publicar): B00 (documentació), B01 (RAD-4), B02 (REST/WS segurs), B03 (client
+Unity), B04 (tancament de ronda) i B05 (CI/deploy) són al codi, igual que la tanda del 22/11
+(cinc migracions, token d'administració, `/api/health/db` i classificació SQL), el tercer mode del
+23/11 i l'editor de partida del 25/11. La resta del pla —de B06 a B15— continua pendent: corregir
+els riscos de l'editor descrits a §3.2 (punt 13), afegir-hi proves, `CHECK`, BIGINT/SliderInt a
+Unity, validació en Play i neteja de fitxers morts. Les línies següents conserven el pla original
+amb els elements ja fets marcats com a tals.
 
 ### Bloc A — Backend i dades obligatoris (1 setmana)
 
@@ -254,13 +289,14 @@ següents conserven el pla original amb els elements ja fets marcats com a tals.
 
 ### Bloc E — Documentació i entrega
 
-13. ✅ **Fet (B00/B05, 22/11, 23/11 i ampliat el 24/11):** documentació actualitzada, README al dia,
-    43 d'integració + 16 de dades + 10 del gestor al CI amb gate de deploy i desplegament del SHA
-    exacte. El port M9 va integrar els 8 commits de deploy/CI de `main` a
-    `feature/m9-control-plane-unity-admin` i després `develop` va incorporar Electron, el CRUD
-    administratiu i `contrarellotge`; `main` local es manté a `65c72b5` i no s'ha publicat. Queda
-    pendent registrar la reexecució completa de la suite combinada després d'aquesta fusió, a més
-    de la validació en producció, l'instal·lador d'Electric i Unity Play.
+13. ✅ **Fet (B00/B05, 22/11, 23/11, ampliat el 24/11 i sincronitzat el 25/11):** documentació
+    actualitzada amb l'editor del lobby, README al dia, 43 d'integració + 16 de dades + 10 del
+    gestor al CI amb gate de deploy i desplegament del SHA exacte. El port M9 va integrar els 8
+    commits de deploy/CI de `main` a `feature/m9-control-plane-unity-admin` i després `develop` va
+    incorporar Electron, el CRUD administratiu, `contrarellotge` i el PR #15; `main` local es manté
+    a `65c72b5` i no s'ha publicat. Queda pendent registrar la reexecució completa de la suite
+    combinada després d'aquestes fusions, a més de la validació en producció, l'instal·lador
+    d'Electric i Unity Play.
 
 ## 6. Verificació
 
@@ -271,11 +307,21 @@ node --check game-service/src/websockets.js        # i la resta de fitxers tocat
 cd game-service
 npm run test:dades                                # 12 proves unitàries, sense BD (12/12)
 DADES_INTEGRATION=1 npm run test:dades            # +4 proves REST (16/16 en total), cal el stack
+npm --prefix ../service-manager test              # 10 proves del gestor amb Docker fals
+
+# Integració contra un gestor obert (CI/desenv): stack en marxa
 API_BASE_TEST=http://localhost:5173 \
 WS_URL_TEST=ws://localhost:5173/ws \
 MANAGER_VIA_NGINX=http://localhost:5173/manager \
-npm --prefix service-manager test                 # 10 proves del gestor amb Docker fals
-npm test                                          # 43 proves d'integració; cal el stack en marxa
+npm test                                          # 43 proves d'integració
+
+# Si el gestor exigeix password, cal dir on és i enviar el seu valor real:
+MANAGER_TEST_URL=http://127.0.0.1:4000 \
+MANAGER_TEST_PASSWORD=<valor_de_MANAGER_PASSWORD> \
+API_BASE_TEST=http://localhost:5173 \
+WS_URL_TEST=ws://localhost:5173/ws \
+MANAGER_VIA_NGINX=http://localhost:5173/manager \
+npm test
 
 git diff --check
 ```
@@ -287,8 +333,8 @@ amb la tanda fase 1+2 integrada i les cinc migracions aplicades a `xampp_mysql`,
 les proves de dades (**12/12** unitàries i **16/16** amb REST) i la suite d'integració (**38/38**).
 El 23/11, amb el mode `contrarellotge` i després de reiniciar `game_service` perquè `node --watch`
 no havia recarregat `websockets.js`, s'han reexecutat la suite d'integració (**43/43**) i les
-proves unitàries (**12/12**). `/api/health` retorna `adminConfigured:true` i `/api/health/db`
-retorna `{ok:true}`.
+proves unitàries (**12/12**). Els commits de l'editor del 25/11 no tenen cap passada completa
+registrada aquí. `/api/health` retorna `adminConfigured:true` i `/api/health/db` retorna `{ok:true}`.
 El CI les executa amb MySQL 8 efímer i un smoke del proxy Nginx;
 **no s'ha verificat producció, l'URL/secrets del workflow ni Unity Play**. La verificació manual
 completa del joc necessita dues pestanyes (amfitrió i jugador), i el traspàs complet d'host als 60 s

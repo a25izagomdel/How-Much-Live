@@ -32,11 +32,17 @@ export const useGameStore = defineStore('game', () => {
   const jugadores = ref([])   // { playerId, id_participant, nom, punts, role, listo }
   const preguntas = ref([])
   const preguntaActual = ref(null)
-  const configuracio = ref({
-    tema: 'Història',
+  const configuracioInicial = () => ({
+    nomPartida: '',
+    tema: 'General',
     idCategoria: 8,
-    numQuestions: 5
+    numQuestions: 5,
+    numParticipants: 5,
+    tempsVotSegons: null,
+    tempsResultatsSegons: null
   })
+
+  const configuracio = ref(configuracioInicial())
   // Mode de joc triat pel host a la sala. `esImpostor` només és cert al
   // jugador que el servidor ha triat per a la ronda actual.
   const mode = ref('clasic')
@@ -168,6 +174,7 @@ const salirSala = async () => {
     tancarSocket()
     eliminarSession()
     partida.value = estadoInicial()
+    configuracio.value = configuracioInicial()
     jugadores.value = []
     preguntas.value = []
     preguntaActual.value = null
@@ -194,13 +201,17 @@ const salirSala = async () => {
       })
       if (!response.ok) {
         const data = await response.json().catch(() => ({}))
-        throw new Error(data.error || data.errors?.[0]?.message || 'Error al crear la sala')
+        throw new Error(data.error || data.errors?.[0]?.message || 'Error en crear la sala')
       }
       const data = await response.json()
       partida.value.id_participant = data.id_participant ?? null
       partida.value.rejoin_token = data.token ?? null
+      configuracio.value.nomPartida = data.nom_partida ?? options.nom_partida ?? ''
       configuracio.value.numQuestions = data.partida?.num_rondas ?? configuracio.value.numQuestions
-      configuracio.value.idCategoria = options.id_categoria ?? configuracio.value.idCategoria
+      configuracio.value.idCategoria = data.partida?.id_categoria ?? options.id_categoria ?? configuracio.value.idCategoria
+      configuracio.value.numParticipants = data.partida?.num_participants ?? options.num_participants ?? configuracio.value.numParticipants
+      configuracio.value.tempsVotSegons = data.temps_vot_segons ?? null
+      configuracio.value.tempsResultatsSegons = data.temps_resultats_segons ?? null
       mode.value = data.mode ?? options.mode ?? mode.value
       esImpostor.value = false
       return data
@@ -209,6 +220,46 @@ const salirSala = async () => {
       throw err
     }
 
+  }
+
+  const actualizarPartida = async (options = {}) => {
+    const codi = partida.value.codi_partida
+    if (!codi) {
+      throw new Error('No hi ha cap partida activa per editar.')
+    }
+
+    const response = await fetch(`${API_BASE}/rooms/${encodeURIComponent(codi)}`, {
+      method: 'PUT',
+      headers: {
+        'Content-Type': 'application/json',
+        ...(partida.value.rejoin_token
+          ? { 'x-rejoin-token': partida.value.rejoin_token }
+          : {})
+      },
+      body: JSON.stringify(options)
+    })
+
+    const data = await response.json().catch(() => ({}))
+    if (!response.ok) {
+      const message =
+        data.error ||
+        data.errors?.[0]?.message ||
+        "No s'ha pogut actualitzar la partida."
+      error.value = message
+      errorSeq.value++
+      throw new Error(message)
+    }
+
+    configuracio.value.nomPartida = data.nom_partida ?? ''
+    configuracio.value.idCategoria = data.id_categoria ?? configuracio.value.idCategoria
+    configuracio.value.numQuestions = data.num_rondas ?? configuracio.value.numQuestions
+    configuracio.value.numParticipants = data.num_participants ?? configuracio.value.numParticipants
+    configuracio.value.tempsVotSegons = data.temps_vot_segons ?? null
+    configuracio.value.tempsResultatsSegons = data.temps_resultats_segons ?? null
+    partida.value.num_rondas = data.num_rondas ?? partida.value.num_rondas
+    mode.value = data.mode ?? mode.value
+
+    return data
   }
 
   const carregarPreguntes = async () => {
@@ -284,7 +335,16 @@ const salirSala = async () => {
         partida.value.jaHaRespost = Boolean(payload.jaHaRespost)
 
         partida.value.num_rondas = payload.num_rondas ?? partida.value.num_rondas
+        configuracio.value.nomPartida = payload.nom_partida ?? configuracio.value.nomPartida
+        configuracio.value.idCategoria = payload.id_categoria ?? configuracio.value.idCategoria
         configuracio.value.numQuestions = payload.num_rondas ?? configuracio.value.numQuestions
+        configuracio.value.numParticipants = payload.num_participants ?? configuracio.value.numParticipants
+        if (payload.temps_vot_segons !== undefined) {
+          configuracio.value.tempsVotSegons = payload.temps_vot_segons
+        }
+        if (payload.temps_resultats_segons !== undefined) {
+          configuracio.value.tempsResultatsSegons = payload.temps_resultats_segons
+        }
         mode.value = payload.mode ?? mode.value
         esImpostor.value = Boolean(payload.es_impostor)
 
@@ -310,6 +370,25 @@ const salirSala = async () => {
       } else if (msg.type === 'ROOM_STATE') {
         jugadores.value = msg.payload.jugadors
         mode.value = msg.payload.mode ?? mode.value
+        if (msg.payload.nom_partida !== undefined) {
+          configuracio.value.nomPartida = msg.payload.nom_partida
+        }
+        if (msg.payload.id_categoria != null) {
+          configuracio.value.idCategoria = msg.payload.id_categoria
+        }
+        if (msg.payload.num_rondas != null) {
+          configuracio.value.numQuestions = msg.payload.num_rondas
+          partida.value.num_rondas = msg.payload.num_rondas
+        }
+        if (msg.payload.num_participants != null) {
+          configuracio.value.numParticipants = msg.payload.num_participants
+        }
+        if (msg.payload.temps_vot_segons !== undefined) {
+          configuracio.value.tempsVotSegons = msg.payload.temps_vot_segons
+        }
+        if (msg.payload.temps_resultats_segons !== undefined) {
+          configuracio.value.tempsResultatsSegons = msg.payload.temps_resultats_segons
+        }
 
         progresoRespuestas.value = {
           answered: msg.payload.answered ?? progresoRespuestas.value.answered,
@@ -424,8 +503,8 @@ const salirSala = async () => {
         }
       }
     }
-    socket.onerror = () => {partida.value.estat_connexio = false; fallar('No s\'ha pogut conectar al servidor') }
-    socket.onclose = () => {partida.value.estat_connexio = false; fallar('Error de desconexió') }
+    socket.onerror = () => {partida.value.estat_connexio = false; fallar('No s\'ha pogut connectar al servidor') }
+    socket.onclose = () => {partida.value.estat_connexio = false; fallar('Error de desconnexió') }
 
   })
 
@@ -472,7 +551,7 @@ const cerrarRonda = () => {
 }
 const notificarNuevaPartida = (codi_partida) => {
   if (!socket || socket.readyState !== WebSocket.OPEN) {
-    throw new Error('No hay conexión con el servidor')
+    throw new Error('No hi ha connexió amb el servidor')
   }
 
   socket.send(JSON.stringify({
@@ -543,6 +622,7 @@ const restaurarSession = async () => {
     clasificacionFinal,
     rutaActual,
     crearSala, 
+    actualizarPartida,
     carregarPreguntes, 
     unirseSala,
     cambiarListo,
