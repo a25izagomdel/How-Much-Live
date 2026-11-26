@@ -2,12 +2,14 @@
 
 > Document de seguiment **persistent**. La font de veritat de la proposta és
 > [`IDEA_PARTY.md`](IDEA_PARTY.md); aquest fitxer només descriu **on estem, què està fet, què falta i
-> com reprendre**. Estat: 26 de novembre de 2026 · Fases 0–6 implementades i commitejades a
-> `feature/idea-party @ 4cc8329`; A1 verificat al proxy local; independència operativa verificada
-> amb `game-service` aturat; **E2E automatitzat d'una partida completa amb dos clients WS, MySQL
-> real i BIGINT: 123/123**; ajustos de UI, registre i termini de pregunta aprovats i aplicats en
-> aquesta tanda. Fase 7 segueix oberta: falten la verificació manual en dues pantalles, la
-> regressió clàssica neta i els volums desplegats · mode supervisat actiu.
+> com reprendre**. Estat: 26 de novembre de 2026 · Fases 0–6 implementades i commitejades;
+> `origin/develop` = `origin/feature/idea-party` = `f465ed6` (push *fast-forward* executat);
+> A1 verificat al proxy local; independència operativa verificada amb `game-service` aturat;
+> **E2E automatitzat d'una partida completa amb dos clients WS, MySQL real i BIGINT: 129/129**;
+> D-17/D-18/D-19 implementades i 25 incidències de revisió registrades com a pendents, **no
+> corregides**; D-20 automatitza les dues migracions IDEA a `db-compat.sh`. Fase 7 segueix oberta:
+> falten la verificació manual en dues pantalles, la regressió clàssica neta, la integració a
+> `main` i els volums desplegats · mode supervisat actiu.
 >
 > **No marqueu res com a completat només perquè estigui escrit aquí.** `[x]` vol dir documentació
 > realment escrita o codi executat i verificat; `[ ]` tasca sense fer; `[~]` tasca en curs; `[!]`
@@ -15,9 +17,10 @@
 
 ## ESTADO ACTUAL
 
-- [x] Branch `feature/idea-party @ 4cc8329` (`en progresso`), sense canvis al working tree abans
-  d'aquesta sessió i present a `origin/feature/idea-party`. El codi de Fases 1–6 està commitejat en
-  revisions separades; no s'han fet commits, push ni operacions Git destructives en aquesta sessió.
+- [x] `develop` local i `origin/develop` a `f465ed6` (merge local *fast-forward* i push executats el
+  26/11). El codi de Fases 1–6, D-17/D-18/D-19 i els pendents de revisió està commitejat en lots
+  lògics; no s'han fet operacions Git destructives. `origin/main` segueix a `2434e7e` (divergeix:
+  2 commits propis, 16 a develop) i la integració a `main` requereix un merge real, encara no fet.
   L'antiga referència `develop @ 29159bb` està corregida. La afirmació antiga de «Fase 6 sense
   commit» al document era incorrecta.
 - [x] Fase 0 documentada i Fase 1 executada (esquelet CommonJS amb salut, WS propi i registre
@@ -25,7 +28,7 @@
   sales, token, símbols, posicions, taulell i persistència (Fase 2); pregunta comuna, distàncies
   `BIGINT`, top 3, encert exacte, tirades, tancament i catàleg readonly (Fase 3); dau de 6 cares
   generat al servidor, moviment amb *clamp*, efectes JSON, modalitat d'una pregunta, *carry-over* i
-  victòria (Fase 4); D-14 intacta. Fase 5 **aprovada explícitament el 26/11** amb D-01 (sense canvi
+  victòria (Fase 4); D-14 intacta llavors (després D-20). Fase 5 **aprovada explícitament el 26/11** amb D-01 (sense canvi
   de mode al lobby), D-08 (rutes i store propis) i D-15 (Unity fora).
 - [x] **Fase 2 executada i verificada**: `POST/GET /idea-party/api/rooms`, WS
   `JOIN_ROOM`/`ready`/`START_GAME` amb `joined`/`ROOM_STATE`/`GAME_STARTED`/`ERROR`, DTOs zod, token
@@ -79,7 +82,7 @@
 - [x] Decisions tancades per escrit: D-02 (desempat `BigInt`), D-03 (opció B), D-07 (20/10, rangs
   2..100 i 1..100), D-10 (8 símbols i `utf8mb4_bin`, màxim 8 jugadors), D-11 (gràcia 60 s i traspàs),
   D-13 (usuari `SELECT` dedicat; override 26/11: credencials `DB_*` compartides) i D-14 (no tocar
-  `db-compat.sh`).
+  `db-compat.sh`; **reoberta 26/11 com a D-20**, que sí que ho toca).
 - [x] Decisions tancades a Fase 4: D-04 (6 cares al servidor), D-05 (*clamp*), D-06 (torn complet i
   victòria), D-09 (una pregunta, últim efecte preval) i D-12 (*carry-over* amb tope 3).
 - [x] D-01, D-08 i D-15 tancades per aprovació explícita abans de Fase 5: sense canvi de mode al
@@ -183,7 +186,7 @@
 ## EN PROGRESO
 
 - [x] Congelació de decisions: D-01, D-02, D-03, D-04, D-05, D-06, D-07, D-08, D-09, D-10, D-11,
-  D-12, D-13, D-14 i D-15 estan tancades per escrit.
+  D-12, D-13, D-14 (reoberta com a D-20), D-15 i D-20 estan tancades per escrit.
 - [x] Correccions QA de Fase 5 (B1/B2, M1/M2/M3, B3/B4) aprovades, implementades i compilades; A1
   queda resolt al codi per Fase 6 i la verificació en partida real segueix pendent.
 - [x] Revisió de coherència documental inclosa a Fase 6: `docs/README.md`,
@@ -291,10 +294,13 @@ Els elements amb `[!]` a `## PROBLEMAS` són els mateixos, no s'han duplicat com
 13. `[!]` **`RELEASE_LOCK` fallit retingut al pool** — `sala.service.js:89-103` i
     `partida.service.js:153-169` ignoren l'error i retornen la connexió igualment; futurs intents
     poden esgotar 20 candidats amb un 503 espuri.
-14. **Migracions IDEA fora de `db-compat.sh`** — `scripts/db-compat.sh:40-44` només aplica les cinc
-    clàssiques (D-14). En un volum antic `/idea-party/api/health/db` i el gate de deploy fallen.
-15. **`/health/db` només comprova existència** — `idea-party-service/src/routes.js:34-55` no valida
-    columnes, tipus BIGINT ni índexs; un esquema derivat passaria el health i fallaria després.
+14. **[~] Migracions IDEA fora de `db-compat.sh` — resolt al codi per D-20, no verificat en
+    desplegament** — `scripts/db-compat.sh` ja aplica set migracions, amb Fase 2 abans de Fase 3 i
+    `|| exit 1`. Falta executar el workflow remot sobre un volum desplegat per donar-lo per tancat.
+15. **[~] `/health/db` només comprova existència — mitigat per D-20** — `idea-party-service/src/routes.js:34-55`
+    segueix validant només noms de taula, però `scripts/db-compat-check.sql` verifica la forma abans
+    del build: 7 taules, 5 BIGINT, `rejoin_token` NOT NULL amb índex únic i 7 FK internes. Un esquema
+    derivat ja no passaria el gate de desplegament, tot i que `/health/db` en si no canvia.
 16. **Qualsevol `ER_DUP_ENTRY` es reintenta com a codi** — `sala.service.js:135-146`: un duplicat de
     `rejoin_token` o de nom acaba en 503 després de 20 reintents inútils.
 
@@ -312,8 +318,12 @@ Els elements amb `[!]` a `## PROBLEMAS` són els mateixos, no s'han duplicat com
 25. Documents amb SHAs, recomptes i D-15 desactualitzats després de `a4da613` (aquesta tanda ja ho
     corregeix).
 
-- [ ] **Aplicar les dues migracions a un volum desplegat** amb autorització nova i específica; la
-  comprovació local no cobreix producció ni `db-compat.sh`.
+- [x] **D-20 (opció A, 26/11): migracions IDEA automàtiques** — `db-compat.sh` aplica set migracions
+  i `scripts/db-compat-check.sql` valida la forma abans del build. Verificat amb `sh -n`, contra el
+  MySQL local en lectura (check en verd) i amb un `docker` fals (ordre 1..7 + check i fail-fast).
+- [ ] **Verificar D-20 en un desplegament real** — cap volum desplegat ni el workflow remot s'han
+  executat aquí; la migració de dades `2026-11-24_rangos_preguntas_descentradas.sql` segueix sent
+  manual i requereix una finestra sense partides actives.
 - [ ] **Verificació funcional en dues pantalles** — l'E2E automatitzat ja cobreix el cicle WS amb
   MySQL real, però falta repetir la partida al navegador (dau, modalitat, resultats al taulell,
   doble clic i reconnexió F5) i al desplegament. `NEW_GAME` i `GAME_RESET` segueixen sense
@@ -323,7 +333,7 @@ Els elements amb `[!]` a `## PROBLEMAS` són els mateixos, no s'han duplicat com
   120/120 contra MySQL real. Després s'ha restaurat amb `docker compose start game-service`
   (`healthy`, `/api/health` 200) i s'han repetit 16/16 dades i 120/120 E2E.
 - [x] **Fase 6** — Compose, Nginx/Vite, allowlist, health-check, CI complet i deploy seqüencial
-  aplicats al repositori. D-14 resta tancada: no es replanteja `db-compat.sh` sense autorització nova.
+  aplicats al repositori. D-14 restava tancada fins que D-20 ha autoritzat a tocar `db-compat.sh`.
 - [~] **Fase 7** — partides completes, sincronització, efectes i victòria verificats per E2E;
   independència amb `game-service` aturat verificada; falta la partida en dues pantalles i una
   regressió clàssica neta amb gestor autenticat.
@@ -335,8 +345,10 @@ Els elements amb `[!]` a `## PROBLEMAS` són els mateixos, no s'han duplicat com
 - [!] **Persistència verificada només al contenidor local**: les set taules existeixen a MySQL local i
   `/health/db` les detecta; cap volum desplegat les té. Sense migrar, `/health/db` respon 503 i
   REST/WS fallen en aquell entorn.
-- [!] **Fals verd de volums antics**: `init.sql` només s'executa en volum nou; `db-compat.sh` segueix
-  aplicant cinc migracions i no conté les de Fase 2 ni 3 per decisió D-14.
+- [~] **Fals verd de volums antics — mitigat per D-20, pendent de verificar en producció**:
+  `init.sql` només s'executa en volum nou; `db-compat.sh` ja conté les migracions de Fase 2 i 3 i
+  un check de forma. Si una taula existeix amb esquema derivat, el check aborta el desplegament;
+  no el repara.
 - [!] **Estat volàtil**: el `Map` de sales no sobreviu a un reinici de procés encara que les files
   `IDEA_*` persisteixin; D-11 ho assumeix.
 - [!] **Finestra post-commit del traspàs**: la validació dins de la transacció evita traspassar a un
@@ -622,11 +634,13 @@ Els elements amb `[!]` a `## PROBLEMAS` són els mateixos, no s'han duplicat com
 > `docs/IDEA_PARTY.md`; després verifica `git status`, `git diff` i el codi real. IDEA PARTY té les
 > Fases 0–6 commitejades des de `feature/idea-party @ 4cc8329`, amb `a4da613` per a Electron i els
 > lots de D-17/D-18/D-19 i pendents de revisió; `develop` local està sincronitzat per *fast-forward*,
-> sense push remot. `idea-party-service/` té sales, token privat, taulell, preguntes, distàncies
+> i `origin/develop` / `origin/feature/idea-party` a `f465ed6` després del push *fast-forward*.
+> `idea-party-service/` té sales, token privat, taulell, preguntes, distàncies
 > `BIGINT`, tirades, catàleg readonly, dau, efectes i victòria; frontend amb store/socket/rutes
 > propis; Compose, Nginx/Vite, allowlist, health-check, CI i deploy. Set taules `IDEA_*` a `init.sql`
-> i dues migracions manuals aplicades al MySQL local, cap a volum desplegat; `db-compat.sh` intacte
-> (D-14). A1 està resolt i verificat al proxy. E2E opcional amb dos clients WS i MySQL real:
+> i dues migracions aplicades al MySQL local, cap a volum desplegat; **D-20 les ha afegit a
+> `db-compat.sh` amb un check de forma**, pendent de verificar en desplegament. La integració a
+> `main` i el deploy requereixen autorització nova. A1 està resolt i verificat al proxy. E2E opcional amb dos clients WS i MySQL real:
 > **129/129** amb `IDEA_E2E=1` i **128 pass / 1 skipped** a la suite base; dades **22/22**, frontend
 > **20/20**, gestor **10/10** i regresió clàssica **34/43** per entorn del gestor en fail-closed.
 > La revisió 26/11 va trobar 25 incidències registrades com a pendents, **no corregides**; la crítica

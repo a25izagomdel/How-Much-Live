@@ -255,7 +255,8 @@ tr1-dam-equip2/
 ├── docs/                        Entregables y auditoría (esta carpeta)
 ├── doc/                         Documentación operativa anterior y wireframes
 ├── scripts/
-│   ├── db-compat.sh             Migraciones automáticas en deploy (5: token, 2× BIGINT, imágenes, UNIQUE)
+│   ├── db-compat.sh             Migraciones automáticas en deploy (7: token, 2× BIGINT, imágenes, UNIQUE, 2× IDEA)
+│   ├── db-compat-check.sql      Verificación de forma del esquema IDEA_* (solo lectura)
 │   └── health-check.sh          Verificación post-deploy (/api, /manager, /ws)
 ├── .github/workflows/
 │   ├── ci.yml                   node --check, build, pruebas del gestor y 43 pruebas con MySQL efímero
@@ -601,7 +602,11 @@ respondido (por eso el frontend solo hace el `DELETE` al salir del lobby).
 | `2026-11-17_bigint_preguntas.sql` | **Vigente e idempotente.** Amplía a `BIGINT` los campos de `PREGUNTA`. Lo aplica `scripts/db-compat.sh` en cada deploy, después del token |
 | `2026-11-19_pregunta_imagen.sql` | **Vigente e idempotente.** Añade `imagen_url`, `imagen_keyword` e `imagen_alt` y rellena metadatos de las 15 preguntas iniciales. Lo aplica `scripts/db-compat.sh` en tercer lugar |
 | `2026-11-22_pregunta_duplicados_unique.sql` | **Vigente e idempotente.** Reasigna las `RONDA` de duplicados exactos y añade `UNIQUE (enunciat(190), id_categoria)`. Lo aplica `db-compat.sh` en cuarto lugar; aborta si hay colisiones de prefijo |
-| `2026-11-22_respuesta_valor_bigint.sql` | **Vigente e idempotente.** Amplía `RESPUESTA.valor_estimat` a `BIGINT`. Lo aplica `db-compat.sh` en quinto y último lugar |
+| `2026-11-22_respuesta_valor_bigint.sql` | **Vigente e idempotente.** Amplía `RESPUESTA.valor_estimat` a `BIGINT`. Lo aplica `db-compat.sh` en quinto lugar |
+| `2026-11-25_idea_party_fase2.sql` | **Vigente e idempotente.** Crea cuatro tablas `IDEA_*` con `IF NOT EXISTS`. Lo aplica `db-compat.sh` en sexto lugar (D-20) |
+| `2026-11-25_idea_party_fase3.sql` | **Vigente e idempotente.** Crea tres tablas `IDEA_*` con `IF NOT EXISTS`. Lo aplica `db-compat.sh` en séptimo y último lugar (D-20); depende de Fase 2 por las FK |
+| `2026-11-24_rangos_preguntas_descentradas.sql` | **Manual.** Cambio de datos que exige una ventana sin partidas activas; D-20 no lo incluye en el despliegue automático |
+| `scripts/db-compat-check.sql` | No es una migración: verifica 7 tablas, 5 columnas `BIGINT`, `rejoin_token` NOT NULL con índice único y 7 FK internas antes de permitir el build |
 | `2026-11-15_compat_rejoin_token_nullable.sql` | Histórico; no aplicar con el código actual |
 | `2026-11-15_rollback_rejoin_token.sql` | Histórico; **no aplicar**, dejaría al código sin columna donde guardar el token |
 
@@ -773,9 +778,12 @@ cd "$DEPLOY_PATH" && git sparse-checkout set --no-cone '/*' '!/Unity/' \
   && docker-compose up -d --build && sh scripts/health-check.sh
 ```
 
-`scripts/db-compat.sh` aplica, en orden y con fail-fast, cinco migraciones idempotentes: las tres
-del 17/11 (token, `BIGINT` de `PREGUNTA` e imágenes) y las dos del 22/11 (`UNIQUE` de pregunta por
-categoría y `BIGINT` de `RESPUESTA`); las dos migraciones históricas del 15/11 siguen sin aplicarse.
+`scripts/db-compat.sh` aplica, en orden y con fail-fast, siete migraciones idempotentes: las tres
+del 17/11 (token, `BIGINT` de `PREGUNTA` e imágenes), las dos del 22/11 (`UNIQUE` de pregunta por
+categoría y `BIGINT` de `RESPUESTA`) y las dos de IDEA PARTY del 25/11 (Fase 2 y Fase 3, D-20). A
+continuación ejecuta `scripts/db-compat-check.sql`, de solo lectura, que aborta el despliegue
+si la forma del esquema `IDEA_*` no coincide con `init.sql`. Las dos migraciones históricas del
+15/11 siguen sin aplicarse.
 `scripts/health-check.sh` verifica con reintentos `/api/health` (`adminConfigured`), `/api/health/db`
 (`SELECT 1`), `/health`, `/manager/health` y el handshake `/ws` (HTTP 101) con un `Origin` permitido;
 si falla, el deploy falla visiblemente. No comprueba las rutas de control del gestor porque exigen
@@ -951,9 +959,10 @@ Orden pendiente: **icono y paquete de Electron + validación del gestor M9 en pr
 - `/var/run/docker.sock` se monta solo en `service-manager`, sin `privileged` ni puertos nuevos:
   equivale a root del host. Nunca montarlo en `game-service`, el frontend ni la demo, ni usar el
   servidor WS de `Unity/node_docker/` contra el Docker de producción.
-- Migraciones idempotentes; `db-compat.sh` aplica en deploy las cinco vigentes (token y `BIGINT`
-  del 17/11, imágenes del 19/11, `UNIQUE` de pregunta y `BIGINT` de respuesta del 22/11). No aplicar
-  la migración de *rollback* del 15/11.
+- Migraciones idempotentes; `db-compat.sh` aplica en deploy las siete vigentes (token y `BIGINT`
+  del 17/11, imágenes del 19/11, `UNIQUE` de pregunta y `BIGINT` de respuesta del 22/11, y Fase 2 y
+  Fase 3 de IDEA PARTY) y valida la forma con `db-compat-check.sql`. No aplicar la migración de
+  *rollback* del 15/11.
 - Un `POST /api/rooms` solo devuelve el token una vez; ni las consultas de participantes ni
   `POST /api/participants` lo exponen. `PATCH`/`DELETE` requieren `x-rejoin-token`.
 - Verificar siempre en servidor el estado de la partida, el rol del host y el permiso del token: la
@@ -1036,8 +1045,8 @@ anima el resultado. El token de reconexión es propio del nuevo servicio y nunca
 ### 15.3 Convenciones conservadas y deuda
 
 CommonJS en servicios Node, ESM en Vue; identificadores SQL y enums en catalán; nunca `sync()` de
-Sequelize para alterar el esquema; migraciones IDEA manuales e idempotentes, **sin añadirlas a
-`db-compat.sh`** (D-14); `SliderInt` de Unity limitado a `int` frente a DTO `long`; y paridad de
+Sequelize para alterar el esquema; migraciones IDEA idempotentes, **incluidas en `db-compat.sh`
+desde D-20** con verificación de forma (la migración de datos del 24/11 sigue siendo manual); `SliderInt` de Unity limitado a `int` frente a DTO `long`; y paridad de
 nombres de evento entre Vue y Unity si se decide ampliar esos clientes (D-15). Cualquier cambio de
 contrato debe documentarse primero en `IDEA_PARTY.md` y `03-arquitectura-i-protocol.md`.
 

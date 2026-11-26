@@ -251,8 +251,9 @@ A 25/11 `database/init.sql` conté **set** taules noves i existeixen dues migrac
 idempotents: `2026-11-25_idea_party_fase2.sql` i `2026-11-25_idea_party_fase3.sql`. Ambdues s'han
 aplicat al contenidor local `xampp_container2` amb còpia de seguretat lògica prèvia; la comprovació
 posterior amb `information_schema` confirma les set taules, FK només interns i columnes `BIGINT`.
-**No s'han aplicat a cap volum desplegat** i `db-compat.sh` continua aplicant només les cinc
-migracions vigents (D-14).
+**No s'han aplicat a cap volum desplegat**, però D-20 (26/11) les ha afegit a `db-compat.sh`, que
+ara aplica set migracions i verifica la forma de l'esquema IDEA amb `scripts/db-compat-check.sql`
+abans del build.
 
 | Entitat | Estat | Finalitat i restriccions reals |
 |---|---|---|
@@ -294,9 +295,10 @@ Regles addicionals:
   de la fase de daus, la transacció fa rollback. Tancar el torn i obrir el següent comparteixen
   transacció, i un `ERROR` determinista únic informa si l'obertura falla sense rearmar timers.
 - **Migracions:** ambdues són idempotents i el seu DDL és idèntic al d'`init.sql`; s'han aplicat al
-  MySQL local i verificat amb `information_schema`. **No s'han d'afegir a `db-compat.sh` sense
-  aprovació explícita**; si només s'afegeixen a `init.sql`, el CI efímer passaria però el volum
-  desplegat no tindria les taules. D-14 resta tancada per a Fase 6.
+  MySQL local i verificat amb `information_schema`. D-20 les afegeix a `db-compat.sh` amb
+  aprovació explícita perquè, si només fossin a `init.sql`, el CI efímer passaria però el volum
+  desplegat no tindria les taules. El mateix D-20 afegeix una verificació de forma: `CREATE TABLE
+  IF NOT EXISTS` no corregeix esquemes derivats, però el check els detecta i aborta el desplegament.
 - **CHECK:** decidit no incloure'n cap a Fase 2; els rangs es validen als DTO i la barrera SQL es
   deixarà per a una migració posterior un cop verificada la versió real de MariaDB/MySQL.
 - **Col·lació:** `simbol` usa `utf8mb4_bin` perquè `utf8mb4_unicode_ci` tracta `🚀` i `🪐` com a iguals.

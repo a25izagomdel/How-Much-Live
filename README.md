@@ -248,9 +248,9 @@ No es publica res des de PR ni des de push normal.
    docker exec -i xampp_container2 /opt/lampp/bin/mysql -u root < database/init.sql
    ```
 
-   Si el volum `xampp_mysql` és antic, el desplegament aplica automàticament les cinc migracions
-   idempotents vigents mitjançant `scripts/db-compat.sh`, en aquest ordre i amb fail-fast. També les
-   pots llançar a mà si cal:
+   Si el volum `xampp_mysql` és antic, el desplegament aplica automàticament les set migracions
+   idempotents vigents mitjançant `scripts/db-compat.sh`, en aquest ordre i amb fail-fast (les dues
+   d'IDEA PARTY s'afegeixen amb D-20). També les pots llançar a mà si cal:
 
    ```bash
    docker exec -i xampp_container2 /opt/lampp/bin/mysql -u root < database/migrations/2026-11-17_rejoin_token.sql
@@ -258,7 +258,15 @@ No es publica res des de PR ni des de push normal.
    docker exec -i xampp_container2 /opt/lampp/bin/mysql -u root < database/migrations/2026-11-19_pregunta_imagen.sql
    docker exec -i xampp_container2 /opt/lampp/bin/mysql -u root < database/migrations/2026-11-22_pregunta_duplicados_unique.sql
    docker exec -i xampp_container2 /opt/lampp/bin/mysql -u root < database/migrations/2026-11-22_respuesta_valor_bigint.sql
+   docker exec -i xampp_container2 /opt/lampp/bin/mysql -u root < database/migrations/2026-11-25_idea_party_fase2.sql
+   docker exec -i xampp_container2 /opt/lampp/bin/mysql -u root < database/migrations/2026-11-25_idea_party_fase3.sql
    ```
+
+   `db-compat.sh` acaba amb `scripts/db-compat-check.sql`, que verifica la forma de l'esquema IDEA
+   (7 taules, 5 columnes `BIGINT`, `rejoin_token` NOT NULL amb índex únic i 7 FK internes) i aborta
+   el desplegament si no coincideix amb `init.sql`. La migració de dades
+   `2026-11-24_rangos_preguntas_descentradas.sql` continua sent manual i requereix una finestra sense
+   partides actives.
 
    No apliquis `2026-11-15_rollback_rejoin_token.sql` amb aquest codi: el deixaria sense columna on
    desar el token.
@@ -287,9 +295,10 @@ cd "$DEPLOY_PATH" && git sparse-checkout set --no-cone '/*' '!/Unity/' \
 El `sparse-checkout` exclou `Unity/` (client d'escriptori) del working tree del servidor: es
 versiona, però no es desplega. El `checkout` utilitza el SHA exacte `workflow_run.head_sha` auditat
 pel CI, no un `main` mòbil. `db-compat.sh` és l'única migració automàtica: aplica, en ordre i amb
-fail-fast, cinc migracions idempotents (token, `BIGINT` de `PREGUNTA`, imatges, `UNIQUE` de pregunta
-per categoria i `BIGINT` de `RESPUESTA`). El codi actual sempre desa el token i els volums antics
-arriben a l'esquema de `init.sql`; la resta de fitxers de `database/migrations/` són històrics.
+fail-fast, set migracions idempotents (token, `BIGINT` de `PREGUNTA`, imatges, `UNIQUE` de pregunta
+per categoria, `BIGINT` de `RESPUESTA` i les dues d'IDEA PARTY) i després verifica la forma amb
+`scripts/db-compat-check.sql`. El codi actual sempre desa el token i els volums antics arriben a
+l'esquema de `init.sql`; la resta de fitxers de `database/migrations/` són històrics o manuals.
 `health-check.sh` verifica `/api/health` (`adminConfigured`), `/api/health/db` (`SELECT 1`),
 `/health`, `/manager/health` i el handshake `/ws` (101) amb un `Origin` permès i reintents; si
 falla, el desplegament falla. La suite d'integració s'ha executat el 18/11 i el 22/11 amb **38/38 OK**

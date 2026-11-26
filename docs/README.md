@@ -47,5 +47,6 @@ Unity el reflecteix. Detall i prioritats a `00-auditoria-i-pla.md`.
 propis, client Vue amb rutes `/idea-party/*` i infraestructura de Fase 6 (Compose, Nginx/Vite,
 allowlist del gestor, health-check, CI i deploy seqüencial). El contenedor ja és gestionat per
 Compose, però el desplegament remot, els secrets `CATALOG_DB_*`/`MANAGER_PASSWORD`, els volums
-desplegats i la partida completa en dues pantalles segueixen pendents. `db-compat.sh` no incorpora
-les migracions IDEA (D-14). Seguiment a `IDEA_PARTY_PROGRESS.md`.
+desplegats i la partida completa en dues pantalles segueixen pendents. D-20 incorpora les dues
+migracions IDEA a `db-compat.sh` i afegeix un check de forma; encara no s'ha executat en producció.
+Seguiment a `IDEA_PARTY_PROGRESS.md`.

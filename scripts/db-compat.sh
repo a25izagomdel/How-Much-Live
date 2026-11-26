@@ -9,10 +9,11 @@
 #   - abans del 17/11/2026: PREGUNTA.resposta_correcta/minimo/maximo són INT;
 #   - abans del 19/11/2026: PREGUNTA no té imagen_url/imagen_keyword/imagen_alt.
 #   - abans del 22/11/2026: PREGUNTA pot tenir enunciats duplicats i
-#     RESPUESTA.valor_estimat encara és INT.
+#     RESPUESTA.valor_estimat encara és INT;
+#   - abans del 26/11/2026: no hi ha les set taules IDEA_* (Fase 2 i 3).
 #
 # El codi actual sempre genera i desa un rejoin_token, així que el desplegament
-# aplica, en aquest ordre i amb fail-fast, les cinc migracions vigents:
+# aplica, en aquest ordre i amb fail-fast, les set migracions vigents:
 #   1. rejoin_token: afegeix la columna si falta, omple els participants antics
 #      amb UUID(), la deixa NOT NULL i crea l'índex únic.
 #   2. BIGINT de PREGUNTA: eixampla resposta_correcta, minimo i maximo a BIGINT.
@@ -21,11 +22,21 @@
 #      best-effort, però així el volum antic coincideix amb init.sql.
 #   4. duplicats de PREGUNTA: crea l'índex únic que evita preguntes repetides.
 #   5. BIGINT de RESPUESTA: eixampla valor_estimat a BIGINT.
+#   6. IDEA PARTY Fase 2: crea IDEA_PARTIDA, IDEA_JUGADOR, IDEA_TABLERO i
+#      IDEA_CASILLA amb CREATE TABLE IF NOT EXISTS.
+#   7. IDEA PARTY Fase 3: crea IDEA_TURNO, IDEA_PREGUNTA i IDEA_RESPUESTA
+#      amb CREATE TABLE IF NOT EXISTS (depèn de la Fase 2 per les FK).
 #
-# Totes cinc són idempotents (comproven information_schema abans de cada DDL),
+# Totes set són idempotents (comproven information_schema abans de cada DDL),
 # no eliminen columnes ni taules i no toquen les migracions històriques del
 # 15/11 (rollback i compatibilitat nullable), que són incompatibles amb el codi
 # actual. No es modifica database/init.sql.
+#
+# Després de les set migracions s'executa scripts/db-compat-check.sql, que
+# verifica la FORMA de l'esquema IDEA_*: les 7 taules, els 5 BIGINT, el token
+# NOT NULL amb índex únic i les 7 FK internes. CREATE TABLE IF NOT EXISTS no
+# repara taules existents amb una forma incorrecta: sense aquesta comprovació
+# /health/db podria donar verd i el joc fallar en execució.
 #
 # L'executa .github/workflows/deploy.yml al servidor, des de l'arrel del
 # repositori:
@@ -42,9 +53,14 @@ SQL_BIGINT="database/migrations/2026-11-17_bigint_preguntas.sql"
 SQL_IMAGEN="database/migrations/2026-11-19_pregunta_imagen.sql"
 SQL_DUPLICADOS="database/migrations/2026-11-22_pregunta_duplicados_unique.sql"
 SQL_RESPUESTA_BIGINT="database/migrations/2026-11-22_respuesta_valor_bigint.sql"
+SQL_IDEA_FASE2="database/migrations/2026-11-25_idea_party_fase2.sql"
+SQL_IDEA_FASE3="database/migrations/2026-11-25_idea_party_fase3.sql"
+CHECK_IDEA="scripts/db-compat-check.sql"
 CONTENIDOR="xampp_container2"
 
-for SQL in "$SQL_TOKEN" "$SQL_BIGINT" "$SQL_IMAGEN" "$SQL_DUPLICADOS" "$SQL_RESPUESTA_BIGINT"; do
+for SQL in "$SQL_TOKEN" "$SQL_BIGINT" "$SQL_IMAGEN" "$SQL_DUPLICADOS" \
+           "$SQL_RESPUESTA_BIGINT" "$SQL_IDEA_FASE2" "$SQL_IDEA_FASE3" \
+           "$CHECK_IDEA"; do
     if [ ! -f "$SQL" ]; then
         echo "ERROR: no trobo $SQL; cal executar-ho des de l'arrel del repositori." >&2
         exit 1
@@ -88,13 +104,26 @@ aplicar_migracio() {
 
 # Ordre: primer el token (el codi actual no pot inserir participants sense la
 # columna), després els BIGINT de PREGUNTA, les columnes d'imatge, l'índex de
-# duplicats i finalment el BIGINT de RESPUESTA. Si una falla, no s'intenten les
-# següents i el desplegament s'atura.
+# duplicats i el BIGINT de RESPUESTA. A continuació Fase 2 i Fase 3 d'IDEA
+# PARTY: Fase 3 depèn de Fase 2 per les claus foranes. Si una falla, no
+# s'intenten les següents i el desplegament s'atura.
 aplicar_migracio "$SQL_TOKEN" || exit 1
 aplicar_migracio "$SQL_BIGINT" || exit 1
 aplicar_migracio "$SQL_IMAGEN" || exit 1
 aplicar_migracio "$SQL_DUPLICADOS" || exit 1
 aplicar_migracio "$SQL_RESPUESTA_BIGINT" || exit 1
+aplicar_migracio "$SQL_IDEA_FASE2" || exit 1
+aplicar_migracio "$SQL_IDEA_FASE3" || exit 1
+
+# Verificació de forma: no és una migració i no pot reparar una taula
+# existent amb esquema derivat, però sí que impedeix un fals verd al gate.
+if docker exec -i "$CONTENIDOR" /opt/lampp/bin/mysql -u root < "$CHECK_IDEA"; then
+    echo "==> Forma de l'esquema IDEA PARTY verificada."
+else
+    echo "ERROR: l'esquema IDEA_* existeix però no té la forma esperada." >&2
+    echo "       Compara la definició real amb database/init.sql i corregeix-la." >&2
+    exit 1
+fi
 
 echo "==> Migracions de compatibilitat verificades."
 exit 0

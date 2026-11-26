@@ -105,7 +105,7 @@ buits funcionals (`CHECK`, entre d'altres).
 | **Seguretat d'administració** | 🟡 | GET públics de preguntes sense `resposta_correcta`; CRUD i import/export darrere `x-admin-token` (`ADMIN_TOKEN`; `dev-admin-token` només en desenvolupament; fail-closed en producció). `/api/health` exposa `adminConfigured` i `/api/health/db` fa `SELECT 1`. |
 | **Proves** | 🟡 | 43 proves d'integració a `game-service/tests/microservices.test.js`, 12 proves unitàries i 4 proves REST a `game-service/tests/dades.test.js` (`DADES_INTEGRATION=1`, 16/16 en total) i 10 proves del gestor a `service-manager/tests/control.test.js` amb un Docker fals. Totes s'executen a `ci.yml`. Passades locals documentades: 38/38 el 18/11, **38/38 el 22/11** amb la tanda fase 1+2 i **43/43 el 23/11** amb el tercer mode; 12/12 unitàries i 16/16 amb REST el 22/11 i 12/12 de nou el 23/11, amb les cinc migracions aplicades; **10/10** del gestor el 24/11. La combinació de 43 + 10 després d'aquesta fusió encara no té una passada completa registrada aquí; els commits de l'editor del 25/11 tampoc tenen una passada registrada i no han afegit casos de prova nous. |
 
-| **IDEA PARTY (microservei independent)** | 🟡 | Fases 1 i 2 executades el 25/11: `idea-party-service/` CommonJS amb `/health`, `/idea-party/api/health`, `/idea-party/api/health/db` (`SELECT 1` + 4 taules `IDEA_*`), WS `/idea-party/ws`, REST `POST/GET /idea-party/api/rooms`, token privat amb comparació de temps constant, símbols, posicions, taulell i gràcia/traspàs de 60 s. Quatre taules `IDEA_*` codificades a `init.sql` i migració manual idempotent nova, **no aplicada a cap volum**; `db-compat.sh` intacte (D-14). Verificat amb 47/47 tests propis, 12/12 de dades i 10/10 del gestor, sense MySQL real, Compose, proxy ni client. **No hi ha preguntes, dau, efectes ni partida completa.** Font: `IDEA_PARTY.md` i `IDEA_PARTY_PROGRESS.md` |
+| **IDEA PARTY (microservei independent)** | 🟡 | Fases 1 i 2 executades el 25/11: `idea-party-service/` CommonJS amb `/health`, `/idea-party/api/health`, `/idea-party/api/health/db` (`SELECT 1` + 4 taules `IDEA_*`), WS `/idea-party/ws`, REST `POST/GET /idea-party/api/rooms`, token privat amb comparació de temps constant, símbols, posicions, taulell i gràcia/traspàs de 60 s. Quatre taules `IDEA_*` codificades a `init.sql` i migració manual idempotent nova, **no aplicada a cap volum**; `db-compat.sh` intacte aleshores (D-14; després D-20 l'ha inclòs). Verificat amb 47/47 tests propis, 12/12 de dades i 10/10 del gestor, sense MySQL real, Compose, proxy ni client. **No hi ha preguntes, dau, efectes ni partida completa.** Font: `IDEA_PARTY.md` i `IDEA_PARTY_PROGRESS.md` |
 
 Llegenda: ✅ complert · 🟡 parcial · ❌ absent.
 
@@ -146,10 +146,12 @@ Llegenda: ✅ complert · 🟡 parcial · ❌ absent.
    (`adminConfigured`), `/api/health/db` (`SELECT 1`), `/health`, `/manager/health` i handshake
    `/ws` amb un `Origin` permès. Suite reexecutada el 22/11 amb la tanda integrada (**38/38**) i el
    23/11 amb el tercer mode (**43/43**).
-7. **~~Migracions automàtiques insuficients~~ → resolt.** `db-compat.sh` aplica cinc migracions
-   idempotents, en ordre i amb fail-fast; `init.sql` ja les conté totes. Les cinc s'han aplicat i
-   verificat en local el 22/11 (índex únic i `valor_estimat` `BIGINT`, sense col·lisions de prefix).
-   Els altres fitxers de `database/migrations/` són històrics i no s'han d'aplicar amb aquest codi.
+7. **~~Migracions automàtiques insuficients~~ → resolt.** `db-compat.sh` aplica set migracions
+   idempotents, en ordre i amb fail-fast: les cinc clàssiques (verificades en local el 22/11) i,
+   des de D-20 (26/11), les dues d'IDEA PARTY Fase 2 i Fase 3, amb `scripts/db-compat-check.sql`
+   que valida la forma abans del build. `init.sql` ja les conté totes. Els altres fitxers de
+   `database/migrations/` són històrics o manuals (el de rangos del 24/11 requereix finestra sense
+   partides) i no entren al desplegament automàtic.
 
 El 23/11 s'ha convertit el contrarellotge en un **mode seleccionable** (`contrarellotge`) al costat
 de `clasic` i `impostor`: es tria en crear la sala, al lobby amb `SET_MODE` i, des del 25/11, amb
@@ -340,8 +342,8 @@ registrada aquí. `/api/health` retorna `adminConfigured:true` i `/api/health/db
 El CI les executa amb MySQL 8 efímer i un smoke del proxy Nginx;
 **no s'ha verificat producció, l'URL/secrets del workflow ni Unity Play**. La verificació manual
 completa del joc necessita dues pestanyes (amfitrió i jugador), i el traspàs complet d'host als 60 s
-és manual. Si el volum MySQL és antic, `db-compat.sh` aplica automàticament les cinc migracions
-vigents abans de reconstruir el stack. Unity s'ha de validar a Unity Hub `6000.3.28f1`; Electron
+és manual. Si el volum MySQL és antic, `db-compat.sh` aplica automàticament les set migracions
+vigents i valida la forma abans de reconstruir el stack. Unity s'ha de validar a Unity Hub `6000.3.28f1`; Electron
 s'ha provat arrencant contra el stack local, però el paquetat i la icona no s'han validat aquí.
 
 ## 7. IDEA PARTY — Fases 1, 2 i 3 executades, joc pendent (25/11)
@@ -373,8 +375,9 @@ timers en reconnectar i al shutdown, amb revalidació del successor abans de mut
 idempotents, `2026-11-25_idea_party_fase2.sql` i `2026-11-25_idea_party_fase3.sql`. **Ambdues s'han
 aplicat al contenidor MySQL local** amb còpia de seguretat lògica prèvia: verificació amb
 `information_schema` de les set taules InnoDB, FK només interns, zero FK a `PREGUNTA`/`CATEGORIA` i
-columnes `BIGINT` correctes; les taules noves estan buides. Cap volum desplegat les té i `db-compat.sh`
-roman intacte per decisió D-14. No hi ha `CHECK`; els rangs es validen als DTO. `simbol` usa
+columnes `BIGINT` correctes; les taules noves estan buides. Cap volum desplegat les té, però D-20
+(26/11) les ha afegit a `db-compat.sh` amb verificació de forma. No hi ha `CHECK`; els rangs es
+validen als DTO. `simbol` usa
 `utf8mb4_bin` perquè `🚀` i `🪐` xoquen amb `utf8mb4_unicode_ci`.
 
 Verificació real local: `node --check` de tot el servei, **119/119** tests d'`idea-party-service`
@@ -403,7 +406,8 @@ D-04 (6 cares generades al servidor), D-05 (*clamp*), D-06 (torn complet i vict�
 rangs 2..100 i 1..100), D-09 (una pregunta, últim efecte preval), D-10 (8 símbols, `utf8mb4_bin`,
 màxim 8 jugadors), D-11 (gràcia/traspàs), D-12 (*carry-over* amb tope 3), D-13 (usuari dedicat amb
 `SELECT` per columna i `CATALOG_DB_*`; **override 26/11**: Compose usa `DB_USER`/`DB_PASSWORD` per
-decisió explícita de l'operador; sense secrets al repo) i D-14 (no afegir la migració a `db-compat.sh`).
+decisió explícita de l'operador; sense secrets al repo), D-14 (no afegir la migració a `db-compat.sh`;
+reoberta 26/11 com a D-20) i D-20 (afegir Fase 2 i Fase 3 a `db-compat.sh` amb check de forma).
 Continuen obertes D-01, D-08 i D-15.
 
 Estat real a la data: **no hi ha partida completa d'IDEA PARTY verificada**. Hi ha preguntes,

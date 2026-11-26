@@ -18,17 +18,18 @@
 > explícita, s'ha executat la **Fase 6**: servei a Compose, prefixos `/idea-party/api` i
 > `/idea-party/ws` a Nginx/Vite, entrada `idea-party` a l'allowlist del gestor, health-check ampliat
 > i build seqüencial al deploy. **A1 queda resolt al codi, però no s'ha desplegat ni verificat en
-> producció.** Les dues migracions manuals s'han aplicat al contenidor MySQL local; **no s'han
-> aplicat a cap volum desplegat** i **no s'han afegit a `db-compat.sh`** (D-14). La Fase 4 està
+> producció.** Les dues migracions s'han aplicat al contenidor MySQL local; **no s'han aplicat a
+> cap volum desplegat**, però amb la decisió D-20 del 26/11 **s'han afegit a `db-compat.sh`** i un
+> desplegament les aplicarà automàticament abans del build (amb verificació de forma). La Fase 4 està
 > verificada amb 129/129 tests propis amb `IDEA_E2E=1` (128 pass / 1 skipped a la suite base),
 > 22/22 de dades, 20/20 de frontend i 10/10 del gestor; el build del frontend passa, però
 > **no hi ha verificació E2E en dues pantalles**.
-> Les decisions D-01…D-15 i D-17 han quedat
+> Les decisions D-01…D-15, D-17 i D-20 han quedat
 > tancades per escrit amb els valors que s'indiquen a §10. La resta del que apareix com a *proposat*
 > continua pendent. L'estat d'execució, llista de tasques i proper pas viuen a
 > [`IDEA_PARTY_PROGRESS.md`](IDEA_PARTY_PROGRESS.md).
 
-Data: 26 de novembre de 2026 · Fase 6 (infraestructura) implementada al repositori; E2E, catàleg real, volums desplegats i producció pendents · Branch de treball: `feature/idea-party` / `develop` local (lots de codi commitejats en ordre lògic i merge / *fast-forward* local executat; **sense push a `origin/develop` ni a `origin/feature/idea-party`**). La revisió 26/11 va registrar 25 incidències com a pendents, no corregides.
+Data: 26 de novembre de 2026 · Fase 6 (infraestructura) implementada al repositori; E2E, catàleg real, volums desplegats i producció pendents · `origin/develop` i `origin/feature/idea-party` a `f465ed6` (push *fast-forward* executat el 26/11); integració a `main` pendent · La revisió 26/11 va registrar 25 incidències com a pendents, no corregides.
 
 ## 1. Visió general d'IDEA PARTY
 
@@ -164,8 +165,8 @@ Nginx/Vite, `service-manager`, `.env_example` i les convencions de CI/deploy.
 amb la connexió de la seva transacció i fan **una lectura** de l'altra taula abans d'insertar. És una
 excepció limitada a la reserva del codi: cap importació, crida REST/WS, escriptura fora de les taules
 pròpies ni dependència de disponibilitat de l'altre servei. El lock es libera amb `RELEASE_LOCK` al
-`finally`, després de `commit` o `rollback`. No hi ha DDL ni migració nova i `db-compat.sh` continua
-amb les cinc migracions habituals.
+`finally`, després de `commit` o `rollback`. No hi ha DDL ni migració nova; `db-compat.sh` continua
+amb les seves migracions (ara set, després de D-20) sense tocar aquest lock.
 
 Evidència del codi actual que motiva la frontera: `game-service/src/utils/modes.js:3-13` (llista
 tancada de three modos), `routes.js:137-145` i `355-359` (validació), `websockets.js:640-670`
@@ -257,10 +258,11 @@ taula directament amb el seu propi usuari i SQL.
   credencials als logs. Es manté `workflow_run` + aprovació manual de
   `production`.
 - **Migracions:** dues migracions idempotents (`2026-11-25_idea_party_fase2.sql` i
-  `...fase3.sql`) i esquema reflectit a `database/init.sql`. **No afegir-les a `db-compat.sh` sense
-  aprovació explícita** (D-14):
-  avui només hi ha les cinc migracions vigents (`scripts/db-compat.sh:40-47`). Si es posa només a
-  `init.sql`, el CI efímer passaria però el volum desplegat no tindria les taules (fals verd).
+  `...fase3.sql`) i esquema reflectit a `database/init.sql`. **D-20 (26/11) les afegeix a
+  `db-compat.sh`** després de les cinc clàssiques, amb `|| exit 1` i verificació de forma
+  (`scripts/db-compat-check.sql`). Si només fossin a `init.sql`, el CI efímer passaria però el volum
+  desplegat no tindria les taules (fals verd); per això s'automatitzen. La migració de dades
+  `2026-11-24_rangos_preguntas_descentradas.sql` resta manual (D-20, finestra sense partides).
 
 ## 3. Flux d'usuari
 
@@ -564,7 +566,9 @@ existeixen i formen part del contracte. Injecció de dades amb SQL parametritzat
 identificadors en `snake_case`. Les set taules estan a `database/init.sql` i a dues migracions manuals
 idempotents: `2026-11-25_idea_party_fase2.sql` i `2026-11-25_idea_party_fase3.sql`. **Ambdues s'han
 aplicat al contenidor MySQL local (`xampp_container2`), amb còpia de seguretat prèvia, però no a cap
-volum desplegat.** `db-compat.sh` segueix sense incloure-les (D-14).
+volum desplegat.** D-20 les inclou a `db-compat.sh` (set migracions en total) i afegeix
+`scripts/db-compat-check.sql`, que verifica les 7 taules, els 5 `BIGINT`, `rejoin_token` NOT NULL amb
+índex únic i les 7 FK internes abans de permetre el build.
 
 | Entitat | Columnes principals | Claus i restriccions |
 |---|---|---|
@@ -676,11 +680,12 @@ implementat.
 | D-11 | Desconnexions, sala buida i traspàs d'host | **Tancada 25/11**: gràcia de 60 s per a sala buida i host desconnectat; traspàs al primer jugador connectat si expira; timers cancel·lats en reconnexió i shutdown; validació del successor dins de la transacció i revalidació abans de mutar el `Map` | Fase 2 ✅ |
 | D-12 | Tirades no consumides | **Tancada 25/11**: *carry-over* al torn següent amb un esdeveniment `DICE_ROLLED` per tirada i tope de 3 per jugador; les tirades de qui es desconnecta abans de completar el torn es perden | Fase 4 ✅ |
 | D-13 | Usuari de BD per a l'adaptador de catàleg | **Tancada 25/11** amb usuari dedicat `idea_catalog` i `CATALOG_DB_*`; **override explícit de l'operador 26/11**: Compose fa servir `DB_USER`/`DB_PASSWORD` de game-service perquè la contrasenya dedicat no estava disponible. L'adaptador continua fent només `SELECT` de columnes concretes i `/catalog` no exposa `resposta_correcta`; cap secret al codi, docs, logs ni xat | Fase 3 ✅ / Fase 6 🟡 |
-| D-14 | Incorporar la migració a `db-compat.sh` | **Tancada 25/11**: NO tocar `db-compat.sh`; migració manual idempotent i risc de fals verd documentat | Fase 6 |
+| D-14 | Incorporar la migració a `db-compat.sh` | **Tancada 25/11** (NO tocar `db-compat.sh`) i **reoberta/implementada 26/11 com a D-20**: automatització aprovada amb verificació de forma | Fase 6 ✅ / D-20 |
 | D-15 | Paritat amb Unity i Electron | **Tancada 26/11**: Unity queda fora d'aquesta ampliació; Electron segueix carregant la mateixa SPA per HTTP. `a4da613` ja afegeix el workflow de releases per tags, iconos i ajustos a `electron/`; **la construcció i validació reals de l'instal·lador continuen pendents** | Fase 5 ✅ / Electron 🟡 |
 | D-17 | Termini de la pregunta i indicador de respostes | **Tancada 26/11**: el termini de 60 s s'arma en mostrar `QUESTION_STARTED`. Si el timer en memòria es perd amb la sala buida, es força el tancament en reprendre (`tempsRestantVotMs <= 0`) o en rebutjar una resposta tardana amb `TURN_NOT_OPEN` (revalidació del `deadline_vot` dins de la transacció, tolerància d'1 s). Qui no respon roman a `distancies[]` amb `haRespost: false` i no rep tirada nova; el *carry-over* de D-12 es manté. El client IDEA PARTY retira la barra de «han respost», centra l'enunciat, mostra el slider contra el fons fosc i situa el registre a l'esquerra en pantalles amples sense buidar-lo a cada pregunta. **Refinament aprovat 26/11**: s'elimina l'indicador superior «Pregunta/Taulell» (el temporitzador roman dins la targeta), el registre conserva només les 10 últimes entrades i no té barra de desplaçament, i es corregeix el bloqueig «Resposta enviada» en canviar de pregunta (`answered` s'aclar a `QUESTION_STARTED` i el flag local se sincronitza amb `jaHaRespost`). **Segon refinament aprovat 26/11**: el `TimerBar` rep `rebutLocal: performance.now()` (abans `Date.now()`, que congelava la barra en barrejar rellotges), el registre mostra l'autor de cada acció amb el seu color, la capçalera mostra tots els jugadors amb casella/dau/tirades i el marcador de torn queda centrat; la pantalla final adapta el podi del mode clàssic a caselles del taulell. Cap canvi al protocol ni a l'esquema | Fase 7 🟡 |
 | D-18 | Sortida de partida i notificacions | **Aprovada 26/11 (variant A)**: les tres pantalles IDEA PARTY comparteixen `sortirSala()`, que tanca el socket, elimina la sessió i mostra un toast de confirmació; el taulell afegeix un botó «Surt» a la capçalera. El store usa el sistema global de toasts per a creació/entrada, resposta, dau, final, errors WS i errors d'enviament, amb `id` estable per evitar duplicats. Com en el mode clàssic en acabar, no s'elimina el participant de BD: el servidor conserva la gràcia de 60 s i el traspàs d'host. **Variant B apuntada, no implementada**: `DELETE /participants/:id` amb `x-rejoin-token` i neteja al `Map` del servidor, només amb sala `esperant` per la FK `RESTRICT` de `IDEA_RESPUESTA` | Fase 7 🟡 |
 | D-19 | Selector «Joc», unió automàtica i codis sense col·lisió | **Aprovada i implementada 26/11**: el selector es diu «Joc» i només apareix en crear; en unir-se `detectarJoc()` consulta les dues REST i deriva al joc correcte (error si ambigu o inexistent). Per evitar col·lisions, ambdós serveis reserven el codi amb `GET_LOCK` sobre la BD compartida, comproven l'altra taula amb la mateixa connexió de transacció i reintenten fins a 20 candidats; `RELEASE_LOCK` al `finally`. El codi clàssic es genera a `utils/codi.js` i el definitiu sincronitza la clau del `Map`. Cap DDL, migració ni canvi de contracte REST/WS. **Regressió coneguda i pendent**: la sincronització pot deixar una sala sense clau al `Map` (`routes.js:87-99`); no s'ha corregit ni verificat | Fase 7 🟡 — pendent |
+| D-20 | Automatitzar les migracions IDEA a `db-compat.sh` | **Aprovada (opció A) i implementada 26/11**: `db-compat.sh` passa de cinc a set migracions; afegeix `2026-11-25_idea_party_fase2.sql` i `fase3.sql` en aquest ordre i amb `|| exit 1`, i executa `scripts/db-compat-check.sql` (només lectura) que falla si no hi ha 7 taules `IDEA_*`, 5 columnes BIGINT, `rejoin_token` NOT NULL amb índex únic i 7 FK internes. La forma es comprova abans del build per evitar fals verd. **No inclou** `2026-11-24_rangos_preguntas_descentradas.sql`: és una migració de dades manual que exigeix finestra sense partides actives. `CREATE TABLE IF NOT EXISTS` no repara esquemes derivats: la verificació els detecta, no els corregeix | Fase 6 ✅ |
 
 ### Pendiente tras revisión 26/11 (registrado, no corregido)
 
@@ -711,13 +716,13 @@ ni per verificada. D-19 roman «implementada amb regressió coneguda», no «res
 
 ## 11. Riscos tècnics
 
-1. **Fals verd de CI i de volum desplegat:** les set taules són a `init.sql` i les dues migracions
-   manuals s'han comprovat al contenidor local, però `db-compat.sh` només aplica cinc migracions i
-   Fase 6 no l'ha tocat (D-14). El CI efímer sí que crea les taules des d'`init.sql`; un volum
-   desplegat antic no. Fins que s'hi apliquin les dues migracions amb autorització específica,
-   `/idea-party/api/health/db` i el gate de `health-check.sh` fallaran en producció.
-   Cap volum desplegat té les taules `IDEA_*`; caldrà aplicar-hi les dues migracions amb autorització
-   específica abans de qualsevol desplegament del servei. El codi del gate ja ho detecta.
+1. **Fals verd de CI i de volum desplegat — mitigat per D-20, no verificat en producció:** les set
+   taules són a `init.sql` i les dues migracions s'han comprovat al contenidor local. D-20 les afegeix
+   a `db-compat.sh` i `scripts/db-compat-check.sql` verifica la forma abans del build, de manera que
+   un desplegament sobre un volum antic ja no necessita aplicar-les a mà. La verificació s'ha provat
+   en lectura contra el MySQL local i amb un `docker` fals per comprovar ordre i fail-fast, però
+   **cap volum desplegat ni el workflow remot s'han executat aquí**. Si una taula existeix amb forma
+   derivada, el check aborta el desplegament: cal corregir-la a mà comparant amb `init.sql`.
 2. **Desplegament incomplet:** Fase 6 afegeix `docker-compose build idea-party-service` a la
    seqüència de `deploy.yml`; el codi està preparat, però el workflow remot no s'ha executat aquí.
    Si el build no entra a producció, el servei nou no tindria imatge desplegada.
@@ -753,7 +758,7 @@ ni per verificada. D-19 roman «implementada amb regressió coneguda», no «res
 - **Prova de regressió:** el mode tradicional (`clasic`, `impostor`, `contrarellotge`) conserva
   els seus 43 tests d'integració i els 16 de dades sense canvis de contracte.
 - Proves amb diversos jugadors, sincronització del mateix dau/moviment/efecte a totes les pantalles
-  i física de `db-compat.sh` quan s'afegeixi la migració.
+  i física de `db-compat.sh` un cop D-20 ha afegit les dues migracions IDEA i el check d'esquema.
 - A Fases 3 i 4 s'han executat realment `node --check`, 119/119 tests del servei, 12/12 de dades,
   10/10 del gestor, comprovació `information_schema` de les set taules al MySQL local i un smoke
   HTTP/WS contra MySQL real: `/health/db` 200, `/catalog/*` sense solució, filtre `categoria` aplicat
