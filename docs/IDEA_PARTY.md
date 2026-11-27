@@ -24,7 +24,7 @@
 > verificada amb 129/129 tests propis amb `IDEA_E2E=1` (128 pass / 1 skipped a la suite base),
 > 22/22 de dades, 20/20 de frontend i 10/10 del gestor; el build del frontend passa, però
 > **no hi ha verificació E2E en dues pantalles**.
-> Les decisions D-01…D-15, D-17 i D-20 han quedat
+> Les decisions D-01…D-20 han quedat
 > tancades per escrit amb els valors que s'indiquen a §10. La resta del que apareix com a *proposat*
 > continua pendent. L'estat d'execució, llista de tasques i proper pas viuen a
 > [`IDEA_PARTY_PROGRESS.md`](IDEA_PARTY_PROGRESS.md).
@@ -390,30 +390,37 @@ només als tres primers estrictes (D-03).
 
 Tots els efectes passen per **un sol mecanisme central** (`src/utils/efectes.js` +
 `src/data/efectes.json`): cada casella especial referencia un **codi d'efecte**, i el registre
-defineix `tipus`, `paràmetres`, `probabilitat` i `sentit` (positiu/negatiu). No es programmers una
+defineix `tipus`, `paràmetres`, `probabilitat` i `sentit` (positiu/negatiu). No es programa una
 lògica diferent per a cada casella.
 
-| Efecte del registre | Sentit | Paràmetres |
-|---|---|---|
-| Avançar caselles addicionals | positiu | `caselles: 1..3` |
-| Obtenir una tirada addicional | positiu | `tirades: 1` |
-| Conseguir una pregunta extra | positiu | `preguntes: 1` |
-| Modificar la modalitat de la següent pregunta | positiu | `modalitat` (vegeu 4.5) |
-| Retrocedir caselles | negatiu | `caselles: 1..3` |
-| Fer retrocedir un altre jugador | negatiu | `caselles`, `objectiu: aleatori\|líder` |
-| Perdre una oportunitat de tirada | negatiu | `tirades: 1` |
-| Modificar la modalitat en condicions desfavorables | negatiu | `modalitat`, `durada: 1 pregunta` |
+La disposició es genera al servidor en crear la sala (`SalaService.construirCaselles`): ~25%
+aleatori de caselles elegibles `2..N-1`, amb `randomInt` injectable per proves; inici i final mai
+són especials. El taulell exposa additivament `codi_efecte` i `sentit` (`positiu|negatiu|null`)
+a cada casella; el frontend només mostra un color suau segons el sentiment (verd positiu, vermell
+negatiu), sense revelar el nom ni l'efecte abans de caure-hi.
 
-La resolució és **del servidor**: tria l'efecte segons la probabilitat configurada, aplica els
-paràmetres amb límits (`posicio` dins `[1, longitud]`, tirades no negatives) i difon
-`EFFECT_APPLIED`. La configuració és editable sense tocar codi de caselles.
+| Codi | Tipus | Sentit | Paràmetres |
+|---|---|---|---|
+| `avancar_caselles` | `moviment` | positiu | `caselles: 2` |
+| `tirada_addicional` | `tirada` | positiu | `tirades: 1` |
+| `retrocedir_caselles` | `moviment` | negatiu | `caselles: 2` |
+| `retrocedir_altre` | `moviment_altre` | positiu | `caselles: 1`, `objectiu: aleatori` |
+| `perdre_tirada` | `tirada` | negatiu | `tirades: 1` |
+| `modalitat_desfavorable` | `modalitat` | negatiu | `modalitat: rang_ampliat`, `durada: 1` |
+
+La resolució és **del servidor**: aplica l'efecte de la casella amb límits (`posicio` dins
+`[1, longitud]`, tirades no negatives) i difon `EFFECT_APPLIED`. La configuració és editable sense
+tocar codi de caselles. Els codis antics `pregunta_extra` i `modalitat_pista`, si apareixen en
+caselles persistides, es resolen com a no-op.
 
 ### 4.5 Canvi de modalitat de la següent pregunta
 
 - Els efectes poden posar un **marcador de modalitat** a la sala per a la **següent pregunta**.
 - Durada tancada (D-09): **una sola pregunta**; es consumeix en iniciar-la i no s'acumula amb un
-  altre efecte del mateix tipus (l'últim preval). A Fase 4, l'efecte `pregunta_extra` es tradueix a
-  una modalitat per a la pregunta següent; no existeix encara una cua addicional de preguntes.
+  altre efecte del mateix tipus (l'últim preval). `modalitat_desfavorable` aplica `rang_ampliat`:
+  el servidor eixampla el rang mínim/màxim de forma asimètrica i determinista (BigInt), guarda el
+  rang eixamplat al torn i rebutja respostes fora de rang amb `ANSWER_OUT_OF_RANGE`. Els codis
+  antics `pregunta_extra` i `modalitat_pista` han estat retirats del catàleg.
 - Les modalitats són **pròpies d'IDEA PARTY** (per exemple: pista addicional, rang de resposta
   més estret, pregunta extra, doble tirada). No són els modes `clasic`/`impostor`/`contrarellotge`
   de `game-service`, i **no cal cap adaptació d'aquest servei**.
@@ -529,7 +536,7 @@ en català quan formen part del contracte; cap log amb el missatge complet.
 | C→S | `NEW_GAME` | — | Proposat; avui respon `MESSAGE_TYPE_ERROR` |
 | S→C | `joined` | `snapshot` amb torn, pregunta, símbols, posicions, tirades, efectes | Només al participant |
 | S→C | `ROOM_STATE` | `jugadors[]`, `mode`, configuració, `count` | Tota la sala |
-| S→C | `GAME_STARTED` | `taulell` (longitud, caselles especials), `simbols` | Tota la sala |
+| S→C | `GAME_STARTED` | `taulell` (longitud, `caselles[]` amb `numero`, `tipus`, `codi_efecte`, `sentit`), `simbols` | Tota la sala |
 | S→C | `QUESTION_STARTED` | `pregunta` pública, `modalitat`, `deadline_vot` | Tota la sala |
 | S→C | `ANSWER_RECEIVED` | `accepted: true` | Només a qui respon |
 | S→C | `QUESTION_RESULTS` | `resposta_correcta`, `distancies[]`, `top3[]`, `tirades[]` | Tota la sala, en tancar la pregunta |
@@ -538,7 +545,7 @@ en català quan formen part del contracte; cap log amb el missatge complet.
 | S→C | `EFFECT_APPLIED` | `codi_partida`, `codi_efecte`, `tipus`, `parametres`, `sentit`, `afectats[]` | Tota la sala |
 | S→C | `TURN_STARTED` | `codi_partida`, `num_torn`, `id_jugador` | Tota la sala, una vegada en entrar a daus |
 | S→C | `GAME_FINISH` | `codi_partida`, `guanyador`, `classificacio[]`, `num_torn` | Tota la sala, en acabar la fase de daus |
-| S→C | `NEXT_QUESTION_IN` | `codi_partida`, `num_torn`, `restant_ms`, `deadline_ms`, `ara_servidor_ms` | Present al codi des de `4cc8329` i comprovat a l'E2E; **deute D-16**: encara sense decisió aprovada ni incorporació formal a aquesta taula |
+| S→C | `NEXT_QUESTION_IN` | `codi_partida`, `num_torn`, `restant_ms`, `deadline_ms`, `ara_servidor_ms` | **D-16 aprovada 27/11**: s'emet una sola vegada en acabar les tirades, 5 s abans d'obrir la pregunta següent (o `GAME_FINISH` si és l'última); el client només mostra la barra. També s'envia a qui es reconnecta durant la pausa |
 | S→C | `GAME_RESET` | `codi_partida` nova | Proposat; no s'emet |
 | S→C | `ERROR` | `code`, `message` | Segons cas |
 
@@ -555,9 +562,13 @@ servidor genera cada dau i emet els moviments/efectes, i només després s'obre 
 es difon `GAME_FINISH`. `GAME_RESET` i `NEW_GAME` segueixen proposats i no s'han activat. El client
 no pot enviar `posicio`, `simbol`, `role`, `valor` del dau, `punts` ni cap resultat calculat.
 `TURN_STARTED` indica l'inici de la finestra de daus amb el primer jugador amb tirades pendents
-(ordre `id_jugador ASC`), sense donar-li cap dret extra. D-16 (deute obert): `distancies[]` també
-porta `haRespost` des de `4cc8329`; l'E2E l'ha observat, però la decisió i la forma del contracte no
-estan encara aprovades per escrit.
+(ordre `id_jugador ASC`), sense donar-li cap dret extra. **D-16 aprovada 27/11**: la pregunta es
+tanca automàticament als 60 s o quan han respost tots els connectats; el botó manual de l'host
+desapareix del taulell i `END_TURN` segueix acceptat al servidor per compatibilitat. Acabades les
+tirades s'emet `NEXT_QUESTION_IN` amb el temps restant del servidor i la transacció que obre el torn
+següent espera 5 s. `distancies[]` inclou qui no ha respost amb `haRespost: false`, `posicio` i
+`distancia` a `null` i sense `tirades[]`: es queda a la seva casella. El gestor suspèn la pausa si la
+sala resta buida i la reprèn amb el temps restant. Cap canvi d'esquema ni de noms de camp.
 
 ## 7. Model de dades (7 taules implementades; efectes en JSON, sense `IDEA_EFECTO`)
 
@@ -669,7 +680,7 @@ implementat.
 |---|---|---|---|
 | D-01 | Permís per canviar de mode dins del lobby | **Tancada 26/11**: no es permet; IDEA PARTY es crea des de Home amb el seu propi servei. No s'afegeix `PUT /idea-party/api/rooms/:id` | Fase 5 ✅ |
 | D-02 | Regla de desempat | **Tancada 25/11**: `(distancia ASC, id_jugador ASC)` amb comparació `BigInt`; independent de l'ordre de recepció | Fase 3 ✅ |
-| D-03 | Empat a la tercera posició | **Tancada 25/11 (opció B)**: tots els empatats amb la distància del tercer reben tirada; `top3[]` té com a màxim 3 entrades i `tirades[]` és la llista autoritativa; encert exacte suma +1 tirada | Fase 3 ✅ |
+| D-03 | Empat a la tercera posició | **Tancada 25/11 (opció B), ajustada 27/11**: amb `>=3` jugadors totals avaluats a la ronda, tots els empatats amb la distància del tercer reben tirada; `top3[]` té com a màxim 3 entrades i `tirades[]` és la llista autoritativa. Amb `<3` jugadors totals, només el més proper rep tirada. Desempat distància ASC, `id_jugador` ASC; encert exacte suma +1 tirada (total 2) | Fase 3 ✅ |
 | D-04 | Caretes del dau | **Tancada 25/11**: 6 cares, valor generat sempre al servidor amb `crypto.randomInt`; DTO `ROLL_DICE` sense camps | Fase 4 ✅ |
 | D-05 | Passar de la casella final | **Tancada 25/11**: *clamp* a l'última casella, posició sempre dins `[1, longitud]` | Fase 4 ✅ |
 | D-06 | Definició exacta de «torn complet» per a la victòria | **Tancada 25/11**: acaben les tirades pendents dels jugadors connectats en tancar; els desconnectats no bloquegen; victòria a la meta o, si s'exhaureixen els torns, per posició; desempat `id_jugador ASC` | Fase 4 ✅ |
@@ -682,6 +693,7 @@ implementat.
 | D-13 | Usuari de BD per a l'adaptador de catàleg | **Tancada 25/11** amb usuari dedicat `idea_catalog` i `CATALOG_DB_*`; **override explícit de l'operador 26/11**: Compose fa servir `DB_USER`/`DB_PASSWORD` de game-service perquè la contrasenya dedicat no estava disponible. L'adaptador continua fent només `SELECT` de columnes concretes i `/catalog` no exposa `resposta_correcta`; cap secret al codi, docs, logs ni xat | Fase 3 ✅ / Fase 6 🟡 |
 | D-14 | Incorporar la migració a `db-compat.sh` | **Tancada 25/11** (NO tocar `db-compat.sh`) i **reoberta/implementada 26/11 com a D-20**: automatització aprovada amb verificació de forma | Fase 6 ✅ / D-20 |
 | D-15 | Paritat amb Unity i Electron | **Tancada 26/11**: Unity queda fora d'aquesta ampliació; Electron segueix carregant la mateixa SPA per HTTP. `a4da613` ja afegeix el workflow de releases per tags, iconos i ajustos a `electron/`; **la construcció i validació reals de l'instal·lador continuen pendents** | Fase 5 ✅ / Electron 🟡 |
+| D-16 | Temporització de pregunta i pausa entre torns | **Aprovada 27/11**: termini de 60 s amb tancament automàtic per timeout o per resposta de tots els connectats; `END_TURN` es manté al servidor per compatibilitat però el botó manual s'elimina del taulell. Acabades les tirades, pausa de 5 s anunciada amb `NEXT_QUESTION_IN` (`restant_ms`, `deadline_ms`, `ara_servidor_ms`) abans d'obrir la pregunta següent; el client només mostra la barra. Qui no respon resta a la casella, apareix a `distancies[]` amb `haRespost: false` i no rep tirada. La pausa se suspèn amb la sala buida i es reprèn amb el restant. Cap DDL ni canvi de REST o de noms d'esdeveniment | Fase 7 🟡 — provada amb relotge fals i E2E previ |
 | D-17 | Termini de la pregunta i indicador de respostes | **Tancada 26/11**: el termini de 60 s s'arma en mostrar `QUESTION_STARTED`. Si el timer en memòria es perd amb la sala buida, es força el tancament en reprendre (`tempsRestantVotMs <= 0`) o en rebutjar una resposta tardana amb `TURN_NOT_OPEN` (revalidació del `deadline_vot` dins de la transacció, tolerància d'1 s). Qui no respon roman a `distancies[]` amb `haRespost: false` i no rep tirada nova; el *carry-over* de D-12 es manté. El client IDEA PARTY retira la barra de «han respost», centra l'enunciat, mostra el slider contra el fons fosc i situa el registre a l'esquerra en pantalles amples sense buidar-lo a cada pregunta. **Refinament aprovat 26/11**: s'elimina l'indicador superior «Pregunta/Taulell» (el temporitzador roman dins la targeta), el registre conserva només les 10 últimes entrades i no té barra de desplaçament, i es corregeix el bloqueig «Resposta enviada» en canviar de pregunta (`answered` s'aclar a `QUESTION_STARTED` i el flag local se sincronitza amb `jaHaRespost`). **Segon refinament aprovat 26/11**: el `TimerBar` rep `rebutLocal: performance.now()` (abans `Date.now()`, que congelava la barra en barrejar rellotges), el registre mostra l'autor de cada acció amb el seu color, la capçalera mostra tots els jugadors amb casella/dau/tirades i el marcador de torn queda centrat; la pantalla final adapta el podi del mode clàssic a caselles del taulell. Cap canvi al protocol ni a l'esquema | Fase 7 🟡 |
 | D-18 | Sortida de partida i notificacions | **Aprovada 26/11 (variant A)**: les tres pantalles IDEA PARTY comparteixen `sortirSala()`, que tanca el socket, elimina la sessió i mostra un toast de confirmació; el taulell afegeix un botó «Surt» a la capçalera. El store usa el sistema global de toasts per a creació/entrada, resposta, dau, final, errors WS i errors d'enviament, amb `id` estable per evitar duplicats. Com en el mode clàssic en acabar, no s'elimina el participant de BD: el servidor conserva la gràcia de 60 s i el traspàs d'host. **Variant B apuntada, no implementada**: `DELETE /participants/:id` amb `x-rejoin-token` i neteja al `Map` del servidor, només amb sala `esperant` per la FK `RESTRICT` de `IDEA_RESPUESTA` | Fase 7 🟡 |
 | D-19 | Selector «Joc», unió automàtica i codis sense col·lisió | **Aprovada i implementada 26/11**: el selector es diu «Joc» i només apareix en crear; en unir-se `detectarJoc()` consulta les dues REST i deriva al joc correcte (error si ambigu o inexistent). Per evitar col·lisions, ambdós serveis reserven el codi amb `GET_LOCK` sobre la BD compartida, comproven l'altra taula amb la mateixa connexió de transacció i reintenten fins a 20 candidats; `RELEASE_LOCK` al `finally`. El codi clàssic es genera a `utils/codi.js` i el definitiu sincronitza la clau del `Map`. Cap DDL, migració ni canvi de contracte REST/WS. **Regressió coneguda i pendent**: la sincronització pot deixar una sala sense clau al `Map` (`routes.js:87-99`); no s'ha corregit ni verificat | Fase 7 🟡 — pendent |
