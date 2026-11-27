@@ -2,7 +2,6 @@
 import { computed, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { useIdeaPartyStore } from '../../stores/ideaParty'
-import { formatNumeroCa } from '../../utils/format'
 
 const router = useRouter()
 const ideaParty = useIdeaPartyStore()
@@ -100,7 +99,6 @@ const sortir = async () => {
                   <small v-if="jugador.role === 'host'">Amfitrió</small>
                   <small v-if="!jugador.connectat">desconnectat</small>
                 </span>
-                <span class="posicio">{{ formatNumeroCa(jugador.posicio ?? 0) }}</span>
                 <input
                   v-if="jugador.id_participant === ideaParty.idPropi"
                   type="checkbox"
@@ -156,12 +154,11 @@ const sortir = async () => {
 .resum__llista { list-style: none; margin: .75rem 0 0; padding: 0; display: grid; gap: .5rem; }
 .resum__llista li { display: flex; justify-content: space-between; gap: 1rem; }
 .jugador {
-  display: grid; grid-template-columns: 1.8rem 1fr auto auto; align-items: center;
+  display: grid; grid-template-columns: 1.8rem 1fr auto; align-items: center;
   gap: .5rem; padding: .5rem 0; border-bottom: 1px solid rgba(197, 160, 89, .16);
 }
 .jugador__nom small { display: block; opacity: .7; font-size: .72rem; }
 .simbol { font-size: 1.2rem; }
-.posicio { min-width: 2rem; text-align: right; }
 .estat-llest { min-width: 3.5rem; text-align: right; font-size: .8rem; opacity: .8; }
 .accions { display: flex; justify-content: flex-end; gap: .75rem; margin-top: 1rem; }
 .alerta { margin-top: 1rem; }

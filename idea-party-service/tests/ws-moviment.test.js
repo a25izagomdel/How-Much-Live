@@ -54,7 +54,7 @@ test("WS: efecte de casella, EFFECT_APPLIED i modalitat al torn següent", async
         // La casella 2 dispara un efecte de modalitat; les altres són normals.
         ctx.repositori.estat.caselles = [
             { numero: 1, tipus: "inici", codi_efecte: null },
-            { numero: 2, tipus: "especial", codi_efecte: "modalitat_pista" }
+            { numero: 2, tipus: "especial", codi_efecte: "modalitat_desfavorable" }
         ];
         const ws = await obrirWebsocket(port);
         const obs = observar(ws);
@@ -73,10 +73,10 @@ test("WS: efecte de casella, EFFECT_APPLIED i modalitat al torn següent", async
         const primera = await tirar(ws, obs, sala.id_participant, 2);
         assert.equal(primera.dau.tirades_restants, 1);
         const efecte = (await obs.esperar((m) => m.type === "EFFECT_APPLIED")).payload;
-        assert.equal(efecte.codi_efecte, "modalitat_pista");
+        assert.equal(efecte.codi_efecte, "modalitat_desfavorable");
         assert.equal(efecte.tipus, "modalitat");
-        assert.deepEqual(efecte.parametres, { modalitat: "pista" });
-        assert.equal(efecte.sentit, "positiu");
+        assert.deepEqual(efecte.parametres, { modalitat: "rang_ampliat", durada: 1 });
+        assert.equal(efecte.sentit, "negatiu");
         assert.deepEqual(efecte.afectats, [sala.id_participant]);
 
         const segona = await tirar(ws, obs, sala.id_participant, 3);
@@ -85,9 +85,9 @@ test("WS: efecte de casella, EFFECT_APPLIED i modalitat al torn següent", async
         const torn2 = (await obs.esperar(
             (m) => m.type === "QUESTION_STARTED" && m.payload.num_torn === 2
         )).payload;
-        assert.equal(torn2.modalitat, "pista", "D-09: l'efecte preval al torn següent");
+        assert.equal(torn2.modalitat, "rang_ampliat", "D-09: l'efecte preval al torn següent");
         assert.equal(JSON.stringify(torn2).includes("resposta_correcta"), false);
-        assert.equal(ctx.repositori.estat.torns[1].modalitat, "pista");
+        assert.equal(ctx.repositori.estat.torns[1].modalitat, "rang_ampliat");
         assert.equal(ctx.repositori.estat.jugadors[0].posicio, 3);
 
         const emissions = comptador.missatges.filter((m) => m.type === "DICE_ROLLED");
@@ -193,7 +193,7 @@ test("WS: timeout de dau invalida una tirada en curs sense mutar ni difondre res
         const sala = await crearSala(port);
         ctx.repositori.estat.caselles = [
             { numero: 1, tipus: "inici", codi_efecte: null },
-            { numero: 2, tipus: "especial", codi_efecte: "modalitat_pista" }
+            { numero: 2, tipus: "especial", codi_efecte: "modalitat_desfavorable" }
         ];
         const ws = await obrirWebsocket(port);
         const obs = observar(ws);

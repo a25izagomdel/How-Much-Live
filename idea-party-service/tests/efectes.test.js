@@ -18,10 +18,10 @@ const EFECTE_BASE = {
     sentit: "positiu"
 };
 
-test("el catàleg té els 8 efectes del disseny i són únics", () => {
-    assert.equal(REGISTRE.size, 8);
-    assert.equal(CODIS_EFECTE.length, 8);
-    assert.equal(new Set(CODIS_EFECTE).size, 8);
+test("el catàleg té els efectes definits i són únics", () => {
+    assert.equal(REGISTRE.size, 6);
+    assert.equal(CODIS_EFECTE.length, 6);
+    assert.equal(new Set(CODIS_EFECTE).size, 6);
     for (const codi of CODIS_EFECTE) {
         assert.equal(obtenirEfecte(codi)?.codi_efecte, codi);
     }

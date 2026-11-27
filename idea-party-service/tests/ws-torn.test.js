@@ -72,33 +72,32 @@ test("WS: flux complet de dues preguntes amb dau generat pel servidor i GAME_FIN
         assert.deepEqual(resultatHost.top3.map((j) => j.id_participant), [
             jugador.id_participant, sala.id_participant
         ]);
+        // Regla <3 jugadors: només el més proper rep tirada. El jugador ha
+        // encertat (distància 0) i l'host s'ha acostat (distància 1).
         assert.deepEqual(resultatHost.tirades, [
-            { id_participant: jugador.id_participant, quantitat: 2 },
-            { id_participant: sala.id_participant, quantitat: 1 }
+            { id_participant: jugador.id_participant, quantitat: 2 }
         ]);
 
-        // Fase de daus: TURN_STARTED un sol cop, amb el primer jugador amb
-        // tirades pendents per id ASC (l'host).
+        // Fase de daus: TURN_STARTED un sol cop per al jugador amb tirades.
         const iniciDaus = (await hostObs.esperar((m) => m.type === "TURN_STARTED")).payload;
         assert.equal(iniciDaus.num_torn, 1);
-        assert.equal(iniciDaus.id_jugador, sala.id_participant);
+        assert.equal(iniciDaus.id_jugador, jugador.id_participant);
         const estatDaus = (await hostObs.esperar(
             (m) => m.type === "ROOM_STATE" && m.payload.fase === "daus"
         )).payload;
         assert.equal(estatDaus.estat_torn, "tancat");
-        assert.equal(estatDaus.tirades_pendents[sala.id_participant], 1);
+        assert.equal(estatDaus.tirades_pendents[sala.id_participant] || 0, 0);
         assert.equal(estatDaus.tirades_pendents[jugador.id_participant], 2);
 
         // El client no pot imposar el valor del dau.
-        enviar(hostWs, { type: "ROLL_DICE", valor: 6 });
-        const rebutjat = (await hostObs.esperar(
+        enviar(jugadorWs, { type: "ROLL_DICE", valor: 6 });
+        const rebutjat = (await jugadorObs.esperar(
             (m) => m.type === "ERROR" && m.payload.code === "MESSAGE_TYPE_ERROR"
         )).payload;
         assert.equal(rebutjat.code, "MESSAGE_TYPE_ERROR");
 
         // Els esdeveniments es difonen a tothom: cal esperar el del jugador
-        // que tira, no pas qualsevol DICE_ROLLED (la cua pot contenir el del
-        // host) per evitar enviar la tirada següent abans d'hora.
+        // que tira, no pas qualsevol DICE_ROLLED.
         async function tirar(ws, obs, id_jugador) {
             enviar(ws, { type: "ROLL_DICE" });
             const dau = (await obs.esperar(
@@ -111,14 +110,15 @@ test("WS: flux complet de dues preguntes amb dau generat pel servidor i GAME_FIN
         }
 
         // randomInt injectat a () => 0: valor 1, clamp dins del taulell.
-        const primera = await tirar(hostWs, hostObs, sala.id_participant);
-        assert.equal(primera.dau.id_jugador, sala.id_participant);
+        const primera = await tirar(jugadorWs, jugadorObs, jugador.id_participant);
+        assert.equal(primera.dau.id_jugador, jugador.id_participant);
         assert.equal(primera.dau.valor, 1);
-        assert.equal(primera.dau.tirades_restants, 0);
+        assert.equal(primera.dau.tirades_restants, 1);
         assert.equal(primera.moviment.posicio_from, 1);
         assert.equal(primera.moviment.posicio_to, 2);
-        await tirar(jugadorWs, jugadorObs, jugador.id_participant);
-        await tirar(jugadorWs, jugadorObs, jugador.id_participant);
+        const segona = await tirar(jugadorWs, jugadorObs, jugador.id_participant);
+        assert.equal(segona.dau.tirades_restants, 0);
+        assert.equal(segona.moviment.posicio_to, 3);
 
         const torn2 = (await hostObs.esperar(
             (m) => m.type === "QUESTION_STARTED" && m.payload.num_torn === 2
@@ -143,7 +143,7 @@ test("WS: flux complet de dues preguntes amb dau generat pel servidor i GAME_FIN
         assert.equal(fi.codi_partida, sala.codi_partida);
         assert.equal(fi.num_torn, 2);
         // D-06: sense arribar a la meta, guanya la posició més alta: el jugador
-        // ha fet dues tirades (posició 3) i l'host només una (posició 2).
+        // ha fet dues tirades (posició 3) i l'host s'ha quedat a la posició 1.
         assert.equal(fi.guanyador.id_jugador, jugador.id_participant);
         assert.equal(fi.classificacio.length, 2);
         assert.equal(JSON.stringify(fi).includes("resposta_correcta"), false);

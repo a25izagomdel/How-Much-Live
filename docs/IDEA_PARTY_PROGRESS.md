@@ -395,11 +395,12 @@ Els elements amb `[!]` a `## PROBLEMAS` són els mateixos, no s'han duplicat com
   partida completa multijugador.
 - [!] **Traspàs de host durant la fase de daus**: la gràcia de 60 s i el torn de dau conviuen, però
   no hi ha prova end-to-end del traspàs mentre hi ha tirades pendents.
-- [!] **D-16 no documentada**: el codi difon `NEXT_QUESTION_IN` amb `restant_ms`/`deadline_ms` i
-  afegeix `haRespost` a `distancies[]` (`websockets.js:167-183,235-245,462-465`,
-  `utils/classificacio.js:52-60`); ni la taula de protocol ni la llista de decisions de
-  `IDEA_PARTY.md` ho recullen. L'E2E ha comprovat que l'esdeveniment existeix, però no s'ha aprovat
-  com a decisió ni s'ha documentat com a contracte formal. Deute obert, sense canvi de codi.
+- [x] **D-16 documentada i aprovada 27/11**: decisió formal a `IDEA_PARTY.md` §10 i contracte
+  `NEXT_QUESTION_IN` a §6. Pausa de 5 s després de les tirades, tancament automàtic de la pregunta i
+  `haRespost: false` per a qui no respon. S'ha afegit el guard `desdePausa` a
+  `finalitzarFaseDaus()` per evitar que el venciment del timer tornés a programar la pausa en bucle.
+  Cobert per `tests/timers-pausa.test.js` (relotge fals i WS amb 20/200 ms) i per l'aserció de no
+  resposta a `tests/classificacio.test.js`.
 - [!] **Gestor en fail-closed a l'entorn local**: en recrear `service_manager` amb Compose, 9 dels
   43 tests d'integració clàssica fallen amb 503 perquè no hi ha `MANAGER_PASSWORD` configurat per a
   aquestes proves. No és una regressió de codi; cal un entorn de gestor amb autenticació coneguda
@@ -577,6 +578,23 @@ Els elements amb `[!]` a `## PROBLEMAS` són els mateixos, no s'han duplicat com
   falles conegudes del gestor en fail-closed. **Cap d'aquestes proves cobreix les 25 incidències
   pendents**: s'han registrat, no corregits. Comparativa `git merge-tree --write-tree
   origin/develop HEAD` sense conflictes abans del merge local.
+- [x] **D-16 (27/11, aprovada)**: `npm --prefix idea-party-service test` → **136 proves,
+  135 pass / 1 skipped / 0 fail** (823 ms) amb set casos nous per a la pausa i els no responedors;
+  `npm --prefix frontend run build` OK (només l'advertiment de mida de *chunk*), `node --check` i
+  `git diff --check` nets. **No s'ha repetit l'E2E amb `IDEA_E2E=1`, ni la regresió clàssica, ni
+  cap prova en dues pantalles** en aquesta tanda. `websockets.js` porta el guard `desdePausa` perquè
+  el venciment del timer no torni a programar la pausa en bucle.
+- [x] **Caselles especials + regles d'efectes/daus (27/11, commitejat i pushejat)**: branca
+  `feat/idea-party-caselles-efectes`, commit `9f319fd` pushejat a `origin`. Generació server-side
+  de ~25% caselles especials elegibles `2..N-1` amb `randomInt` injectable; `taulell.caselles`
+  exposa additivament `codi_efecte` i `sentit`; frontend només pinta color suau per sentiment.
+  Catàleg reduït a 6 efectes: eliminats `pregunta_extra` i `modalitat_pista`; `retrocedir_altre`
+  passa a positiu; `modalitat_desfavorable` aplica `rang_ampliat` (BigInt determinista, validació
+  `ANSWER_OUT_OF_RANGE`). Regla de daus: `<3` jugadors totals avaluats => només el més proper rep
+  tirada; `>=3` manté D-03 opció B. Proves reals: `node --check` OK,
+  `npm --prefix idea-party-service test` → **144/143 pass/0 fail/1 skipped**, `npm --prefix frontend run build` OK
+  (warning preexistent de chunk). **No repetit E2E `IDEA_E2E=1`, regresió clàssica, CI GitHub,
+  ni validació en dues pantalles.**
 - [ ] No s'han executat el CI complet a GitHub, el desplegament, les migracions sobre un volum
   desplegat, Unity Play, Electron ni producció. **Hi ha una partida completa automatitzada amb DOS
   clients WS i MySQL real, també amb `game-service` aturat, però encara no s'ha provat en dues
@@ -646,9 +664,8 @@ Els elements amb `[!]` a `## PROBLEMAS` són els mateixos, no s'han duplicat com
 > La revisió 26/11 va trobar 25 incidències registrades com a pendents, **no corregides**; la crítica
 > és la regressió D-19 del `Map` (`game-service/src/routes.js:87-99`). Independència verificada
 > aturant i restaurant `game-service`; falta Fase 7: dues pantalles i regresió clàssica neta amb un
-> gestor autenticat. D-16
-> (`NEXT_QUESTION_IN`, `haRespost`) està al codi i provada, però no documentada ni aprovada com a
-> decisió. Mantén el mode supervisat, presenta el pla i demana aprovació explícita abans de qualsevol
+> gestor autenticat. D-16 (`NEXT_QUESTION_IN`, `haRespost`) queda aprovada i documentada el 27/11.
+> Mantén el mode supervisat, presenta el pla i demana aprovació explícita abans de qualsevol
 > canvi nou, tornar a aturar `game-service`, migracions a volums desplegats o canvis a
 > Unity/Electron. Quan
 > acabis, actualitza aquest document amb les proves reals.»

@@ -23,6 +23,7 @@ const CODIS_ERROR = Object.freeze({
     TURN_NOT_OPEN: "TURN_NOT_OPEN",
     ALREADY_ANSWERED: "ALREADY_ANSWERED",
     INVALID_ANSWER: "INVALID_ANSWER",
+    ANSWER_OUT_OF_RANGE: "ANSWER_OUT_OF_RANGE",
     NO_QUESTIONS: "NO_QUESTIONS",
     QUESTION_NOT_FOUND: "QUESTION_NOT_FOUND",
     CATALOG_UNAVAILABLE: "CATALOG_UNAVAILABLE",
@@ -38,7 +39,7 @@ const CODIS_ERROR = Object.freeze({
 const {
     ROOM_NOT_FOUND, NAME_REQUIRED, NAME_IN_USE, TOKEN_REQUIRED,
     INVALID_TOKEN, PARTICIPANT_MISMATCH, NOT_HOST, NO_HOST, GAME_STARTED,
-    GAME_NOT_STARTED, TURN_NOT_OPEN, ALREADY_ANSWERED, INVALID_ANSWER,
+    GAME_NOT_STARTED, TURN_NOT_OPEN, ALREADY_ANSWERED, INVALID_ANSWER, ANSWER_OUT_OF_RANGE,
     NO_QUESTIONS, QUESTION_NOT_FOUND, CATALOG_UNAVAILABLE, NOT_IN_ROOM,
     TURN_LIMIT, MESSAGE_TYPE_ERROR, NO_DICE_RIGHT, NO_DICE_PENDING,
     GAME_FINISHED, SERVER_ERROR
@@ -229,20 +230,27 @@ function connect(server, {
     // UNA transacció amb tancarIObrir(). El Map només es muta després del commit.
     // Si l'obertura falla, el tancament fa rollback i la sala queda en fase
     // "daus" amb un ERROR determinista, sense rearmar el timeout en bucle.
-    async function finalitzarFaseDaus(codi_partida, { validarHost = null } = {}) {
+    async function finalitzarFaseDaus(codi_partida, {
+        validarHost = null,
+        desdePausa = false
+    } = {}) {
         const sala = gestorEfectiu.obtenir(codi_partida);
         if (!sala || sala.fase !== "daus" || sala.finalitzantDaus) return;
         // D-16: acabar les tirades només arrenca la pausa de 5 s. La transacció
         // que tanca el torn i obre el següent espera al timer; així no hi ha cap
-        // torn obert a BD mentre els clients veuen el compte enrere.
-        if (!sala.pausaProxima) {
+        // torn obert a BD mentre els clients veuen el compte enrere. `desdePausa`
+        // distingeix el venciment del timer d'una crida que encara no l'ha
+        // programat, per no rearmar la pausa en bucle.
+        if (!desdePausa) {
+            if (sala.pausaProxima) return;
             gestorEfectiu.cancelarDau(sala);
-            sala.pausaValidarHost = validarHost || null;
             gestorEfectiu.programarPausa(sala);
+            sala.pausaValidarHost = validarHost || null;
             const pausa = payloadPausa(codi_partida);
             if (pausa) difondreATothom(codi_partida, "NEXT_QUESTION_IN", pausa);
             return;
         }
+        sala.pausaProxima = false;
         sala.finalitzantDaus = true;
         try {
             const jugadors = [...sala.jugadors.values()].map((jugador) => ({
@@ -390,14 +398,14 @@ function connect(server, {
     };
 
     // D-16: en vèncer la pausa es recupera la validació d'host que havia
-    // sol·licitat el tancament i s'executa la transacció existent. El gestor
-    // ja ha baixat el guard `pausaProxima` abans de cridar aquest callback.
+    // sol·licitat el tancament i s'executa la transacció existent amb el
+    // senyal `desdePausa` per no tornar a programar la pausa.
     gestorEfectiu.enTimeoutPausa = (codi_partida) => {
         const sala = gestorEfectiu.obtenir(codi_partida);
         if (!sala || sala.fase !== "daus") return;
         const validarHost = sala.pausaValidarHost || null;
         sala.pausaValidarHost = null;
-        finalitzarFaseDaus(codi_partida, { validarHost }).catch((error) => {
+        finalitzarFaseDaus(codi_partida, { validarHost, desdePausa: true }).catch((error) => {
             console.error("[IDEA PARTY] error en el timeout de pausa:", error.code || error.name);
         });
     };

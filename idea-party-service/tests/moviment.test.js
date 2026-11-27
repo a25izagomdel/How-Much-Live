@@ -75,7 +75,7 @@ test("efecte moviment_altre: afecta un altre jugador amb objectiu determinista",
     assert.equal(res.moviments.length, 2);
     assert.equal(res.moviments[1].id_jugador, 2);
     assert.equal(res.moviments[1].posicio_from, 3);
-    assert.equal(res.moviments[1].posicio_to, 2);
+    assert.equal(res.moviments[1].posicio_to, 4);
     assert.deepEqual(res.efecte.afectats, [2]);
 });
 
@@ -95,18 +95,19 @@ test("efecte tirada: guanyar i perdre, amb tope de 3", () => {
     assert.equal(perd.tirades_restants, 0);
 });
 
-test("efectes de modalitat i pregunta: un sol codi, sense acumulació", () => {
+test("efecte modalitat: rang_ampliat s'aplica i codis eliminats no tenen efecte", () => {
     const servei = new MovimentService({ randomInt: () => 0 });
-    const pista = servei.resoldre({
+    const rang = servei.resoldre({
+        id_jugador: 1, valor: 1, longitud: 10, posicio_from: 1,
+        jugadors, tirades_pendents: 1, codi_efecte: "modalitat_desfavorable"
+    });
+    assert.equal(rang.modalitat, "rang_ampliat");
+    const eliminat = servei.resoldre({
         id_jugador: 1, valor: 1, longitud: 10, posicio_from: 1,
         jugadors, tirades_pendents: 1, codi_efecte: "modalitat_pista"
     });
-    assert.equal(pista.modalitat, "pista");
-    const extra = servei.resoldre({
-        id_jugador: 1, valor: 1, longitud: 10, posicio_from: 1,
-        jugadors, tirades_pendents: 1, codi_efecte: "pregunta_extra"
-    });
-    assert.equal(extra.modalitat, "pregunta_extra");
+    assert.equal(eliminat.efecte, null);
+    assert.equal(eliminat.modalitat, null);
 });
 
 test("codi desconegut: cap efecte, cap esdeveniment", () => {

@@ -31,6 +31,9 @@ const BOARD_ROWS = computed(() => Math.ceil(longitud.value / BOARD_COLS))
 
 const caselles = computed(() => {
   const files = BOARD_ROWS.value
+  const infoTaulell = new Map(
+    (ideaParty.sala.taulell?.caselles ?? []).map((c) => [Number(c.numero), c])
+  )
   return Array.from({ length: longitud.value }, (_, idx) => {
     const numero = idx + 1
     const filaDesDeBaix = Math.floor(idx / BOARD_COLS)
@@ -39,13 +42,17 @@ const caselles = computed(() => {
     const col = filaDesDeBaix % 2 === 0
       ? colEnFila
       : BOARD_COLS - 1 - colEnFila
+    const info = infoTaulell.get(numero)
 
     return {
       numero,
       gridColumn: col + 1,
       gridRow: files - filaDesDeBaix,
       filaDesDeBaix,
-      col
+      col,
+      tipus: info?.tipus ?? (numero === 1 ? 'inici' : numero === longitud.value ? 'final' : 'normal'),
+      codi_efecte: info?.codi_efecte ?? null,
+      sentit: info?.sentit ?? null
     }
   })
 })
@@ -84,6 +91,15 @@ const modalitat = computed(() =>
   ideaParty.pregunta?.modalitat ||
   ideaParty.sala.modalitat_pendent
 )
+
+const modalitatEtiqueta = computed(() => {
+  const m = modalitat.value
+  if (!m) return null
+  const etiquetes = {
+    rang_ampliat: 'Rang ampliat'
+  }
+  return etiquetes[m] || m
+})
 
 const jugadorsPerCasella = (numero) => ideaParty.jugadors.filter(
   (jugador) => (jugador.posicio ?? 0) === numero
@@ -408,7 +424,7 @@ const sortir = async () => {
             <div class="card-content">
               <header class="card-header">
                 <h2 class="card-title">{{ ideaParty.pregunta.enunciat }}</h2>
-                <div v-if="modalitat" class="modalitat-badge">{{ modalitat }}</div>
+                <div v-if="modalitatEtiqueta" class="modalitat-badge">{{ modalitatEtiqueta }}</div>
               </header>
 
               <div class="question-body">
@@ -523,7 +539,9 @@ const sortir = async () => {
                         'cell--goal': isGoalCell(c.numero),
                         'cell--current': isMyCell(c.numero),
                         'cell--occupied': hasPlayers(c.numero),
-                        'cell--even-row': c.filaDesDeBaix % 2 === 0
+                        'cell--even-row': c.filaDesDeBaix % 2 === 0,
+                        'cell--special-positiu': c.tipus === 'especial' && c.sentit === 'positiu',
+                        'cell--special-negatiu': c.tipus === 'especial' && c.sentit === 'negatiu'
                       }"
                       :style="cellStyle(c)"
                     >
@@ -1245,6 +1263,14 @@ const sortir = async () => {
   }
 }
 .cell--occupied { z-index: 3; }
+.cell--special-positiu {
+  border-color: rgba(52, 211, 153, 0.45);
+  background: linear-gradient(145deg, rgba(52, 211, 153, 0.08), rgba(13, 22, 34, 0.96)) !important;
+}
+.cell--special-negatiu {
+  border-color: rgba(248, 113, 113, 0.45);
+  background: linear-gradient(145deg, rgba(248, 113, 113, 0.08), rgba(13, 22, 34, 0.96)) !important;
+}
 
 .arrows-layer { position: absolute; inset: 0; z-index: 1; pointer-events: none; }
 .arrow-row {
