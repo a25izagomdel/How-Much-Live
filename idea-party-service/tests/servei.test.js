@@ -393,3 +393,57 @@ test("NO_HOST: sala sense host persistent", async () => {
         (error) => codiError(error) === "NO_HOST"
     );
 });
+
+test("crearSala: genera caselles especials (~25%) amb codi_efecte vàlid i sentit", async () => {
+    let tirades100 = 0;
+    const randomInt = (max) => {
+        if (max === 32) return 0; // codi AAAA
+        if (max === 100) {
+            tirades100++;
+            return tirades100 % 3 === 0 ? 10 : 80; // algunes especials, altres normals
+        }
+        return 0; // selecció d'efecte / altres
+    };
+    const { servei, repositori } = crearServei({ randomInt });
+    await servei.crearSala({
+        nom: "Host", id_categoria: null, longitud_taulell: 10, num_torns: 3
+    });
+    const caselles = repositori.estat.caselles;
+    assert.equal(caselles.length, 10);
+    assert.equal(caselles[0].tipus, "inici");
+    assert.equal(caselles[9].tipus, "final");
+    for (const c of caselles) {
+        if (c.numero === 1 || c.numero === 10) {
+            assert.notEqual(c.tipus, "especial");
+            assert.equal(c.codi_efecte, null);
+        } else if (c.tipus === "especial") {
+            assert.equal(typeof c.codi_efecte, "string");
+            assert.ok(c.codi_efecte.length > 0);
+        } else {
+            assert.equal(c.tipus, "normal");
+            assert.equal(c.codi_efecte, null);
+        }
+    }
+    assert.ok(caselles.some((c) => c.tipus === "especial"), "ha d'haver-hi alguna casella especial");
+    assert.ok(caselles.some((c) => c.tipus === "normal"), "ha d'haver-hi alguna casella normal");
+});
+
+test("iniciarPartida: taulell inclou codi_efecte i sentit per a caselles especials", async () => {
+    let n = 0;
+    // randomInt que sempre retorna 0: totes les elegibles seran especials
+    const { servei, sala } = await salaNova({
+        randomInt: () => 0,
+        config: { longitud_taulell: 5, num_torns: 3 }
+    });
+    const resultat = await servei.iniciarPartida(sala.codi_partida, 1);
+    const caselles = resultat.taulell.caselles;
+    assert.equal(caselles[0].tipus, "inici");
+    assert.equal(caselles[0].sentit, null);
+    assert.equal(caselles[4].tipus, "final");
+    // Caselles 2,3,4 amb randomInt=0 i max=100 -> 0 < 25 => especial
+    for (const c of caselles.slice(1, 4)) {
+        assert.equal(c.tipus, "especial");
+        assert.equal(typeof c.codi_efecte, "string");
+        assert.ok(["positiu", "negatiu"].includes(c.sentit));
+    }
+});

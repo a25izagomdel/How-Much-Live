@@ -74,11 +74,29 @@ test("distàncies BIGINT grans s'ordenen amb BigInt sense pèrdua", () => {
     assert.deepEqual(classificats.map((j) => j.id_jugador), [2, 1, 3]);
 });
 
-test("amb menys de tres respostes, tots reben tirada", () => {
+test("amb menys de tres jugadors, només el més proper rep tirada", () => {
     const resultat = projectarResultats(classificar([
         resposta(2, "5", "0"),
         resposta(1, "6", "1")
     ]));
-    assert.equal(resultat.tirades.length, 2);
+    assert.deepEqual(resultat.tirades, [
+        { id_participant: 2, quantitat: 2 }
+    ]);
     assert.equal(resultat.top3.length, 2);
+});
+
+test("D-16: qui no respon apareix amb haRespost false, sense posició ni tirada", () => {
+    const resultat = projectarResultats(classificar([
+        resposta(1, "10", "0"),
+        resposta(2, "11", "1"),
+        resposta(3, "12", "2"),
+        { id_jugador: 4, nom: "J4", simbol: "◆", valor_estimat: null, distancia: null }
+    ]));
+    const senseResposta = resultat.distancies.find((j) => j.id_participant === 4);
+    assert.ok(senseResposta, "segueix al resultat, no desapareix del taulell");
+    assert.equal(senseResposta.haRespost, false);
+    assert.equal(senseResposta.posicio, null);
+    assert.equal(senseResposta.distancia, null);
+    assert.equal(resultat.tirades.some((j) => j.id_participant === 4), false);
+    assert.equal(resultat.top3.some((j) => j.id_participant === 4), false);
 });

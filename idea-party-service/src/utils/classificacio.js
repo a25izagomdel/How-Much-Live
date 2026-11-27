@@ -3,9 +3,9 @@
 // i es comparen amb BigInt; mai s'ordenen amb Number.
 const { aBigInt, compararDecimals, aDecimal } = require("./bigint.js");
 
-// D-02: distancia ASC, id_jugador ASC. D-03 opció B: es pren la distància del
-// tercer jugador de la llista ordenada i tothom amb distancia <= tall rep una
-// tirada (pot haver-hi més de tres afortunats). L'encert exacte suma +1.
+// D-02: distancia ASC, id_jugador ASC. D-03 opció B: amb >=3 jugadors, tall al
+// tercer i tothom amb distancia <= tall rep tirada (empats inclosos). Amb <3
+// jugadors totals, només el més proper rep tirada. L'encert exacte suma +1.
 function classificar(respostes = []) {
     const preparades = respostes.map((resposta) => ({
         ...resposta,
@@ -19,16 +19,23 @@ function classificar(respostes = []) {
     });
 
     const valid = preparades.filter((resposta) => resposta.valorBig !== null);
+    // Regla: amb <3 jugadors totals a la ronda, només el més proper rep tirada.
+    // Amb >=3 es manté D-03 opció B (tall del tercer, empats al tall inclosos).
+    const menysDeTres = preparades.length < 3;
     const tercer = valid[2] || valid[valid.length - 1] || null;
     const tall = tercer ? tercer.valorBig : null;
+    const guanyadorUnic = menysDeTres ? (valid[0] || null) : null;
 
     return preparades.map((resposta, index) => {
         const distancia = aDecimal(resposta.distancia);
         const posicio = resposta.valorBig === null
             ? null
             : 1 + valid.filter((altra) => altra.valorBig < resposta.valorBig).length;
-        const teTirada = resposta.valorBig !== null && tall !== null &&
-            resposta.valorBig <= tall;
+        const teTirada = resposta.valorBig !== null && (
+            menysDeTres
+                ? resposta === guanyadorUnic
+                : (tall !== null && resposta.valorBig <= tall)
+        );
         const quantitat = teTirada ? (resposta.valorBig === 0n ? 2 : 1) : 0;
 
         return {

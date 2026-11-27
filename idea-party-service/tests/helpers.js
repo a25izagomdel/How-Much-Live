@@ -129,13 +129,26 @@ function repositoriMemoria(configuracio = creacioPartidaPerDefecte()) {
             estat.tablero = { id_tablero: 1, longitud };
             return estat.tablero.id_tablero;
         },
-        async insertCaselles(id_tablero, longitud, conn) {
+        async insertCaselles(id_tablero, caselles, conn) {
+            const longitud = Array.isArray(caselles) ? caselles.length : caselles;
             registrar("insertCaselles", [id_tablero, longitud, Boolean(conn)]);
-            for (let numero = 1; numero <= longitud; numero++) {
-                let tipus = "normal";
-                if (numero === 1) tipus = "inici";
-                if (numero === longitud) tipus = "final";
-                estat.caselles.push({ id_casilla: numero, id_tablero, numero, tipus, codi_efecte: null });
+            const llista = Array.isArray(caselles)
+                ? caselles
+                : Array.from({ length: longitud }, (_, i) => {
+                    const numero = i + 1;
+                    let tipus = "normal";
+                    if (numero === 1) tipus = "inici";
+                    if (numero === longitud) tipus = "final";
+                    return { numero, tipus, codi_efecte: null };
+                });
+            for (const casella of llista) {
+                estat.caselles.push({
+                    id_casilla: casella.numero,
+                    id_tablero,
+                    numero: casella.numero,
+                    tipus: casella.tipus,
+                    codi_efecte: casella.codi_efecte ?? null
+                });
             }
         },
         async findJugadorById(id_jugador, conn) {
@@ -355,7 +368,7 @@ function opcionsServidor(opcions = {}) {
             repositori,
             repositoriTorn: opcions.repositoriTorn || repositori,
             catalog: opcions.catalog === undefined ? catalogFals() : opcions.catalog,
-            randomInt: () => 0,
+            randomInt: opcions.randomInt || ((max) => (max === 100 ? 99 : 0)),
             uuid: opcions.uuid || (() => "token-de-prova"),
             obtenirConnexio: async () => connexio,
             alliberarConnexio: () => connexio.release(),
