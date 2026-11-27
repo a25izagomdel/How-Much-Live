@@ -214,6 +214,32 @@ jobs:
           MANAGER_VIA_NGINX: http://127.0.0.1:4000
         run: npm --prefix game-service test
 
+      # Els serveis redirigeixen la sortida a $RUNNER_TEMP i, si no es puja,
+      # un 503 opac no es pot diagnosticar des del log del job.
+      - name: "Diagnòstic: logs dels serveis si falla la integració"
+        if: failure()
+        run: |
+          mkdir -p "$RUNNER_TEMP/integration-logs"
+          for servei en game-service idea-party-service; do
+            log="$RUNNER_TEMP/$servei.log"
+            desti="$RUNNER_TEMP/integration-logs/$servei.log"
+            if [ -f "$log" ]; then
+              sed -E 's/(DB_PASSWORD|ADMIN_TOKEN|MANAGER_PASSWORD|SERVICE_MANAGER_PASSWORD|rejoin_token|x-manager-password|SSH_PRIVATE_KEY)([[:space:]]*[:=][[:space:]]*)[^,}" ]+/\1\2[REDACTED]/g' "$log" | tail -n 200 > "$desti"
+            else
+              printf '(no existeix)\n' > "$desti"
+            fi
+            echo "=== $servei ==="
+            cat "$desti"
+          done
+
+      - name: Puja logs sanitzats si falla la integració
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: integration-service-logs
+          path: ${{ runner.temp }}/integration-logs/
+          if-no-files-found: ignore
+
       - name: Proves REST de dades (DADES_INTEGRATION)
         # Les 3 proves REST de RAD-2/3/5 també han de passar abans del deploy.
         env:

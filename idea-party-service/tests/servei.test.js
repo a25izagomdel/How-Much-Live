@@ -222,6 +222,25 @@ test("repositori: SQL de lock compartit i taula PARTIDA tolerant", async () => {
     assert.equal(await repositoriAntic.codiEnUsAltreServei("A7K2", conn), false);
 });
 
+test("repositori: GET_LOCK accepta '1' de MySQL 8 i rebutja 0/null", async () => {
+    const conn = {};
+    const valors = [
+        [1, true], ["1", true], [1n, true], [true, true],
+        [0, false], ["0", false], [null, false], [undefined, false]
+    ];
+
+    for (const [valor, esperat] of valors) {
+        const repositori = new SalaRepository({
+            consulta: async () => [{ obtingut: valor }]
+        });
+        assert.equal(
+            await repositori.reservarCodi("A7K2", conn),
+            esperat,
+            `GET_LOCK amb ${String(valor)}`
+        );
+    }
+});
+
 test("obtenirSala retorna estat públic sense cap token", async () => {
     const { servei, sala } = await salaNova();
     const resposta = await servei.obtenirSala(sala.codi_partida);
