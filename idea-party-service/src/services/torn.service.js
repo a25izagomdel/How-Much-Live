@@ -6,6 +6,7 @@
 const { ErrorDomini } = require("../utils/app-error.js");
 const { aBigInt, aDecimal, distanciaBigInt } = require("../utils/bigint.js");
 const { classificar, projectarResultats } = require("../utils/classificacio.js");
+const { aplicarModalitatPregunta } = require("../utils/rang-modalitat.js");
 const TornRepository = require("../repositories/torn.repository.js");
 const {
     obtenirConnexio: obtenirConnexioPool,
@@ -87,15 +88,16 @@ class TornService {
             throw new ErrorDomini("TURN_NOT_OPEN", 409, "Ja hi ha un torn obert");
         }
 
+        const preguntaAplicada = aplicarModalitatPregunta(pregunta, modalitat);
         const deadline_vot = deadlineDb(this.araMs() + this.tempsVotMs);
         const id_turno = await this.repositori.insertTorn({
             id_partida,
             numero,
-            id_pregunta: pregunta.id_pregunta,
+            id_pregunta: preguntaAplicada.id_pregunta,
             modalitat,
             deadline_vot
         }, conn);
-        await this.repositori.insertPregunta(id_turno, pregunta, conn);
+        await this.repositori.insertPregunta(id_turno, preguntaAplicada, conn);
 
         return {
             id_turno,
@@ -104,7 +106,7 @@ class TornService {
             deadline_vot,
             durada_vot_ms: this.tempsVotMs,
             modalitat,
-            pregunta: this.catalog.preguntaPublica(pregunta)
+            pregunta: this.catalog.preguntaPublica(preguntaAplicada)
         };
     }
 
@@ -140,15 +142,16 @@ class TornService {
             throw new ErrorDomini("NO_QUESTIONS", 503, "No hi ha pregunta per al torn");
         }
 
+        const preguntaAplicada = aplicarModalitatPregunta(pregunta, modalitat);
         const deadline_vot = deadlineDb(this.araMs() + this.tempsVotMs);
         const id_turno = await this.repositori.insertTorn({
             id_partida: partida.id_partida,
             numero: seguent,
-            id_pregunta: pregunta.id_pregunta,
+            id_pregunta: preguntaAplicada.id_pregunta,
             modalitat,
             deadline_vot
         }, conn);
-        await this.repositori.insertPregunta(id_turno, pregunta, conn);
+        await this.repositori.insertPregunta(id_turno, preguntaAplicada, conn);
 
         return {
             id_turno,
@@ -157,7 +160,7 @@ class TornService {
             deadline_vot,
             durada_vot_ms: this.tempsVotMs,
             modalitat,
-            pregunta: this.catalog.preguntaPublica(pregunta)
+            pregunta: this.catalog.preguntaPublica(preguntaAplicada)
         };
     }
 
@@ -355,6 +358,18 @@ class TornService {
             const pregunta = await this.repositori.findPreguntaInterna(torn.id_turno, conn);
             if (!pregunta || aBigInt(pregunta.resposta_correcta) === null) {
                 throw new ErrorDomini("QUESTION_NOT_FOUND", 503, "Pregunta no disponible");
+            }
+
+            const minim = aBigInt(pregunta.minimo);
+            const maxim = aBigInt(pregunta.maximo);
+            const valor = aBigInt(valor_estimat);
+            if (minim !== null && maxim !== null && valor !== null &&
+                (valor < minim || valor > maxim)) {
+                throw new ErrorDomini(
+                    "ANSWER_OUT_OF_RANGE",
+                    400,
+                    "L'estimació està fora del rang permès per aquesta pregunta"
+                );
             }
 
             const distancia = distanciaBigInt(valor_estimat, pregunta.resposta_correcta);

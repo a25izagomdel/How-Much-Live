@@ -139,17 +139,25 @@ class SalaRepository {
         ).then((resultat) => resultat.insertId);
     }
 
-    // Casella 1 = inici, N = final, la resta = normals (sense efectes a Fase 2).
-    async insertCaselles(id_tablero, longitud, conn) {
-        for (let numero = 1; numero <= longitud; numero++) {
-            let tipus = "normal";
-            if (numero === 1) tipus = "inici";
-            if (numero === longitud) tipus = "final";
-
+    // Insereix caselles ja calculades. Cada casella porta numero, tipus i
+    // codi_efecte (null excepte les especials). El càlcul es fa al servei per
+    // poder injectar randomInt i mantenir el repositori sense lògica de joc.
+    // Accepta també (id_tablero, longitud, conn) per compatibilitat amb tests.
+    async insertCaselles(id_tablero, casellesOlongitud, conn) {
+        const llista = Array.isArray(casellesOlongitud)
+            ? casellesOlongitud
+            : Array.from({ length: casellesOlongitud }, (_, i) => {
+                const numero = i + 1;
+                let tipus = "normal";
+                if (numero === 1) tipus = "inici";
+                if (numero === casellesOlongitud) tipus = "final";
+                return { numero, tipus, codi_efecte: null };
+            });
+        for (const casella of llista) {
             await this.consulta(
                 `INSERT INTO IDEA_CASILLA (id_tablero, numero, tipus, codi_efecte)
-                 VALUES (?, ?, ?, NULL)`,
-                [id_tablero, numero, tipus],
+                 VALUES (?, ?, ?, ?)`,
+                [id_tablero, casella.numero, casella.tipus, casella.codi_efecte ?? null],
                 conn
             );
         }

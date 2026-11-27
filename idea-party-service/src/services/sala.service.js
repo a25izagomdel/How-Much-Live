@@ -12,6 +12,7 @@ const {
     INTENTS_CODI
 } = require("../utils/codi.js");
 const { assignarSimbols, MAX_JUGADORS } = require("../utils/simbols.js");
+const { CODIS_EFECTE, obtenirEfecte } = require("../utils/efectes.js");
 const {
     obtenirConnexio: obtenirConnexioPool,
     alliberarConnexio: alliberarConnexioPool
@@ -37,6 +38,27 @@ function configuracioDe(partida) {
         longitud_taulell: partida.longitud_taulell,
         num_torns: partida.num_torns
     };
+}
+
+// Genera el layout del taulell: inici/final fixes, i ~25% de caselles
+// elegibles (2..N-1) marcades com a especials amb un efecte aleatori del
+// registre. randomInt és injectable per fer les proves deterministes.
+function construirCaselles(longitud, randomInt) {
+    const caselles = [];
+    for (let numero = 1; numero <= longitud; numero++) {
+        let tipus = "normal";
+        let codi_efecte = null;
+        if (numero === 1) {
+            tipus = "inici";
+        } else if (numero === longitud) {
+            tipus = "final";
+        } else if (randomInt(100) < 25 && CODIS_EFECTE.length > 0) {
+            tipus = "especial";
+            codi_efecte = CODIS_EFECTE[randomInt(CODIS_EFECTE.length)];
+        }
+        caselles.push({ numero, tipus, codi_efecte });
+    }
+    return caselles;
 }
 
 class SalaService {
@@ -163,11 +185,8 @@ class SalaService {
                 dades.longitud_taulell,
                 conn
             );
-            await this.repositori.insertCaselles(
-                id_tablero,
-                dades.longitud_taulell,
-                conn
-            );
+            const caselles = construirCaselles(dades.longitud_taulell, this.randomInt);
+            await this.repositori.insertCaselles(id_tablero, caselles, conn);
 
             const id_jugador = await this.repositori.insertJugador({
                 codi_partida,
@@ -351,7 +370,9 @@ class SalaService {
                     longitud: tablero.longitud,
                     caselles: caselles.map((casella) => ({
                         numero: casella.numero,
-                        tipus: casella.tipus
+                        tipus: casella.tipus,
+                        codi_efecte: casella.codi_efecte ?? null,
+                        sentit: obtenirEfecte(casella.codi_efecte)?.sentit ?? null
                     }))
                 },
                 simbols: mapaSimbols,
