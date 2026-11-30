@@ -4,7 +4,7 @@ Aquesta carpeta conté la documentació **operativa** del projecte. Els entregab
 (visió, UX/UI, arquitectura i protocol, accés a dades, backlog) i l'auditoria amb el pla de treball
 són a [`../docs/`](../docs/README.md).
 
-## Contingut
+## Contingute
 
 | Document | Contingut |
 |---|---|
